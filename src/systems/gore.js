@@ -7865,6 +7865,64 @@
   }
   function scrapsWipe() { SCRAPS.length = 0; scrAt = scrTop = 0; if (scrMesh) { scrMesh.geometry.setDrawRange(0, 0); if (scrMesh.parent) scrMesh.parent.remove(scrMesh); } }
 
+  const _hD = new THREE.Vector3(), _hE = new THREE.Vector3(), _hS = new THREE.Vector3(), _hQ = new THREE.Quaternion(), _hI = new THREE.Quaternion(), _hM = new THREE.Matrix4();
+  // the opening c in a neck and all that hangs on it -> what stays, closed and wet, and the pieces that leave it. Nothing of his own is touched.
+  function openHead(part, skull, ch, c, hk, near) {
+    const n = _hS.fromArray(c.n), G = new THREE.Vector3().fromArray(c.C), q = _hQ.setFromUnitVectors(_UPY, n), qi = _hI.copy(q).invert(), m = _hM.makeRotationFromQuaternion(qi).elements;
+    // the head's own space, seen from the opening: x, z round it, y straight out of it
+    const m0 = m[0], m1 = m[1], m2 = m[2], m4 = m[4], m5 = m[5], m6 = m[6], m8 = m[8], m9 = m[9], m10 = m[10], Gx = G.x, Gy = G.y, Gz = G.z, ex = c.e[0], ey = c.e[1], ez = c.e[2], rag = raggedly(c.s), hole = c.hole || 0, re = c.re || 0, wob = 0.17 * hk;
+    const f = function (x, y, z) {
+      const X = x - Gx, Y = y - Gy, Z = z - Gz, a = m0 * X + m4 * Y + m8 * Z, b = m1 * X + m5 * Y + m9 * Z, t = m2 * X + m6 * Y + m10 * Z, w = rag(Math.atan2(t, a));
+      if (hole) return Math.sqrt(a * a + b * b + t * t) - hole * (1 + 0.6 * w);
+      // (where the shot went in runs into the rest with no horns between)
+      const p = wob * w - b, u = Math.hypot(x - ex, y - ey, z - ez) - re * (1 + 0.5 * w), h = clamp01(0.5 + (u - p) / (2 * wob));
+      return u + (p - u) * h - wob * h * (1 - h);
+    };
+    const got = [], inv = new THREE.Matrix4().copy(part.matrixWorld).invert(), under = (m, nm) => { for (let p = m; p && p !== part; p = p.parent) if ((p.name || "").indexOf(nm) === 0) return true; return false; };
+    const D = divide(part, null, function (m) {
+      if (m === skull || isHair(ch, m)) return { f: f };
+      if (!under(m, "face") && !under(m, "eyes")) return false;
+      // an eye, a lip, a lid: there or not. What runs over the whole face is cut with it.
+      const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+      _pA.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+      const rr = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() / part.matrixWorld.getMaxScaleOnAxis();
+      return rr > 0.075 * hk && m.name !== "eye" ? { f: f } : f(_pA.x, _pA.y, _pA.z) > rr * 0.5;
+    }, function (m, g, M) { if (g._cutOwn && (m === skull || isHair(ch, m))) got.push({ hair: m !== skull, mesh: m, g: g, M: M }); });
+    const stub = D.stub; rideJoint(stub, part);
+    // his eyes are nobody's now
+    for (const m of stub.children) if (m.name === "eye") { m.rotateX((ldHash(c.s, m.id, 5) - 0.7) * 0.7); m.rotateY((ldHash(c.s, m.id, 7) - 0.5) * 0.9); }
+    const mine = D.open.filter((w) => w.mesh === skull), over = [].concat(...D.open.filter((w) => w.mesh !== skull && isHair(ch, w.mesh)).map((w) => w.rim)), loops = mine.length ? loopsOf(mine[0].rim, G, qi, over) : [];
+    if (near && loops.length && loops[0].R > 0.05 * hk) flapsOut(stub, D, got, loops[0], G, q, qi, c.s, hk, hole);
+    for (let i = 0; i < loops.length && i < 3; i++) if (!i || loops[i].R > 0.025) closeSkull(loops[i], c.s + i * 3);
+    if (hole) wentIn(D, _pA.fromArray(c.e), _pB.fromArray(c.d), G, qi, hk);
+    const cap = new THREE.Mesh(CB.I.length ? cbBuild() : new THREE.BufferGeometry(), stumpMat());
+    cap.name = "sever-stump-head"; cap.position.copy(G); cap.quaternion.copy(q); cap.castShadow = cap.receiveShadow = false; cap.userData.pedInstSkip = true; stub.add(cap);
+    const wet = near ? soakOn(D.stay, (hole ? 0.10 : 0.17) * hk, c.s, Gx, Gz) : null; if (wet) stub.add(wet);
+    return { stub: stub, cap: cap, got: got, n: n, G: G };
+  }
+  /* THE SAME, ON A BALL, BEFORE THE FIRST ROUND. The first head of a fight cost
+     seven times what the tenth did (38 ms and 5, the same head), only because
+     its code had never run. With a gun out that opens heads it runs on a ball
+     of skin and hair, a few corners first and then more, a little every third
+     frame; then one ball every second and a half, since the engine throws away
+     what has not run for a while. Nothing is drawn or kept of it. */
+  const BALLS = [[6, 5], [8, 6], [10, 8], [12, 10], [16, 12], [16, 12], [20, 14], [20, 14], [16, 12]];
+  let ballAt = 0, ballT = 0;
+  function practise(dt) {
+    ballT -= dt;
+    if (ballT > 0 || !CBZ.playerArmed || !CBZ.playerArmed() || !headHit({ wkey: CBZ.currentWeaponId, dist: 1 }, 0)) return;
+    const k = BALLS[ballAt], part = new THREE.Group(), W = new THREE.Matrix4(), ball = (r, name) => {
+      // (the rows of numbers a real head has: others would teach it nothing)
+      const g = new THREE.SphereGeometry(r, k[0], k[1]), n = g.attributes.position.count, m = new THREE.Mesh(g, soakMat());
+      g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true));
+      m.name = name; m.position.set(0, 0.34, -0.01); part.add(m); return m;
+    };
+    if (ballAt < BALLS.length - 1) { ballAt++; ballT = 0.1; } else ballT = 1.5;
+    const skull = ball(0.25, "head"), hair = ball(0.262, "hair"), g = skull.geometry; part.updateMatrixWorld(true);
+    g.morphTargetsRelative = true; g.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.001), 3)]; skull.morphTargetInfluences = [0.5];
+    const o = openHead(part, skull, { skinSlots: { hair: [hair] } }, { s: 7 + ballAt, e: [0, 0.36, 0.24], d: [0, 0, -1], n: [0, 0.5, -0.866], C: [0, 0.38, -0.25], hole: 0.068 }, 1, true);
+    shatter(o.got, W, o.G, o.n, _hD.set(0, 0, -1), 0.55, 3, 7, NO_RAY);
+  }
   /* A HEAD BROKEN OPEN. A handgun's round leaves it whole, a hole each side. A
      rifle's opens the far side of it (hole: how wide, in metres of the head's
      own drawing). A shotgun at arm's length takes a part of it away (power:
@@ -7873,7 +7931,6 @@
      edge, the bone's edge in it, flaps of scalp folded out over them. What is
      gone goes as pieces of his own skull, skin and hair down the line of the
      shot. o: { dir, point (world), power | hole, reapply } */
-  const _hD = new THREE.Vector3(), _hE = new THREE.Vector3(), _hS = new THREE.Vector3(), _hQ = new THREE.Quaternion(), _hI = new THREE.Quaternion(), _hM = new THREE.Matrix4();
   function breakHead(actor, o) {
     o = o || NO_OPTS;
     if (!CBZ.scene || isKid(actor)) return false;
@@ -7901,36 +7958,8 @@
         const u = Math.max(0.19 * hk, Math.min((0.455 - 0.15 * p) * hk, (c.e[0] * c.n[0] + c.e[1] * c.n[1] + c.e[2] * c.n[2] + 0.02 * hk) / c.n[1])); c.C = [0, u, 0];
       }
     }
-    const n = _hS.fromArray(c.n), G = new THREE.Vector3().fromArray(c.C), q = _hQ.setFromUnitVectors(_UPY, n), qi = _hI.copy(q).invert(), m = _hM.makeRotationFromQuaternion(qi).elements;
-    // the head's own space, seen from the opening: x, z round it, y straight out of it
-    const m0 = m[0], m1 = m[1], m2 = m[2], m4 = m[4], m5 = m[5], m6 = m[6], m8 = m[8], m9 = m[9], m10 = m[10], Gx = G.x, Gy = G.y, Gz = G.z, ex = c.e[0], ey = c.e[1], ez = c.e[2], rag = raggedly(c.s), hole = c.hole || 0, re = c.re || 0, wob = 0.17 * hk;
-    const f = function (x, y, z) {
-      const X = x - Gx, Y = y - Gy, Z = z - Gz, a = m0 * X + m4 * Y + m8 * Z, b = m1 * X + m5 * Y + m9 * Z, t = m2 * X + m6 * Y + m10 * Z, w = rag(Math.atan2(t, a));
-      if (hole) return Math.sqrt(a * a + b * b + t * t) - hole * (1 + 0.6 * w);
-      // (where the shot went in runs into the rest with no horns between)
-      const p = wob * w - b, u = Math.hypot(x - ex, y - ey, z - ez) - re * (1 + 0.5 * w), h = clamp01(0.5 + (u - p) / (2 * wob));
-      return u + (p - u) * h - wob * h * (1 - h);
-    };
-    const got = [], inv = new THREE.Matrix4().copy(part.matrixWorld).invert(), under = (m, nm) => { for (let p = m; p && p !== part; p = p.parent) if ((p.name || "").indexOf(nm) === 0) return true; return false; };
-    const D = divide(part, null, function (m) {
-      if (m === skull || isHair(ch, m)) return { f: f };
-      if (!under(m, "face") && !under(m, "eyes")) return false;
-      // an eye, a lip, a lid: there or not. What runs over the whole face is cut with it.
-      const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
-      _pA.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
-      const rr = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() / part.matrixWorld.getMaxScaleOnAxis();
-      return rr > 0.075 * hk && m.name !== "eye" ? { f: f } : f(_pA.x, _pA.y, _pA.z) > rr * 0.5;
-    }, function (m, g, M) { if (g._cutOwn && (m === skull || isHair(ch, m))) got.push({ hair: m !== skull, mesh: m, g: g, M: M }); });
-    const stub = D.stub; rideJoint(stub, part); (part.parent || ch.body || ch.group).add(stub);
-    // his eyes are nobody's now
-    for (const m of stub.children) if (m.name === "eye") { m.rotateX((ldHash(c.s, m.id, 5) - 0.7) * 0.7); m.rotateY((ldHash(c.s, m.id, 7) - 0.5) * 0.9); }
-    const mine = D.open.filter((w) => w.mesh === skull), over = [].concat(...D.open.filter((w) => w.mesh !== skull && isHair(ch, w.mesh)).map((w) => w.rim)), loops = mine.length ? loopsOf(mine[0].rim, G, qi, over) : [];
-    if (near && loops.length && loops[0].R > 0.05 * hk) flapsOut(stub, D, got, loops[0], G, q, qi, c.s, hk, hole);
-    for (let i = 0; i < loops.length && i < 3; i++) if (!i || loops[i].R > 0.025) closeSkull(loops[i], c.s + i * 3);
-    if (hole) wentIn(D, _pA.fromArray(c.e), _pB.fromArray(c.d), G, qi, hk);
-    const cap = new THREE.Mesh(CB.I.length ? cbBuild() : new THREE.BufferGeometry(), stumpMat());
-    cap.name = "sever-stump-head"; cap.position.copy(G); cap.quaternion.copy(q); cap.castShadow = cap.receiveShadow = false; cap.userData.pedInstSkip = true; stub.add(cap);
-    const wet = near ? soakOn(D.stay, (hole ? 0.10 : 0.17) * hk, c.s, Gx, Gz) : null; if (wet) stub.add(wet);
+    const { stub, cap, got, n, G } = openHead(part, skull, ch, c, hk, near), hole = c.hole || 0;
+    (part.parent || ch.body || ch.group).add(stub);
     part.visible = false;
     // (with a hole in it it is his head still: rounds and marks find it)
     const own = hole ? stub.children.find((m) => m.name === "head") : null, slot = own && ch.skinSlots ? ch.skinSlots.head : null;
@@ -8021,7 +8050,7 @@
   const _fl = { p: null, H: 0 };
   /* WHAT WAS TORN OUT OF IT, in pieces: each is some of his own skull, skin and
      hair outside, bone and blood within (SCRAPS), and goes the way the shot went. */
-  function shatter(list, W, G, n, dir, power, K, seed) {
+  function shatter(list, W, G, n, dir, power, K, seed, give) {
     if (!list.length) return;
     const R = ldRand(seed * 19 + 3), S = new THREE.Vector3().copy(G).addScaledVector(n, -0.05), D = [], H = [], s = W.getMaxScaleOnAxis();
     for (let k = 0; k < K; k++) { const v = new THREE.Vector3((R() - 0.5) * 2, (R() - 0.5) * 2, (R() - 0.5) * 2).addScaledVector(n, 0.75).normalize(); D.push(v); H.push({ P: [], N: [], C: [], U: [] }); }
@@ -8067,7 +8096,7 @@
       }
       _ctV.set(x, y, z).applyMatrix4(W); _ctN.set(x - S.x, y - S.y, z - S.z).transformDirection(W);
       const v = (2.2 + 5.2 * R()) * power, out = (0.8 + 2.4 * R()) * power, up = 0.4 + 2.0 * R();
-      scrapAdd(h.P, h.N, h.C, h.U, _ctV.x, _ctV.y, _ctV.z, { x: dir.x * v + _ctN.x * out, y: dir.y * v + _ctN.y * out + up, z: dir.z * v + _ctN.z * out }, 5 + 9 * R(), 0.012);
+      (give || scrapAdd)(h.P, h.N, h.C, h.U, _ctV.x, _ctV.y, _ctV.z, { x: dir.x * v + _ctN.x * out, y: dir.y * v + _ctN.y * out + up, z: dir.z * v + _ctN.z * out }, 5 + 9 * R(), 0.012);
     }
   }
   // his hat, his helmet: off, and down beside him
@@ -8742,6 +8771,8 @@
     filmWarm(dt);
     // ...and the cloud's swirls, a couple of dozen rows a frame
     if (cloudWarm && !cloudTex && !cloudRows(24)) cloudTexture();
+    // ...and the code that opens a head
+    practise(dt);
     // NOTHING PAINTS THE VIEW RED (owner: "the screen turning red ... is
     // dumb"): a kill beside you is the blood on the floor and on the walls.
 
