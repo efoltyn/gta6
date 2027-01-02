@@ -47,7 +47,7 @@
   // ---- TUNING — one line of why each ------------------------------------
   const SUBSTEP = 1 / 120;          // tyre forces are stiff; 120 Hz explicit steps stay stable even when a frame is 0.2 s
   const MAX_SUBSTEPS = 12;          // a 0.1 s hitch still integrates; a longer one is clamped rather than exploding
-  const MU_BASE = 0.60, MU_SLOPE = 0.052; // carDynamics' arcade grip (≈2.5..11) -> peak friction with the weight even, 0.75 g (semi) .. 1.17 g (super): street tyres, not ice
+  const MU_BASE = 0.65, MU_SLOPE = 0.052; // carDynamics' arcade grip (≈2.5..11) -> peak friction with the weight even, 0.79 g (semi) .. 1.22 g (super): street tyres, not ice
   const FRONT_BIAS = 0.93;          // front axle a little weaker than the rear even with its weight level: road cars leave the factory understeering, so a lift never spins them
   const HEAVY_MU = 0.84;            // a truck's tyre is made to last: a sixth less grip than a car's
   const RSC_LT = 0.80;              // stability control takes lock out of your hands from here on, before the inner wheels lift (a truck has had to have it since 2017)
@@ -64,7 +64,7 @@
   const ENGINE_K = 0.30;            // carDynamics' arcade accel (≈14..55) -> 1st-gear peak drive accel in m/s^2
   const GEAR_EXP = 0.4;             // drive falls with gear as (top1/topN)^EXP — between constant torque (0) and constant power (1)
   const SHIFT_CUT = 0.14;           // s of torque cut on an upshift — the dip you feel in your back and hear in the note
-  const BRAKE_K = 0.34;             // arcade brake (15..38) -> demand m/s^2: tyre-limited for cars, brake-limited for trucks
+  const BRAKE_K = 0.40;             // arcade brake (15..38) -> demand m/s^2: tyre-limited for cars (at 0.34 an ordinary one ran out of brake before tyre), brake-limited for trucks
   const BRAKE_BIAS = 0.66;          // front share of brake force, as on every road car
   const BRAKE_BITE = 0.09;          // s for the pedal to become force (a truck's brakes work with air: AIR_BITE)
   const AIR_BITE = 0.42;
@@ -522,8 +522,8 @@
        on a road  LEFT is "over to the left": the car points across the road just so
                   far that it moves OVER metres a second sideways, at once, and no
                   further. Held on past TURN_T it is "turn left", with all it can do;
-                  so it is from the first moment where a street goes off (line.cross)
-                  and he is slow or on the brake, as whoever means to turn is; at
+                  so it is from the first moment on the brake, and where a street goes
+                  off (line.cross) below 34 mph, as whoever means to turn is; at
                   walking pace, off the road, and with the handbrake;
        let go     the hands keep it in the lane it points into. They have little to
                   give (HANDS): a long bend they follow, a corner is yours.
@@ -532,7 +532,7 @@
      lane's middle to the next (0: one lane), cross: a street goes off here, rh: which
      way the road runs } or null.
      Returns what goes into step()'s In.steer. */
-  const OVER = 2.6, TURN_T = 1.15, HANDS = 0.5;
+  const OVER = 2.6, TURN_T = 0.5, HANDS = 0.5;      // (TURN_T was 1.15: at 45 mph he held LEFT for thirty metres before the car believed him)
   function wheelFor(kap, v, P) {                                              // the share of the wheel that drives this bend (1/m)
     const k = Math.abs(kap), need = k * P.L + 0.55 * P.alphaPeak * Math.min(1, k * v * v / P.mu), have = Math.min(P.steerLock, k * P.L + 1.1 * P.alphaPeak);
     return Math.sign(kap) * Math.min(1, need / Math.max(0.02, have));
@@ -545,7 +545,7 @@
       if (on && !free && !S.thIn && S.thH != null && Math.abs(Math.sin(line.rh - S.thH)) > 0.5 && -key * line.dh < 0.12 + 0.24 * Math.abs(S.r)) S.thIn = true;
       if (S.thIn && on) return hands(S, line, P, v, 0.85);
       S.thY = null;
-      const quick = free || !on || (line.cross && (v < 9.5 || S.braking)), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T * long(P)) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
+      const quick = free || !on || S.braking || (line.cross && v < 15), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T * long(P)) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
       if (u >= 1) return key;
       const A = clamp(OVER / Math.max(v, 1), 0.08, 0.2), dh = on ? line.dh : 0, r = clamp((key * A - dh) / 0.34, -0.5, 0.5), n = on ? clamp(wheelFor((r - 0.35 * (S.r - r)) / Math.max(v, 4), v, P), -0.8, 0.8) : key * 0.45;
       return n + (key - n) * u * u;

@@ -104,7 +104,7 @@ for (const cls of Object.keys(rows)) {
   const SEA = -0.48;
   const make = vm.runInNewContext("(function (S) {\n" +
     "const THREE = { Vector3: S.V3 }, FLARE_SINK = 3, GROUND_PAD = 0.05;\n" +
-    "const CBZ = {}, treetops = () => {}, rolling = () => false, lookAhead = () => {}, restOf = c => c.groundOffset, airframeDims = () => ({length:10}), tipLow = () => 0;\n" +
+    "const CBZ = {}, treetops = () => {}, rolling = () => false, lookAhead = () => {}, gearRuts = () => {}, restOf = c => c.groundOffset, airframeDims = () => ({length:10}), tipLow = () => 0;\n" +
     "const sweptAirframeImpact = () => null, resolveAirframeImpact = () => false, animateAirframe = () => {}, setCraftRotation = () => {};\n" +
     "const damageCraft = () => {}, touchdownRisk = () => ({ severity: 0, chance: 0, damage: 0 }), touchdownRoll = () => 1;\n" +
     "const roofUnder = (c) => S.deck, floorY = (x, z) => (S.wet(x, z) ? " + SEA + " : 0), openWaterAt = (x, z) => S.wet(x, z);\n" +
