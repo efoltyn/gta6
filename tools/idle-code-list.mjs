@@ -1,31 +1,36 @@
-/* Makes tools/idle-code.json: what the game has stopped using once its world stands (see idle-code.mjs).
+/* Makes tools/idle-code.json: what the game can put away while it plays (see idle-code.mjs).
 
    node tools/idle-code-list.mjs [DIR]      about ten minutes, on a Mac: it needs jsc
-   DIR: keep the counts there, and use those that are there already (to try another rule in a second)
+   DIR: keep the package and the counts there, and use those that are there already (to try another rule in a few seconds)
 
    A package that counts every function and branch (build-web-release.mjs --count-runs) is played in jsc: two worlds,
-   four scenes each, FRAMES of play in windows of 40. On the list goes what ran, and then ran in no more than half of all
-   windows, be it in every frame of those: driving is away while you walk, and a dog's legs where there is no dog. Not
-   what is called very often there (MANY times in one window, its loops' turns with it): each call goes by its stand-in.
-   And a branch that never ran at all of a function that did. Nothing breaks if the list is old or wrong: what is missing
-   from it stays compiled, and what is on it and runs every frame costs one more call. */
+   four scenes each, FRAMES of play in windows of 40 (jsc-page.js). In how many of all windows would it have been put away,
+   and what does it weigh: what is saved that way against what stands in its place. So a small one goes only if it hardly
+   ever runs, and a big one if it rests a few seconds now and then. Of a function and its branches the better half is
+   taken, of a big one both. What never ran here runs somewhere else, and is put away too.
+   Not what is called often (MANY times in one window, a hundred a frame): each call goes by its stand-in. And not what ran a single time
+   and has no loop: that one never gets machine code. Nothing breaks if the list is old or wrong: what is missing from it
+   stays compiled, and what is on it and runs every frame costs one more call. */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { branches, standing, weight } from "./idle-code.mjs";
+import { lift } from "./idle-lift.mjs";
 
-const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), FRAMES = 600, MANY = { fn: 8e4, branch: 8e3 };
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), FRAMES = 600, MANY = 4e3;
+/* Bytes of machine code, measured in the whole game (real against weight()): a function is 600 and what it weighs and a
+   tenth, and has a faster copy a third as big for a while; its stand-in 1,500 with the faster copy; a branch's 800. */
+const SIZE = (w, fn) => 1.3 * (1.1 * w + (fn ? 600 : 0)), STANDS = { fn: 1500, branch: 800 }, BOTH = 10080;     // (BOTH: 24 * STAND, idle-code.mjs)
+const MADE = /^made\$/;      // what only makes a function that outlives a builder (idle-lift.mjs): never that one, but what it makes
 const JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc";
 const kept = process.argv[2], at = kept ? path.resolve(kept) : mkdtempSync(path.join(tmpdir(), "idle-code-")), pkg = path.join(at, "pkg");
 mkdirSync(at, { recursive: true });
-if (!existsSync(path.join(at, "code-runs.json"))) {
-  execFileSync("node", [path.join(ROOT, "tools/build-web-release.mjs"), "--source", ROOT, "--out", pkg, "--portal", "--count-runs"], { stdio: ["ignore", "ignore", "inherit"] });
-  writeFileSync(path.join(at, "code-runs.json"), readFileSync(path.join(pkg, "code-runs.json")));
-}
-const keys = JSON.parse(readFileSync(path.join(at, "code-runs.json"), "utf8")), id = (p, k) => p + "\n" + k;
+if (!existsSync(path.join(pkg, "code-runs.json"))) execFileSync("node", [path.join(ROOT, "tools/build-web-release.mjs"), "--source", ROOT, "--out", pkg, "--portal", "--count-runs"], { stdio: ["ignore", "ignore", "inherit"] });
+const keys = JSON.parse(readFileSync(path.join(pkg, "code-runs.json"), "utf8")), id = (p, k) => p + "\n" + k;
 
-const ran = new Set(), busy = new Set(), use = new Map();
+const use = new Map();        // key -> { runs, often: most calls in a window, here: windows it would not have been away }
 let windows = 0;
 for (const page of ["gang-city", "frontier"]) for (const scene of ["gate", "walk", "drive", "fight"]) {
   const out = path.join(at, page + "-" + scene + ".json");
@@ -36,17 +41,36 @@ for (const page of ["gang-city", "frontier"]) for (const scene of ["gate", "walk
   }
   const { wins, o } = JSON.parse(readFileSync(out, "utf8")), S = new Map();
   // (one key may stand for several places that read the same)
-  for (const i in o) { const k = id(...keys[i]), v = o[i], e = S.get(k); if (!e) S.set(k, v.slice()); else { e[0] += v[0]; e[1] += v[1]; e[2] = Math.min(wins, e[2] + v[2]); e[3] = Math.max(e[3], v[3]); e[4] += v[4]; } }
-  for (const [k, [before, play, on, most, high]] of S) { if (before + play > 1) ran.add(k); if (most > 6 && high > MANY[/\n\{/.test(k) ? "branch" : "fn"]) busy.add(k); use.set(k, (use.get(k) || 0) + on); }
+  for (const i in o) { const k = id(...keys[i]), [before, play, most, calls, away] = o[i], e = S.get(k) || { runs: 0, often: 0, away: wins }; S.set(k, e); e.runs += before + play; if (most > 6) e.often += calls; e.away = Math.min(e.away, away); }
+  for (const [k, e] of S) { const u = use.get(k) || { runs: 0, often: 0, here: 0 }; use.set(k, u); u.runs += e.runs; u.often = Math.max(u.often, e.often); u.here += wins - e.away; }
   windows += wins;
 }
-for (const [k, n] of use) if (n > windows / 2) busy.add(k);
 
-const list = {}, seen = new Set();
-for (const [p, k, own] of keys) {
-  const q = id(p, k); if (seen.has(q) || busy.has(q)) continue; seen.add(q);
-  if (ran.has(k[0] === "{" ? id(p, own) : q)) (list[p] ??= []).push(k);
+const list = {}; let calls = 0;
+for (const p of new Set(keys.map((k) => k[0]))) {
+  const own = path.join(pkg, "plain", p), code = lift(readFileSync(existsSync(own) ? own : path.join(pkg, p), "utf8")), got = new Set(), copied = new Set(), of = new Map();
+  // what putting this one away saves, on average, if it may go at all
+  const gain = (key, n, fn) => {
+    const u = use.get(id(p, key)), kind = fn ? "fn" : "branch";
+    return u?.often > MANY || fn && u?.runs === 1 ? 0 : (1 - (u?.here || 0) / windows) * SIZE(weight(n, true), fn) - STANDS[kind];
+  };
+  for (const q of branches(code)) if (use.get(id(p, q.f.key)) || MADE.test(q.f.key)) (of.get(q.f.key) || of.set(q.f.key, []).get(q.f.key)).push(q);
+  for (const f of standing(code).out) {
+    // the branches worth it: one, or the better ones of those in it
+    const pick = (l) => {
+      let best = [0, []];
+      for (let i = 0; i < l.length;) { const q = l[i], inner = []; for (i++; i < l.length && l[i].n.end <= q.n.end; i++) inner.push(l[i]); const g = gain(q.key, q.n), b = pick(inner); best = g > b[0] ? [best[0] + g, [...best[1], q]] : [best[0] + b[0], [...best[1], ...b[1]]]; }
+      return best;
+    };
+    const w = weight(f.node, true), g = w >= 1260 && !MADE.test(f.key) ? gain(f.key, f.node, true) : 0, b = pick((of.get(f.key) || []).sort((a, b) => a.n.start - b.n.start || b.n.end - a.n.end));
+    if (g > 0 && (g >= b[0] || w >= BOTH)) got.add(f.key);
+    // (a small one that rests is copied to those that are away and call it)
+    if (w < 1260 && !MADE.test(f.key)) { const u = use.get(id(p, f.key)); if (!u || u.runs > 1 && u.here < windows / 2) copied.add(f.key); }
+    if (b[0] > 0 && (b[0] > g || w >= BOTH)) for (const q of b[1]) got.add(q.key);
+  }
+  for (const k of got) calls += use.get(id(p, k))?.often || 0;
+  if (got.size) list[p] = [...new Set([...got, ...copied])].sort();
 }
-writeFileSync(path.join(ROOT, "tools/idle-code.json"), "{\n" + Object.keys(list).sort().map((p) => JSON.stringify(p) + ":" + JSON.stringify(list[p].sort())).join(",\n") + "\n}\n");
-console.log(ran.size, "ran,", busy.size, "busy, on the list", Object.values(list).reduce((n, l) => n + l.length, 0), "in", Object.keys(list).length, "files");
+writeFileSync(path.join(ROOT, "tools/idle-code.json"), "{\n" + Object.keys(list).sort().map((p) => JSON.stringify(p) + ":" + JSON.stringify(list[p])).join(",\n") + "\n}\n");
+console.log(use.size, "ran; on the list", Object.values(list).reduce((n, l) => n + l.length, 0), "in", Object.keys(list).length, "files; at most", (calls / 40).toFixed(0), "calls a frame through stand-ins");
 if (!kept) rmSync(at, { recursive: true });

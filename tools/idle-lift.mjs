@@ -17,10 +17,7 @@
    Only whole builders: if one of its hooks has to stay (it uses the builder's `this`, it is a class), the builder is
    kept anyway, and nothing in it is touched. */
 import { createHash } from "node:crypto";
-import { FN, SIGN, STAND, ids, kids, places, standing, toldOf, weight } from "./idle-code.mjs";
-
-// what a function is handed to that is done with it on return
-const HERE = /^(?:forEach|map|filter|find|findIndex|findLast|findLastIndex|some|every|reduce|reduceRight|sort|toSorted|flatMap|from|replace|replaceAll|traverse|traverseVisible|traverseAncestors)$/;
+import { FN, HERE, SIGN, STAND, ids, kids, places, standing, toldOf, weight } from "./idle-code.mjs";
 
 export function lift(code, note) {
   if (/\$box\b|\$was\b|\bmade\$|\bidle\$/.test(code)) return code;
@@ -104,6 +101,12 @@ function builder(code, root, f, uses, told, edits, texts, file) {
   }
   const ready = (b) => b.ready >= 0 || b.decl || b.kind === "param" ? b.ready : declarator.has(b) ? declarator.get(b).end : b.at.node.type === "CatchClause" ? -1 : Infinity;
 
+  // a var in a block that is written in one place, and that place is in no loop: from there on it is what a const is
+  const settled = (b) => {
+    if (b.decl || !declarator.get(b)?.init || !within(b.at.node, root) || (others.get(b) || []).some((u) => u.write)) return false;
+    for (let q = declarator.get(b), k; q && q !== b.at.node; [q, k] = up.get(q) || []) if (/^(?:For|While|DoWhile)/.test(q.type) && k !== "init") return false;
+    return true;
+  };
   // the counter of a loop that only the loop itself moves on: one value a turn
   const turns = (b, n) => q0(b) && within(n, b.at.node.body) && (others.get(b) || []).every((u) => !u.write || within(u.id, b.at.node.update));
   const q0 = (b) => b.at.node.type === "ForStatement" && b.at.node.update && b.decl?.kind === "let";
@@ -128,7 +131,7 @@ function builder(code, root, f, uses, told, edits, texts, file) {
     for (const u of usesIn(n)) {
       const b = u.b; if (!b) continue;
       const q = b.at.node; if (q === f.mod || q.type === "Program" || within(q, n) || b === self && fn) continue;
-      if (b.name === "arguments" || b.kind === "many" || q.type === "SwitchStatement") return "a var in a block";
+      if (b.name === "arguments" || b.kind === "many" && !(settled(b) && ready(b) <= when) || q.type === "SwitchStatement") return "a var in a block";
       if (bound.has(b) && away.has(bound.get(b)) && bound.get(b).type === "FunctionDeclaration") { reads.set(b, false); continue; }
       const late = ready(b) > when;
       reads.set(b, false); if (late || b.sets > 1 && !turns(b, n)) box(b, late);

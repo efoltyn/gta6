@@ -28,7 +28,7 @@ import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
-import {putAway,loopsAside,settle,counted,newNames,PAGE,COUNTER} from './idle-code.mjs';
+import {putAway,loopsAside,settle,counted,newNames,PAGE,ALONE,COUNTER} from './idle-code.mjs';
 import {lift} from './idle-lift.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -157,12 +157,23 @@ function compact(p, read) {
   if (compacted.has(p)) return compacted.get(p);
   let js=read(p);
   if (js && !STAYS.test(js) && joinable(js)) {
-    const out=plain(settle(transformSync(away(js,p),{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code),p);
+    const out=plain(settle(transformSync(away(js,p),{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !has('--plain-names') && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code),p);
     if (joinable(out)) js=out;
   }
   compacted.set(p,js);
   return js;
 }
+// The machines of war are fetched one by one when somebody needs them, and built once: put away like the rest. (Names and
+// constants stay as they are: these files also run on pages of their own.)
+function fetchedAlone(){
+  for(const p of files.filter(p=>/^src\/units\/.*\.js$/.test(p))){
+    const js=readFileSync(path.join(output,p),'utf8'), out=away(js,p);
+    if(STAYS.test(js) || out===js)continue;
+    if(has('--count-runs'))put('plain/'+p,js);
+    writeFileSync(path.join(output,p),plain(settle(transformSync((/__cbzTexts/.test(out)?ALONE:'')+out,{loader:'js',target:'esnext',minifyWhitespace:true,legalComments:'eof'}).code),p));
+  }
+}
+if(bundling!=='none' && !has('--no-compact'))fetchedAlone();
 // Keep recovery independent of every network-loaded script, including the first
 // bundle. On the portal the logger only runs for a returning game tab.
 function recovery(html){

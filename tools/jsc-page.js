@@ -3,8 +3,8 @@
 
    jsc tools/jsc-page.js -- PACKAGE PAGE FRAMES SCENE OUT
    plays SCENE (gate, walk, drive, fight) for so many frames and writes to OUT how often each function and branch of a
-   counting package ran: {frames, wins: windows of 40 frames, o: {key: [runs before play, runs in play, windows it ran in,
-   most frames of one window it ran in, most runs in one window]}}.
+   counting package ran: {frames, wins: windows of 40 frames, o: {key: [runs before play, runs in play, most frames of one
+   window it ran in, most calls in one window, windows it would have been put away in]}}.
 
    Time and chance only count here: a look at the clock is 0.02 ms, a frame 33. So a run says the same on any Mac, busy
    or not. */
@@ -106,9 +106,13 @@ G.say=say;G.mem=mem;G.showErrs=(n=12)=>{for(const[k,v]of[...errs].sort((a,b)=>b[
 G.tally=()=>{for(let i=0;i<2;i++)fullGC();const s=generateHeapSnapshot(),r={};for(let i=0;i<s.nodes.length;i+=4){const k=s.nodeClassNames[s.nodes[i+2]];(r[k]??=[0,0])[0]++;r[k][1]+=s.nodes[i+1]}return r};
 /* ---- the scene ---- */
 const SCENE=arguments[3]||"gate";
-const N=__cbzRuns.length,last=new Uint32Array(N),from=new Uint32Array(N),act=new Uint16Array(N),most=new Uint8Array(N),high=new Uint32Array(N),seenIn=new Uint16Array(N);let fr=0,wins=0,built;
+/* counter i: its calls, i + 1: the turns of its loops. Put away in a window (idle-code.mjs): not called in this one nor the
+   three before it, or so seldom that it never gets machine code. */
+const N=__cbzRuns.length,HALF=N/2,last=new Uint32Array(N),from=new Uint32Array(N),act=new Uint16Array(N),most=new Uint8Array(N),high=new Uint32Array(N),away=new Uint16Array(HALF),ranAt=new Int16Array(HALF).fill(-99),was=[new Uint32Array(N),new Uint32Array(N)];let fr=0,wins=0,built;
 const look=(on)=>{for(let i=0;i<N;i++){const v=__cbzRuns[i];if(v!==last[i]){last[i]=v;if(on)act[i]++}}if(on)fr++};
-const close=()=>{if(fr>20){wins++;for(let i=0;i<N;i++)if(act[i]){seenIn[i]++;if(act[i]>most[i])most[i]=act[i];const n=last[i]-from[i];if(n>high[i])high[i]=n}}act.fill(0);fr=0;from.set(last)};
+const close=()=>{if(fr>20){const[a,b]=was;for(let i=0;i<N;i++){if(act[i]>most[i])most[i]=act[i];const n=last[i]-from[i];if(n>high[i])high[i]=n}
+ for(let j=0;j<HALF;j++){const i=2*j,c=last[i]-from[i],l=last[i+1]-from[i+1];if(c||l)ranAt[j]=wins;if(wins-ranAt[j]>3||!l&&!a[i+1]&&!b[i+1]&&c+a[i]+b[i]<24)away[j]++;b[i]=a[i];b[i+1]=a[i+1];a[i]=c;a[i+1]=l}wins++}
+ act.fill(0);fr=0;from.set(last)};
 const key=(code,down)=>{const e=new KeyboardEvent(down?"keydown":"keyup",{code,key:code.replace("Key","").toLowerCase(),target:document.body});document.dispatchEvent(e);G.dispatchEvent(e)};
 const mouse=(down)=>{const e=new MouseEvent(down?"mousedown":"mouseup",{button:0,clientX:422,clientY:195,target:document.getElementById("game")||document.body});document.dispatchEvent(e);G.dispatchEvent(e)};
 const run=(n)=>{while(n-->0){turn();look(true);if(fr>=40)close()}};
@@ -125,5 +129,5 @@ else if(SCENE==="fight"){at(800,-706);settle(150);try{C.cityEquip&&C.cityEquip("
 else if(SCENE==="walk"){settle(40);key("KeyW",1);run(T/3);key("ShiftLeft",1);run(T/3);key("Space",1);run(10);key("Space",0);run(T/3);key("KeyW",0)}
 else if(SCENE==="drive"){const x=P.pos.x,z=P.pos.z,c=C.citySpawnOwnedCar(x+5,z,"Bison Stampede");C.cityEnterVehicle(c,{instant:true});settle(60);key("KeyW",1);run(T/2);key("KeyA",1);run(T/2);key("KeyA",0);key("KeyW",0)}
 close();say(SCENE,"at",P.pos.x|0,P.pos.y|0,P.pos.z|0,"peds",C.cityPeds.length,"hp",P.hp|0,C.game.state,"driving",!!P.driving);showErrs(8);
-const o={};let n=0;for(let i=0;i<N;i+=2){const v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(seenIn[i],seenIn[i+1]),Math.max(most[i],most[i+1]),high[i]+high[i+1]];n++}}
+const o={};let n=0;for(let i=0;i<N;i+=2){const v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(most[i],most[i+1]),high[i],away[i/2]];n++}}
 writeFile(arguments[4],JSON.stringify({frames:T,wins,o}));say("ran",n,((preciseTime()-T0)).toFixed(0)+"s");quit();

@@ -21,8 +21,13 @@
 import { createHash } from "node:crypto";
 import { parseAst } from "rollup/parseAst";
 
-/* Seconds a sweep takes to come round: a function goes after one to two turns without a call. TURN in play; BUILDING
-   while the load screen is up and for AFTER seconds more. A few files every half second, never all in one frame.
+/* Seconds a sweep takes to come round: TURN in play; BUILDING while the load screen is up and for AFTER seconds more. A few
+   files every half second, never all in one frame. At its turn a text goes
+     if it was not called since the turn before. Most of what has run since the start was once for a while: a shot, a car, a
+       part of the city that came near. It kept its machine code for a minute, and there was always a next one;
+     or if it is called so seldom (SELDOM times a turn) that it does better without machine code. Safari compiles a function
+       at its 34th call, however long that took, and then the code stays; made again before that (YOUNG) it is run from its
+       text for ever. Not one with a loop in it: that one is compiled for the loop, and would be each time.
 
    Machine code does not move, and a page of 16 KB stays for the one small piece in it that lives. What the game compiles
    as it starts to play lies wherever there was room: with the builders still there that was in between them and behind
@@ -32,24 +37,31 @@ import { parseAst } from "rollup/parseAst";
    (CBZ.loopHold goes), before play compiles its own, and once when the start is over. What asks is a frame that goes:
    Safari brings its next full collection forward then (WindowProxy.cpp, GCController::garbageCollectSoon), a tenth of the
    heap a time. */
-const TURN = 30, BUILDING = 3, AFTER = 15, EACH = 5;
+const TURN = 4, BUILDING = 3, AFTER = 15, EACH = 5, SELDOM = 24, YOUNG = 30, GROUP = 16;
+const LOOP = /\b(?:for|while)\b|\.(?:forEach|map|filter|some|every|find|findIndex|reduce|sort|traverse|from)\(/;
 const MIN = 400;                                // letters; a helper shorter than this is copied to the ones put away that call it
 export const FN = /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/;
+// what a function is handed to that is done with it on return
+export const HERE = /^(?:forEach|map|filter|find|findIndex|findLast|findLastIndex|some|every|reduce|reduceRight|sort|toSorted|flatMap|from|replace|replaceAll|traverse|traverseVisible|traverseAncestors)$/;
 const EVAL = "__cbzEval";                       // (the minifier must not see an eval: it would leave every name of the file long)
 /* The page's side. __cbzGet(i): the function text i makes, made if it is not there. One for all files: it runs for every
    call of anything put away, and one of its own in each of a thousand files was a megabyte of machine code. Each file
    says which texts are its own and how one of them is made. */
-const page = (TURN, BUILDING, AFTER, EACH) => `const __cbzGet=(function(w){var now=[],old=[],by=[],L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
+const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `const __cbzGet=(function(w){var now=[],by=[],n=new Uint32Array(131072),was=new Uint32Array(131072),L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
 function sweep(n){for(due+=n;due>=1;due--){if(++k>=L.length)k=0;L[k]&&L[k]()}}
 function collect(){last=performance.now();for(var b=document.body,i=b?0:12;i<12;i++){var f=document.createElement("iframe");f.style.display="none";b.appendChild(f);f.contentWindow&&f.contentWindow.name;f.remove()}}
 setInterval(function(){var t=performance.now(),C=w.CBZ||{},l=C.loadScreen,up=!!(l&&l.up&&l.up()),h=C.loopHold;if(!end||up)end=t+${AFTER}e3;
 if(held&&!h&&C.city&&C.city.built){sweep(2*L.length);collect();start=1}else if(up&&t-last>${EACH}e3)collect();held=h;
 if(start&&!up&&t>end){start=0;sweep(L.length);collect()}
 sweep(L.length/(t<end?${BUILDING * 2}:${TURN * 2}))},500);
-w.__cbzTexts=function(a,n,make){for(var i=now.length;i<a+n;i++){now.push(null);old.push(null);by.push(null)}for(i=a;i<a+n;i++)by[i]=make;L.push(function(){for(var i=a;i<a+n;i++){old[i]=now[i];now[i]=null}})};
-function make(i){return now[i]=old[i]||by[i](i)}
-return function(i){return now[i]||make(i)}})(window)`.replace(/\n/g,"");
-export const PAGE = `<script>${page(TURN, BUILDING, AFTER, EACH)}</script>`;
+w.__cbzTexts=function(a,m,loops,text,run){var i=now.length,q=[text,run];if(a+m>n.length){var o=n;n=new Uint32Array(2*(a+m));n.set(o);o=was;was=new Uint32Array(n.length);was.set(o)}for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
+L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(!c||c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1")now[i]=null;was[i]=n[i]}})};
+function make(i){var q=by[i];n[i]=1;was[i]=0;return now[i]=q[1]("(0?0\`\`:"+q[0](i)+")()")}
+return function(i){n[i]++;return now[i]||make(i)}})(window)`.replace(/\n/g,"");
+export const PAGE = `<script>${page(TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG)}</script>`;
+/* For a file that is fetched by itself (src/units): it also runs on a page without the above, and makes what it needs there
+   once. */
+export const ALONE = `typeof __cbzGet>"u"&&function(w){var now=[],by=[];w.__cbzTexts=function(a,m,loops,text,run){for(var i=a;i<a+m;i++)by[i]=[text,run]};w.__cbzGet=function(i){return now[i]||(now[i]=by[i][1]("(0?0\`\`:"+by[i][0](i)+")()"))}}(window);`;
 
 export const kids = (n, f) => { for (const k in n) { const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === "string") f(x, k); } else if (v && typeof v.type === "string") f(v, k); } };
 export const ids = (p, out = []) => {                   // the names a pattern makes
@@ -421,13 +433,15 @@ function parts(code, out, all, made, told, least = 2 * STAND) {
    function put away that calls it gets a copy of its own, in the text it is made from, and the one in the module is
    never run by them. It keeps nothing itself (what it changes is the module's), so which copy runs is all the same;
    that holds where it is only called, and only there is it copied. (Not what idle-lift.mjs moved out: that is out so
-   that the one put away leaves nothing behind.) */
+   that the one put away leaves nothing behind. And not one that makes functions: what it made would keep the whole text it
+   was copied to. Half a megabyte of airport hung on the one that says "paint me again later".) */
+const leaving = (n) => { let r = false; kids(n, function look(q, k) { if (r) return; const on = (x) => kids(x, (y, j) => { if (FN.test(y.type) && !(x.type === "CallExpression" && (j === "callee" || x.callee.type === "MemberExpression" && HERE.test(x.callee.property.name)))) r = true; on(y); }); if (FN.test(q.type)) r = true; on(q); }); return r; };
 export function putAway(code, names, base = 0, news, least) {
   putAway.next = base;
   if (!names?.size || /\bidle\$/.test(code)) return code;
   const { ast, out, mods } = standing(code), made = new Set([...newsOf(ast), ...news || []]), told = toldOf(ast);
   const long = (n) => n.end - n.start >= MIN, away = [], short = new Map();
-  for (const f of out) if (names.has(f.key) && !told.has(f.node) && !unfit(f, made)) { if (weight(f.node, true) >= (least ?? 3 * STAND)) away.push(f); if (!long(f.node) && f.node.type === "FunctionDeclaration" && !/^made\$/.test(f.key)) short.set(f.node, f); }
+  for (const f of out) if (names.has(f.key) && !told.has(f.node) && !unfit(f, made)) { if (weight(f.node, true) >= (least ?? 3 * STAND)) away.push(f); if (!long(f.node) && f.node.type === "FunctionDeclaration" && !/^made\$/.test(f.key) && !leaving(f.node)) short.set(f.node, f); }
   const all = places(ast), gone = new Map(away.map((f) => [f.node, []])), cut = [];
   let till = -1;
   for (const q of parts(code, out, all, made, told, least)) {
@@ -507,8 +521,12 @@ export function putAway(code, names, base = 0, news, least) {
        0?0``: is there for Safari. A function keeps the first 64 texts it gave to eval, with all that was compiled from
        them, for as long as it lives itself: what was put away never went. Only a text with a tagged template in it is not
        kept (WebKit: DirectEvalCodeCache.cpp, NoEvalCacheFeature in Parser.cpp). This one never runs. */
-    edits.push([at, at, pre + `var idle$not={},idle$next={},idle$stop={};__cbzTexts(${base + of[m][0]},${of[m].at(-1) - of[m][0] + 1},function(i){return idle$eval('(0?0\`\`:'+idle$text(i)+')()')});` +
-      `function idle$eval(s){return ${EVAL}(s)}function idle$text(i){switch(i){${of[m].map((i) => `case ${base + i}:return ()=>${texts[i]};`).join("\n")}}}`]);
+    /* (the texts stand in groups: what Safari makes ready for a function counts every function written in it, called or not) */
+    const say = (l) => `{switch(i){${l.map((i) => `case ${base + i}:return ()=>${texts[i]};`).join("\n")}}}`, groups = [];
+    for (let i = 0; i < of[m].length; i += GROUP) groups.push(of[m].slice(i, i + GROUP));
+    edits.push([at, at, pre + `var idle$not={},idle$next={},idle$stop={};__cbzTexts(${base + of[m][0]},${of[m].length},"${of[m].map((i) => LOOP.test(texts[i]) ? 1 : 0).join("")}",idle$text,idle$eval);` +
+      `function idle$eval(s){return ${EVAL}(s)}` + (groups.length === 1 ? `function idle$text(i)${say(groups[0])}`
+        : groups.map((l, k) => `function idle$text${k}(i)${say(l)}`).join("") + `function idle$text(i){switch((i-${base + of[m][0]})/${GROUP}|0){${groups.map((l, k) => `case ${k}:return idle$text${k}(i);`).join("")}}}`)]);
   });
   putAway.next = base + texts.length;
   return splice(0, code.length, edits);
