@@ -2157,6 +2157,12 @@
     "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "kneelBoth", "crouch", "_carry", "_carryHome", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
     "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop", "loadKg", "loadSide", "loadFore", "loadLean", "loadTip"];
   const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt", "_jos"];                                       // (records that say `on`)
+  /* (asked of everybody in every picture, so it is written out from the two lists: a name taken out of a list is looked up
+     anew in every man it is read from. Where a page may not make functions, by the lists) */
+  const made = (args, body, other) => { try { return new Function(...args, body); } catch (e) { return other; } };
+  const noted = made(["ch", "w"], PLAIN.map((k, i) => "w[" + i + "]=ch." + k).join(";"), (ch, w) => { for (let i = 0; i < PLAIN.length; i++) w[i] = ch[PLAIN[i]]; });
+  const asNoted = made(["ch", "w"], "return " + PLAIN.map((k, i) => "ch." + k + "===w[" + i + "]").join("&&"), (ch, w) => PLAIN.every((k, i) => ch[k] === w[i]));
+  const notBusy = made(["ch"], "let r;" + BUSY.map((k) => "r=ch." + k + ";if(r&&r.on)return false;").join("") + "return true", (ch) => !BUSY.some((k) => ch[k] && ch[k].on));
   const idOf = (gk) => { if (!_walkIds.has(gk)) _walkIds.set(gk, ++_walkId); return _walkIds.get(gk); };
   function keyOf(ch, gk) { return (ch.headForm || "m") + (ch._wornLoad ? "~" + ch._wornLoad.id : "") + "|" + idOf(gk) + "|" + Math.round((ch.armOutZ || 0) * 50) + "|" + Math.round((ch.armWear || 0) * 50) + "|"; }
   function walkOf(ch) {
@@ -2169,14 +2175,12 @@
       key: keyOf(ch, gk), plain: gk.plain ? keyOf(ch, gk.plain) : null, was: new Array(PLAIN.length), gait: ch.gait,
       ok: false, on: false, from: null, left: 0, sp: -1, T: null, P: null, L: null, of: null, ofSp: -1 });
   }
-  function unchanged(ch, W) {
+  function plainly(ch) {
     if (ch.crouch || ch._cb > 0.01) return false;             // stable crouches also pass the flag-change test below
     if (ch.limp || ch.stoop || ch.gait && ch.gait.reel) return false;      // (a man bent by years outside, lame or drunk: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     if (ch._say || ch._sy || ch.armGone || ch._hsK > 0.02) return false;       // (a hand that goes with his words, or on a stump)
-    for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
-    for (let i = 0; i < BUSY.length; i++) { const r = ch[BUSY[i]]; if (r && r.on) return false; }
-    return !(ch._mounts && ch._mounts.length);
+    return notBusy(ch) && !(ch._mounts && ch._mounts.length);
   }
   // his walk at this pace (W.T) and the plain one (W.P). He keeps the pace he is in until he is well into the next.
   function paceOf(W, speed) {
@@ -2196,7 +2200,7 @@
   }
   function lendable(ch, speed) {
     const W = walkOf(ch); if (!W || !W.ok) return false;
-    const T = paceOf(W, speed), P = W.P; if (!T || !unchanged(ch, W)) return false;
+    const T = paceOf(W, speed), P = W.P; if (!T || !plainly(ch) || !asNoted(ch, W.was)) return false;
     if (T.full) { W.L = T; return true; }
     if (P && !P.full) ask(ch, P, ch.gait.plain, null, 1);
     ask(ch, T, ch.gait, null, P ? WANTED : 1);
@@ -2239,9 +2243,8 @@
       W.on = false; reset(ch);
     }
     CBZ.animChar(ch, speed, dt);
-    W.ok = ch._ab === "locomotion" && ch._aa === "free swing";
-    for (let i = 0; i < PLAIN.length; i++) W.was[i] = ch[PLAIN[i]];
-    W.ok = W.ok && unchanged(ch, W);
+    W.ok = ch._ab === "locomotion" && ch._aa === "free swing" && plainly(ch);
+    if (W.ok) noted(ch, W.was);
     return false;
   }
   // a pose, off the joints: each turn both ways it is written down, and where the hips are carried

@@ -918,7 +918,11 @@
     this._airPilotPrev = this._airCrewPrevJob = this._seatHold = this._npcAttached = this._parked = this._seatSlumped = this._raid = this._raidBack =
     this._doorCD = this._doorGoal = this.lkx = this.lkz = this._aimTgt = this._aimTgtT = this._lawShotT = this._flankT = this._flankSide =
     this._blobSlot = this._vLad =
-    this._blastSeq = this._cbRec = this._agRec = undefined;
+    this._blastSeq = this._cbRec = this._agRec =
+    this._made = this._law = this._tagName = this._brain = this._lawReg = this._camD2 = this._bcS = this._lawOrigin = this._bcK = this._gunJ =
+    this._taught = this._mobShield = this._mobLod = this.staffPost = this._mob = this._mobAgent = this._rankWord = this._bcSaw = this._presPublic =
+    this._isCop = this._iOnly = this.nameKnown = this._protRole = this._iopts = this._turning = this._atBack = this._stormN = this._quietT =
+    this._hipJ = this._powerOf = this._powerCop = this._hang = undefined;
   }
   Cop.prototype = Object.prototype;
   function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }

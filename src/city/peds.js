@@ -1041,127 +1041,132 @@
      Chrome where it takes 1 (21 against 2.5 in Safari), for everything that looks through the
      street in a step. Safari gives up on a record of more than 512 fields: every one is a shape of its own then, with
      a map of its own of 28 KB, and each place in the code that reads people learns every one of them by itself. By 1 Jan 2027
-     the list had grown to 528 and nobody was of the others' shape any more. So the first lot, all Safari gets, is what one in
-     fifty people or more came to have in a few minutes of play in both worlds (375); the rare rest is an extra, and has room
-     for 130 more. A new field that many people get goes into the first lot, any other into the second. A field that is
-     written by its name in brackets (p[k] = ..) makes a shape of its own at once if it does not stand here. */
+     the list had grown to 528 and nobody was of the others' shape any more. So the first lot, all Safari gets, is not the whole
+     list: on 2 Jan 2027 it was chosen anew from what everybody had, name by name, in a crowd of 240, a fight and a storm in both
+     worlds: the 435 names that leave the fewest shapes (95 of 235 people in a crowd became 21, and nobody over the 512). The rest is
+     an extra, and has room for 75 more. A new field that many people get goes into the first lot, any other into the second. A
+     field that is written by its name in brackets (p[k] = ..) makes a shape of its own at once if it does not stand here. */
   const SAFARI = typeof navigator !== "undefined" && /Apple/.test(navigator.vendor || "");
   function Ped() {
-    this._cause = this._leads = this._arrT = this._beat = this._bnF = this._bnX = this._bnZ = this._castFit = this._castNight = this._combatFace = this._dripKey = this._dtBank =
-    this._faceHold = this._faceYaw = this._fallV = this._feetT = this._feetX = this._feetY = this._feetZ = this._fitSeed = this._gangFearT =
-    this._gi = this._groupT = this._handLod = this._hidT = this._home = this._leanAt = this._longHair = this._microT = this._mv = this._named =
-    this._nav = this._stepT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role =
-    this._roleSeedX = this._roleSeedZ = this._seenT = this._shadowOn = this._spawnHidden = this._tailorJ = this._tailorT = this._stuck =
-    this._thinkBank = this._thinkDue = this._tick = this._squareUp = this._work = this._wornOutfit = this.affluent = this.ageYears = this.aggr =
-    this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band = this.baseSpeed = this.behavior =
-    this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead = this.deadLoot = this.deadT =
-    this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang = this.gender = this.group =
-    this.guard = this.hp = this.isFamily = this.isPlayer = this.job = this.kind = this.ko = this.loot = this.looted = this.maxHp = this.mem =
-    this.milRank = this.name = this.npcHeat = this.npcWanted = this.offenseT = this.outfit = this.partner = this.path = this.pause =
-    this.phoneSprite = this.pos = this.protectGang = this.protectedBy = this.rage = this.reactCD = this.reactivity = this.reportState =
-    this.reportT = this.reportTarget = this.robbed = this.shootCD = this.skin = this.slice = this.snitch = this.speed = this.state = this.surrender =
-    this.tag = this.target = this.tweakT = this.valuables = this.vendor = this.wealth = this.weapon = this.witnessSev = this._awBank = this._bcAt =
-    this._bcCon = this._bcDown = this._bcFresh = this._bcGoing = this._bcMass = this._bcSess = this._bcSkip = this._bcS = this._bcVx = this._bcVz =
-    this._bcWith = this._contactGrudge = this._contactIndex = this._deathSeed = this._gd = this._grNear = this._lastContact = this._phys = this._vb =
-    this._brain = this._occupySrc = this._viaC = this._seenK = this._dormParent = this._dormant = this._dormAt = this._recK = this._dormOwned =
-    this._ageNear = this.rampage = this.nameKnown = this._rigRel = this._blobSlot = this.relPlayer = this._way = this.staffPost = this.poseHandsUp =
-    this._mass = this._refuseUntil = this.poseCower = this.protectLot = this.surrenderT = this._occupyOf = this._occupyFloor = this._occupyAccess =
-    this._occupyPinned = this._occupyLx = this._occupyLz = this.rank = this.controlled = this._needsK = this.gstat = this.homeGuard = this._fowX =
-    this._fowZ = this._fow = this._occupyGarrison = this._floorSeen = this._liftX = this._liftZ = this._coStat = this.knowsHero = this._identityId =
-    this.mood = this._keep = this._keepCalm = this._losCD = this._losClear = this.sees = this.vagrant = this.cliqueId = this.opinion =
-    this.organization = this.organizationLoyalty = this._powerOf = this._npcLifeSpawned = this._npcProfile = this._npcLife = this._slung =
-    this._vipStash = this.moveOrder = this._boardRun = this._seatHold = this._sid = this._parked = this._digs = this._unit = this._occSeat =
-    this._occupyPost = this._goalKind = this._beg = this._occCar = this._goalCD = this._sched = this._jobLot = this._household = this._occupyY =
-    this._payIsJob = this._anchorSpot = this._watch = this._schedAct = this._workAnchor = this._venueStaff = this._outN = this._aimElevCur =
-    this._rampArmed = this._rampHeatT = this._rampT = this._rampPanicT = this._snitch0 = this._protGate = this._needs = this._payAt =
-    this._floorReal = this._occChk = this._joyT = this._officeJob = this._drip = this._homeFloorY = this.wantsWork = this._npcAttached =
-    this._seatSlumped = this.vipLvl = this.vipTitle = this._power = this._detId = this._detArch = this._detTurn = this.inCar = this.panic =
-    this._rentDue = this._bornDay = this.together = this._emerge = this._kinBeat = this._kinGreetCD = this.famRole = this._fam = this._famMealAt =
-    this._op = this._weaponProp = this._weaponPropId = this._tellSlow = this._vgi = this._invLootProp = this._wiY = this._wiWet = this._wiOx =
-    this._wiOz = this._wiOver = this._post = this._navOk = this.vip = this._occupyNoFight = this._dealPost = this._secMan = this._secCar =
-    this._secWay = this._secNoWay = this._rideT = this._protFar = this._protSlowT = this._protInbound = this._protIndoor = this._protOff = this._la =
-    this._subornT = this._order = this._recKeep = this.lawTier = this._agRec = this._cbRec = this._made = this._poseHeld = this._mob =
-    this._mobAgent = this._mobLod = this._atDoor = this._bcK = this._mobPose = this._gunJ = this._postKey = this._taught = this._land =
-    this._nlAnimBank = this.frontierMayor = this._iOnly = this.company = this.isCompanyOwner = this._regionBiome = this._regionLife = this._strollT =
-    this._tagName = this._beltGun = this._camD2 = this._law = this._lawOrigin = this._lawReg = this.ambient = this.arrestT = this.curTarget =
-    this.npcTarget = this.patrolGoal = this.retarget = this.sniper = this.swat = this._pubProp = this._blindToPlayer = this._leased =
-    this._protRole = this._protUnit = this._res = this._stagDt = this._steerX = this._steerZ = this.chaseCar = this._baseSpeed0 = this._goldPost =
-    this._armor = this._armorKit = this._armorKitMap = this._armorMax = this._armorMeshes = this._iopts = this._stT = this._rankShown =
-    this.gangFamily = this._floorY = this._mcCar = this._mcSlot = this._motorcade = this._seatDown = this._stands = this._townBase = this.copRank =
-    this._mobShield = this._legWait = this._cbzDriving = this._govSite = this._seatJolt = this._flakGun = this._force = this._houseHp = this._sign = undefined;
+    this._cause = this._leads = this._arrT = this._beat = this._bnF = this._bnX = this._bnZ = this._castFit = this._castNight = this._combatFace =
+    this._dripKey = this._dtBank = this._faceHold = this._faceYaw = this._fallV = this._feetT = this._feetX = this._feetY = this._feetZ =
+    this._fitSeed = this._gangFearT = this._gi = this._groupT = this._handLod = this._hidT = this._home = this._leanAt = this._longHair =
+    this._microT = this._mv = this._named = this._nav = this._stepT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT =
+    this._rigSeed = this._role = this._roleSeedX = this._roleSeedZ = this._seenT = this._shadowOn = this._spawnHidden = this._tailorJ =
+    this._tailorT = this._stuck = this._thinkBank = this._thinkDue = this._tick = this._squareUp = this._work = this._wornOutfit = this.affluent =
+    this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band =
+    this.baseSpeed = this.behavior = this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead =
+    this.deadLoot = this.deadT = this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang =
+    this.gender = this.group = this.guard = this.hp = this.isFamily = this.isPlayer = this.job = this.kind = this.ko = this.loot = this.looted =
+    this.maxHp = this.mem = this.milRank = this.name = this.npcHeat = this.npcWanted = this.offenseT = this.outfit = this.partner = this.path =
+    this.pause = this.phoneSprite = this.pos = this.protectGang = this.protectedBy = this.rage = this.reactCD = this.reactivity =
+    this.reportState = this.reportT = this.reportTarget = this.robbed = this.shootCD = this.skin = this.slice = this.snitch = this.speed =
+    this.state = this.surrender = this.tag = this.target = this.tweakT = this.valuables = this.vendor = this.wealth = this.weapon =
+    this.witnessSev = this._awBank = this._bcAt = this._bcCon = this._bcDown = this._bcFresh = this._bcGoing = this._bcMass = this._bcSess =
+    this._bcSkip = this._bcS = this._bcVx = this._bcVz = this._bcWith = this._contactGrudge = this._contactIndex = this._deathSeed = this._gd =
+    this._grNear = this._lastContact = this._phys = this._vb = this._brain = this._occupySrc = this._viaC = this._seenK = this._dormParent =
+    this._dormant = this._dormAt = this._recK = this._dormOwned = this._ageNear = this.rampage = this.nameKnown = this._rigRel = this._blobSlot =
+    this.relPlayer = this._way = this.staffPost = this.poseHandsUp = this._mass = this.poseCower = this.protectLot = this.surrenderT =
+    this._occupyOf = this._occupyFloor = this._occupyAccess = this._occupyPinned = this._occupyLx = this._occupyLz = this.controlled =
+    this._needsK = this.homeGuard = this._fowX = this._fowZ = this._fow = this._floorSeen = this._liftX = this._liftZ = this._coStat =
+    this.knowsHero = this._identityId = this.mood = this._keep = this._keepCalm = this._losCD = this._losClear = this.sees = this.vagrant =
+    this.cliqueId = this.organization = this.organizationLoyalty = this._powerOf = this._npcLifeSpawned = this._npcProfile = this._npcLife =
+    this._slung = this._vipStash = this.moveOrder = this._boardRun = this._seatHold = this._sid = this._parked = this._digs = this._unit =
+    this._occSeat = this._occupyPost = this._goalKind = this._beg = this._occCar = this._goalCD = this._sched = this._jobLot = this._household =
+    this._occupyY = this._payIsJob = this._anchorSpot = this._watch = this._schedAct = this._workAnchor = this._venueStaff = this._outN =
+    this._aimElevCur = this._rampArmed = this._rampHeatT = this._rampT = this._rampPanicT = this._snitch0 = this._protGate = this._needs =
+    this._payAt = this._floorReal = this._occChk = this._joyT = this._officeJob = this._drip = this._homeFloorY = this.wantsWork =
+    this._npcAttached = this._seatSlumped = this.vipLvl = this.vipTitle = this._power = this._detId = this._detArch = this._detTurn = this.inCar =
+    this.panic = this._rentDue = this._bornDay = this._kinBeat = this._kinGreetCD = this.famRole = this._fam = this._famMealAt = this._weaponProp =
+    this._weaponPropId = this._tellSlow = this._vgi = this._invLootProp = this._wiY = this._wiWet = this._wiOx = this._wiOz = this._wiOver =
+    this._post = this._navOk = this.vip = this._occupyNoFight = this._secMan = this._secCar = this._secWay = this._secNoWay = this._rideT =
+    this._protFar = this._protSlowT = this._protInbound = this._protIndoor = this._protOff = this._la = this._subornT = this._order =
+    this._recKeep = this.lawTier = this._agRec = this._cbRec = this._made = this._poseHeld = this._mob = this._mobAgent = this._mobLod =
+    this._atDoor = this._bcK = this._mobPose = this._gunJ = this._postKey = this._taught = this._nlAnimBank = this.frontierMayor = this._iOnly =
+    this.company = this.isCompanyOwner = this._tagName = this._pubProp = this._leased = this._protRole = this._protUnit = this._res =
+    this._baseSpeed0 = this._iopts = this._mcCar = this._mcSlot = this._motorcade = this._seatDown = this._mobShield = this._cbzDriving =
+    this._govSite = this._seatJolt = this._sign = this._notedT = this._leanNext = this._woundN = this._bcSaw = this._heldT = this._lean =
+    this._memT = this._traverseProbeT = this._vEv = this._fleeTill = this._vid = this.witnessType = this._cbUntil = this._cbResp = this._cbAfter =
+    this._reactHold = this._vRunT = this._screamT = this._cbThreatSrc = this._iqP = this._iqPT = this._iqW = this._iqPA = this._iqKey =
+    this._vSaid = this._vSaw = this._bcCap = this._stage = this._atBack = this.lostT = this._hang = this._iqTickF = this._iqAimT = this._iqBear =
+    this._iqPlant = this._iqBurst = this._iqReact = this._iqIn = this._iqDo = this._iqAimOn = this._iqPos = this._iqBrainF = this._iqSol =
+    this._wasParked = this._snapAt = this._iqRepoT = this._iqTgt = this._iqHold = this._iqPosTickF = this._woundBurst = this._woundT =
+    this._bcStepAt = this.lkx = this.lkz = this._vt = this.companion = this._hoD = this._muzzleDown = this._aimTgt = this._fireTgtT =
+    this._aimIntentT = this._aimTgtT = this._iqPosF = this._fireTgt = this._drill = this.memWas = this._askT = this._hipJ = this._found =
+    this._turning = this._bcGuard = this._sfCD = this._rideOn = this._viaQ = this._deskAnchor = this._fbRoll = this._vSayT = this._vFaceAt =
+    this._bcTight = this._dlgGiver = this._trauma = this._vendetta = this._sole = this._venue = this._stateStaff = this._stormN =
+    this._vaultStaff = this._rkNamed = this._bling = this._presStaff = this._pvWired = this._presOfficer = this._quietT = this._rigReady =
+    this._bilChecked = this._aboard = this._kinReplyIn = this._stationed = this._keys = this._casinoVerbs = this._mobHome = this._vHurryMul =
+    this._vHurryT = this._faceT = this._faceAt = this._legWait = undefined;
     if (!SAFARI) {
-      this._bnHitF = this._bnNx = this._bnNz = this._fleeTill = this._heldT = this._leanNext = this._memT = this._noGrabT = this._notedT =
-      this._screamT = this._sfCD = this._snapAt = this._rigReady = this._stage = this._brolly = this._busk = this._playedT = this._dry =
-      this._traversal = this._traverseProbeT = this._windup = this.poseAimBack = this._bcCap = this._bf = this._downBy = this._downT =
-      this.needsPickup = this._vEv = this._vid = this._vRunT = this._viaQ = this.raidT = this._wHadGun = this.raidLot = this.raidGang = this._wRole =
-      this._wT = this._sideNav = this.hunting = this._kerb = this.memWas = this._sidFresh = this._vSaid = this._farBody = this.lostT =
-      this._gDoorCD = this._gDoorGoal = this.friends = this.lkx = this.lkz = this._bnTp = this.culled = this.collected = this._occupyAwake =
-      this._fireTgt = this._fireTgtT = this._aimTgt = this._aimTgtT = this._farAt = this._farFit = this._farSize = this._farLook = this._farN =
-      this._farOut = this._vsX = this._vsZ = this._crowd = this._street = this._streetK = this._wasParked = this._squad = this.activityState =
-      this._streetRow = this._pendingSpawnReveal = this._pendingVisReveal = this.witnessType = this._rkNamed = this._faceT = this._faceAt =
-      this._vaultStaff = this._homeAt = this._clockedIn = this._reactHold = this._cbThreatSrc = this._feud = this._woundN = this._cbResp =
-      this._cbUntil = this._cbAfter = this._lean = this._dayCast = this._streetPose = this._gigPickup = this._milli = this._milliTitle =
-      this._milliBag = this._milliFit0 = this._det = this._detRole = this._detailBrain = this._kinSeedX = this._kinSeedZ = this._farTry =
-      this._panicSrcX = this._panicSrcZ = this.bravery = this._braverySrc = this._vipGuard = this._backT = this._venue = this._milliWas =
-      this._bling = this._officeAt = this._milliTagText = this._milliTagMat = this._lvlShown = this._lvlMat = this._pz = this._kinReplyIn =
-      this.isVip = this._kidGuard = this._kidHome = this._rebodyT = this._propSeat = this._propBed = this._kinUnit = this._kinBase =
-      this._npcLifeRestore = this._lastRumor = this._milliGuard = this._kidPlayArena = this._kidPlay = this._sawHim = this._kinHold =
-      this.companion = this._kinPaceT = this._stationed = this._gWasPlayer = this._gWasVictim = this._rigAge = this._rigBand = this._dlgGiver =
-      this._drill = this._load = this._try = this._kitOff = this._losBlocked = this._iqAimOn = this._iqAimT = this._iqBear = this._iqBrainF =
-      this._iqBurst = this._iqHold = this._iqKey = this._iqP = this._iqPA = this._iqPT = this._iqPlant = this._iqPos = this._iqPosTickF =
-      this._iqReact = this._iqRepoT = this._iqTgt = this._iqTickF = this._iqW = this._traverseStyle = this._traverseSurface = this.vy =
-      this._bcStepAt = this._ragSlot = this._ragActive = this._hornAt = this.isBoss = this._milPilot = this._farCrew = this._milBoarding =
-      this._keys = this._milliLedgerLot = this.nerve = this._lvl = this._iqPosF = this._aimIntentT = this._markTill = this._markYaw =
-      this._offMarkAt = this._offMarkLast = this._pivotAt = this._preAim = this._gunLowered = this._rallyT = this._carHitUntil = this._sqHpLast =
-      this._strafeT = this._strafeSide = this._vSaw = this._flankT = this._flankSide = this._errand = this._errHome = this._fbRoll = this._drewFor =
-      this._wlT = this._wl = this._wlX = this._wlZ = this._ho = this._hoKey = this._hoCd = this._hoGun = this._hoBy = this._hoN = this._hoD =
-      this._mayShoot = this._wchT = this._wchY = this._wchN = this._wchO = this._burnRun = this._rkMet = this._errandTo = this._clubLine =
-      this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = this._approachT = this._deathPush = this._shotBackT = this._firedAt = this._firedT =
-      this._in = this._inCorpseList = this._iqCov = this._iqCovT = this._iqCovering = this._iqFiredT = this._iqHpLast = this._iqLaneT = this._iqM =
-      this._iqPosDry = this._iqSupp = this._pedLand = this._refugeT = this._stormer = this._swap = this._vt = this._squareUpT = this.bodies =
-      this._bcTight = this._bumpCount = this._fallSeen = this._mcond = this._pk = this.chin = this._deskAnchor = this._cbzBag = this._keepFree =
-      this._cbzWait = this._sicOn = this._cbzJob = this._keepThrough = this._propLie = this._bilChecked = this._clubBouncer = this._seatT =
-      this._scareUntil = this._scareChoice = this.searchT = this._customer = this._npcPopulation = this._npcPopulationSlot = this._marinaRole =
-      this.affection = this._bond = this._aid = this._woundBurst = this._woundT = this.searchGoal = this._sweepGoal = this._sweepAt = this._thief =
-      this._passed = this._part = this._handOver = this._holster = this.seekPlayer = this._benchLot = this._tellW = this._tellPose = this._tellKind =
-      this._tellT = this.robbable = this._campFolk = this._aiding = this._occupyPass = this._local = this._cr = this._crT = this._ownWay =
-      this._tellOff = this._tellFace = this._foldUntil = this._aimT = this._roomHeld = this._hrX = this._hrZ = this._hrRan = this._chinRoll =
-      this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot = this._njCarjack =
-      this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._guardHitAt = this._pHitT = this._vSayT = this._vP = this._seat =
-      this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =
-      this._called = this._morgueClaimed = this._turnRest = this.huntPlayer = this._interiorRobber = this._turning = this._orderWas =
-      this.recruited = this.tagColor = this._stateStaff = this._presStaff = this._presOfficer = this._twPose = this.hunt = this._leaving =
-      this._mBoutO = this._champion = this._presCause = this._presByPlayer = this._campaignKilledByPlayer = this._deathDropped = this._gunDrop =
+      this._refuseUntil = this.rank = this.gstat = this._occupyGarrison = this.opinion = this.together = this._emerge = this._op = this._dealPost =
+      this._land = this._regionBiome = this._regionLife = this._strollT = this._beltGun = this._camD2 = this._law = this._lawOrigin =
+      this._lawReg = this.ambient = this.arrestT = this.curTarget = this.npcTarget = this.patrolGoal = this.retarget = this.sniper = this.swat =
+      this._blindToPlayer = this._stagDt = this._steerX = this._steerZ = this.chaseCar = this._goldPost = this._armor = this._armorKit =
+      this._armorKitMap = this._armorMax = this._armorMeshes = this._stT = this._rankShown = this.gangFamily = this._floorY = this._stands =
+      this._townBase = this.copRank = this._flakGun = this._force = this._houseHp = this._bnHitF = this._bnNx = this._bnNz = this._noGrabT =
+      this._brolly = this._busk = this._playedT = this._dry = this._traversal = this._windup = this.poseAimBack = this._bf = this._downBy =
+      this._downT = this.needsPickup = this.raidT = this._wHadGun = this.raidLot = this.raidGang = this._wRole = this._wT = this._sideNav =
+      this.hunting = this._kerb = this._sidFresh = this._farBody = this._gDoorCD = this._gDoorGoal = this.friends = this._bnTp = this.culled =
+      this.collected = this._occupyAwake = this._farAt = this._farFit = this._farSize = this._farLook = this._farN = this._farOut = this._vsX =
+      this._vsZ = this._crowd = this._street = this._streetK = this._squad = this.activityState = this._streetRow = this._pendingSpawnReveal =
+      this._pendingVisReveal = this._homeAt = this._clockedIn = this._feud = this._dayCast = this._streetPose = this._gigPickup = this._milli =
+      this._milliTitle = this._milliBag = this._milliFit0 = this._det = this._detRole = this._detailBrain = this._kinSeedX = this._kinSeedZ =
+      this._farTry = this._panicSrcX = this._panicSrcZ = this.bravery = this._braverySrc = this._vipGuard = this._backT = this._milliWas =
+      this._officeAt = this._milliTagText = this._milliTagMat = this._lvlShown = this._lvlMat = this._pz = this.isVip = this._kidGuard =
+      this._kidHome = this._rebodyT = this._propSeat = this._propBed = this._kinUnit = this._kinBase = this._npcLifeRestore = this._lastRumor =
+      this._milliGuard = this._kidPlayArena = this._kidPlay = this._sawHim = this._kinHold = this._kinPaceT = this._gWasPlayer = this._gWasVictim =
+      this._rigAge = this._rigBand = this._load = this._try = this._kitOff = this._losBlocked = this._traverseStyle = this._traverseSurface =
+      this.vy = this._ragSlot = this._ragActive = this._hornAt = this.isBoss = this._milPilot = this._farCrew = this._milBoarding =
+      this._milliLedgerLot = this.nerve = this._lvl = this._markTill = this._markYaw = this._offMarkAt = this._offMarkLast = this._pivotAt =
+      this._preAim = this._gunLowered = this._rallyT = this._carHitUntil = this._sqHpLast = this._strafeT = this._strafeSide = this._flankT =
+      this._flankSide = this._errand = this._errHome = this._drewFor = this._wlT = this._wl = this._wlX = this._wlZ = this._ho = this._hoKey =
+      this._hoCd = this._hoGun = this._hoBy = this._hoN = this._mayShoot = this._wchT = this._wchY = this._wchN = this._wchO = this._burnRun =
+      this._rkMet = this._errandTo = this._clubLine = this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty =
+      this._approachT = this._deathPush = this._shotBackT = this._firedAt = this._firedT = this._in = this._inCorpseList = this._iqCov =
+      this._iqCovT = this._iqCovering = this._iqFiredT = this._iqHpLast = this._iqLaneT = this._iqM = this._iqPosDry = this._iqSupp =
+      this._pedLand = this._refugeT = this._stormer = this._swap = this._squareUpT = this.bodies = this._bumpCount = this._fallSeen = this._mcond =
+      this._pk = this.chin = this._cbzBag = this._keepFree = this._cbzWait = this._sicOn = this._cbzJob = this._keepThrough = this._propLie =
+      this._clubBouncer = this._seatT = this._scareUntil = this._scareChoice = this.searchT = this._customer = this._npcPopulation =
+      this._npcPopulationSlot = this._marinaRole = this.affection = this._bond = this._aid = this.searchGoal = this._sweepGoal = this._sweepAt =
+      this._thief = this._passed = this._part = this._handOver = this._holster = this.seekPlayer = this._benchLot = this._tellW = this._tellPose =
+      this._tellKind = this._tellT = this.robbable = this._campFolk = this._aiding = this._occupyPass = this._local = this._cr = this._crT =
+      this._ownWay = this._tellOff = this._tellFace = this._foldUntil = this._aimT = this._roomHeld = this._hrX = this._hrZ = this._hrRan =
+      this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._rkLoot = this._njCarjack = this._jackTryT = this._mugFleeT =
+      this._burnBy = this._burnAt = this._guardHitAt = this._pHitT = this._vP = this._seat = this._snitchTurn = this._lawShotT = this._needsMedic =
+      this._morgueInScene = this._emgClaimed = this._morgueKeep = this._called = this._morgueClaimed = this._turnRest = this.huntPlayer =
+      this._interiorRobber = this._orderWas = this.recruited = this.tagColor = this._twPose = this.hunt = this._leaving = this._mBoutO =
+      this._champion = this._presCause = this._presByPlayer = this._campaignKilledByPlayer = this._deathDropped = this._gunDrop =
       this._morgueSeen = this._morgueDeathAt = this._panicCorpseSeen = this._morgueD2 = this._occupyMourned = this._cast = this._propSleepS =
-      this._casinoVerbs = this._clubDest = this._clubGoingIn = this._first = this._firstRows = this._inCoverList = this._coverDone =
-      this._bumHunter = this._bumKit = this._unmasked = this._lvlTitle = this._bumHunt = this._bumHp = this._scareCD = this._scareT = this._queueAt =
-      this._rigKeep = this._recHold = this._kneelTo = this._aidTo = this._hospAsk = this._byYou = this._koLooted = this._armorLoot =
-      this._pickingUp = this._holstered = this._gunHidden = this._claimDesk = this._routSaid = this._glanceY = this._glanceNk = this._vendetta =
-      this._swapWired = this._routT = this._hurtNext = this._coverGrace = this._covered = this._shotEscapeUntil = this._laneT = this._noKey =
-      this._cbCourage0 = this._cbStareNext = this._cbStareBackT = this._cbStareBX = this._cbStareBZ = this._hireAggr = this._cbzArc =
-      this._cbzClaim = this._boardOwn = this._cbzSeat = this._cbzNoSeat = this._cbzTaking = this._cbzHeldBag = this._vipTagText = this._vipTagMat =
-      this._vipFit0 = this._lvlCol = this._benchT = this._benchBurned = this._endorseAsked = this._sqCovT = this._sqCov = this._sqRole =
-      this._sqOwn = this._squadHold = this._sqWantCover = this._traitSeedX = this._traitSeedZ = this._traits = this._wronged = this._widowed =
-      this._shakeT = this._shakeCount = this._dipping = this._armorTaken = this._kinCrouch = this._kinMourned = this._kinGrief = this._kinHeld =
-      this._warchest = this._protect = this._loyal = this._loyalty = this._protest = this._fireSquad = this._cmdBy = this._protestSlot =
-      this._fireSpawned = this._lawReportT = this._lawReportX = this._lawReportZ = this._npcJob = this._npcJobPhase = this._npcJobAt =
-      this._outfitPinned = this._roughAsked = this._milliThreat = this._milliThreatT = this._milliShaken = this._dbRole = this._mobGunDropped =
-      this._clash = this._mobCover = this._mobDress = this._wasMob = this._stormIn = this._kidInside = this._clubInside = this._tellGreetCD =
-      this._shooUntil = this._airPilot = this._airPilotPrev = this._airCrewPrevJob = this._copSecured = this._nightWas = this._nightJob =
-      this._scene = this._nightGoal = this._nightMade = this._nightFar = this._nightHp = this._begDay = this._nightOwes = this._pgOwnFit =
-      this._pgPaidT = this._take = this._pgNoT = this._pgAsk = this._pgFavT = this._rvHandDay = this._rvHandOnce = this._rvDestT = this._rvDest =
-      this._rvDrug = this._pubWalk = this._pubRole = this._heard = this._shook = this._selfie = this._presPublic = this._rings = this._noT =
-      this._via = this._goT = this._gigRider = this._gawkT = this._gawkX = this._gawkZ = this._stowing = this._custodyExit = this._gone =
-      this._hitMark = this._wantRows = this._at = this._patient = this._allowForcedReveal = this._ward = this._bedfast = this._dlgMem = this._dlgCD =
-      this._own = this._pitch = this._inTrunk = this._lieT = this._trunkTw = this._trunkWater = this._trunkBang = this._trunkEsc = this._trunkOutTw =
-      this._hid = this._found = this._shy = this._photoUp = this._photo = this._missedSeeker = this._missedRows = this._addrCrew = this._addrPoseT =
+      this._clubDest = this._clubGoingIn = this._first = this._firstRows = this._inCoverList = this._coverDone = this._bumHunter = this._bumKit =
+      this._unmasked = this._lvlTitle = this._bumHunt = this._bumHp = this._scareCD = this._scareT = this._queueAt = this._rigKeep =
+      this._recHold = this._kneelTo = this._aidTo = this._hospAsk = this._byYou = this._koLooted = this._armorLoot = this._pickingUp =
+      this._holstered = this._gunHidden = this._claimDesk = this._routSaid = this._glanceY = this._glanceNk = this._swapWired = this._routT =
+      this._hurtNext = this._coverGrace = this._covered = this._shotEscapeUntil = this._laneT = this._noKey = this._cbCourage0 =
+      this._cbStareNext = this._cbStareBackT = this._cbStareBX = this._cbStareBZ = this._hireAggr = this._cbzArc = this._cbzClaim =
+      this._boardOwn = this._cbzSeat = this._cbzNoSeat = this._cbzTaking = this._cbzHeldBag = this._vipTagText = this._vipTagMat = this._vipFit0 =
+      this._lvlCol = this._benchT = this._benchBurned = this._endorseAsked = this._sqCovT = this._sqCov = this._sqRole = this._sqOwn =
+      this._squadHold = this._sqWantCover = this._traitSeedX = this._traitSeedZ = this._traits = this._wronged = this._widowed = this._shakeT =
+      this._shakeCount = this._dipping = this._armorTaken = this._kinCrouch = this._kinMourned = this._kinGrief = this._kinHeld = this._warchest =
+      this._protect = this._loyal = this._loyalty = this._protest = this._fireSquad = this._cmdBy = this._protestSlot = this._fireSpawned =
+      this._lawReportT = this._lawReportX = this._lawReportZ = this._npcJob = this._npcJobPhase = this._npcJobAt = this._outfitPinned =
+      this._roughAsked = this._milliThreat = this._milliThreatT = this._milliShaken = this._dbRole = this._mobGunDropped = this._clash =
+      this._mobCover = this._mobDress = this._wasMob = this._stormIn = this._kidInside = this._clubInside = this._tellGreetCD = this._shooUntil =
+      this._airPilot = this._airPilotPrev = this._airCrewPrevJob = this._copSecured = this._nightWas = this._nightJob = this._scene =
+      this._nightGoal = this._nightMade = this._nightFar = this._nightHp = this._begDay = this._nightOwes = this._pgOwnFit = this._pgPaidT =
+      this._take = this._pgNoT = this._pgAsk = this._pgFavT = this._rvHandDay = this._rvHandOnce = this._rvDestT = this._rvDest = this._rvDrug =
+      this._pubWalk = this._pubRole = this._heard = this._shook = this._selfie = this._presPublic = this._rings = this._noT = this._via =
+      this._goT = this._gigRider = this._gawkT = this._gawkX = this._gawkZ = this._stowing = this._custodyExit = this._gone = this._hitMark =
+      this._wantRows = this._at = this._patient = this._allowForcedReveal = this._ward = this._bedfast = this._dlgMem = this._dlgCD = this._own =
+      this._pitch = this._inTrunk = this._lieT = this._trunkTw = this._trunkWater = this._trunkBang = this._trunkEsc = this._trunkOutTw =
+      this._hid = this._shy = this._photoUp = this._photo = this._missedSeeker = this._missedRows = this._addrCrew = this._addrPoseT =
       this._cellRank = this._kite = this._hp = this._reach = this._holdAt = this._stand = this._farDraw = this._compoundCrew = this._ccId =
       this._ccRole = this._ccHp = this._ccWalk = this._ccWork = this._ccTask = this._ccSlot = this._ccTake = this._ccPatrol = this._ccRaid =
       this._ccR = this._ccArc = this._sceneRole = this._sceneArmed0 = this._sceneWeapon0 = this._sceneWeaponSaved = this._sceneAggr0 =
       this._sceneRestore = this._stepBackAt = this._downEl = this._tsg = this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys =
-      this._decapped = this._goreML = this._biteT = this._chunkT = this._cbzKillCloud = this._vHelpT = this._vHelpSeen = this._flank = this._coverT =
-      this._coverDir = this._doorGoal = this._doorCD = this._tacIdx = this._tacCoverCD = this._npcLifeDestroyed = this._aircraftCabin =
-      this._aircraftCabinSpawned = this._aircraftSeat = undefined;
+      this._decapped = this._goreML = this._biteT = this._chunkT = this._cbzKillCloud = this._vHelpT = this._vHelpSeen = this._flank =
+      this._coverT = this._coverDir = this._doorGoal = this._doorCD = this._tacIdx = this._tacCoverCD = this._npcLifeDestroyed =
+      this._aircraftCabin = this._aircraftCabinSpawned = this._aircraftSeat = undefined;
     }
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
@@ -8123,12 +8128,13 @@
         while (idx >= 0) {
           const o = _pedGridList[idx];
           idx = _pgNext[idx];
+          // (where he is first: in a crowd nine of ten are out of his way, and nothing else about them matters then)
+          const op = o.pos, ox = op.x - px, oz = op.z - pz, od2 = ox * ox + oz * oz;
+          if (od2 < 0.0004 || !inSight(ox, oz, od2)) continue;
           // (the man he is going FOR is a goal, not an obstacle to pass)
           if (o === ped || o === ped.rage || o === skip || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
-          const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz;
           if (ped._kinUnit && o._kinUnit === ped._kinUnit && od2 > 0.25) continue;      // (whoever walks at his side: city/kinship.js)
           if (mates && od2 > 0.3 && o.cliqueId === mates && o.moveOrder && o.moveOrder._street) continue;      // (his own group: each has his place in it, streetlife.js; only out of each other's shoulders)
-          if (od2 < 0.0004 || !inSight(ox, oz, od2)) continue;
           // keep the closest N (bounded insertion, no allocation, spawn order irrelevant)
           let at;
           if (n < NBR_CAP) { at = n; n++; }
@@ -10020,7 +10026,636 @@
     }
   }
 
-  CBZ.onUpdate(34, function (dtFrame) {
+  /* ONE PICTURE OF ONE MAN: serve(). What is the same for everybody in it (the camera, the bands, the time there is) stands
+     here, set by the updater below. All this was the inside of the updater's loop: one function of 18,000 instructions, called
+     once a picture, and Safari's engine, which goes by how often a function is called, ran it in its second slowest gear for
+     minutes. What concerns a few (a corpse, who is carried by something, a telephone or a finger pointed) has its own. */
+  let dtFrame = 0, hard = 0, camx = 0, camy = 0, camz = 0, _cfx = 0, _cfz = -1, highAir = false, airHideY = 0, _glass = false;
+  let hideD2 = 0, preVisD2 = 0, allStand = false, standD2 = 0, standHideD2 = 0, leanMinD2 = 0, fogHideD2 = 0, pool = false, farHotD2 = 0;
+  let leanOn = false, leanClk0 = 0, leanSkip = 0, leanIn = 0, _rLen = 0, _buildNear = false, _ppx = 0, _ppz = 0, _nearR2 = 0, ride = null, exitX = 0, exitZ = 0;
+  let _budgetOn = false, _deadline = 0, _simMinThinks = 0, _nearBudD2 = 0, _budFrom = 0, _budOver = false, _budStop = 0, _budDone = 0;
+  const NL = _nearList;
+  function corpse(p, dt, decide) {
+    if (p.tag) p.tag.visible = false;
+    p.deadT += dt;
+    // SELF-HEALING corpse list. rollDeadLoot is the one place a body becomes
+    // lootable, but `.dead` is a plain flag other modules set directly and
+    // crowd.js recycles a pooled rig by clearing dead/culled without touching
+    // deadLoot. This costs a couple of loads per BODY (not per ped) and makes
+    // the list answer for every one of those paths within a frame, so the
+    // index can never be a way to lose a haul the linear scan would have found.
+    if (p.deadLoot && !p.deadLoot.looted && !p.culled && !p._inCorpseList) _corpseAdd(p);
+    // A CORPSE IS DRAWN LIKE ANY OTHER BODY. The dead branch used to skip
+    // the render LOD entirely, so a body that died on screen kept drawing
+    // at any range forever — harmless when it was deleted after 75 s, and
+    // the whole cost of persistence if it is not. Same VIS_D2 every living
+    // rig below uses; this is what makes a held corpse past 95 m free.
+    {
+      const cdx = p.pos.x - camx, cdz = p.pos.z - camz;
+      // a body you shot at range stays on screen where it fell: corpses
+      // draw out to 200 m (they are frozen, so they cost draw calls only)
+      if (p.group) p.group.visible = cdx * cdx + cdz * cdz < Math.max(VIS_D2, CORPSE_VIS_D2);
+    }
+    // BODIES STAY UNTIL SOMEBODY COMES FOR THEM (city/morgue.js). The old
+    // rule was two timers: flag for pickup at 4 s so medics.js could walk a
+    // paramedic in out of thin air, then DELETE the body at 75 s whether
+    // anyone had collected it or not. Both are gone. `needsPickup` is now
+    // set by the ambulance that actually arrived, and the cull is governed
+    // by the persistence law — the nearest N bodies never reap, and nothing
+    // reaps where you could be looking at it. Degrade-safe both ways: no
+    // morgue.js and this is the exact pair of timers it always was.
+    if (!CBZ.corpseMayReap && p.deadT > 4) p.needsPickup = true;
+    // THE REAP TEST IS A DECISION, AND A CORPSE A KILOMETRE AWAY CAN MAKE IT
+    // NEXT FRAME. Everything above this line still runs for every body every
+    // frame — deadT, the self-healing loot index, and above all the render
+    // LOD, because a corpse you can see must draw or not draw on the frame
+    // the camera says so. What the deadline may defer is only the question
+    // "may this body go now": corpseMayReap ends in npcTransitionSafe, a
+    // padded-screen projection paid PER CORPSE PER FRAME, and after a nuke
+    // there are hundreds of them. Deferring it is free of consequence by
+    // construction — the answer it defers is always "reap", the body simply
+    // persists one more frame, and corpseMayReap already refuses to reap
+    // anything the player could be looking at, so nothing can blink out late
+    // that would not have blinked out early. Short-circuit: a deferred body
+    // does not even pay the call. `decide` is true with the flag off.
+    const mayCull = decide && (CBZ.corpseMayReap ? CBZ.corpseMayReap(p) : (p.collected || p.deadT > 75));
+    // (gone from the world is gone from the roster, after the walk: every body ever collected stayed on it, rig and all)
+    if (mayCull || p.culled) { p.culled = true; _reaped.push(p); }
+  }
+  // somebody else moves him (a seat, a car, the hunt, a door, a ladder): only whether he is drawn is settled here
+  function carried(p, dt) {
+    // A reusable placement owns actors seated on a moving parent (currently
+    // commercial-aircraft passengers/pilots). npclife.js already synced their
+    // world-space actor.pos before this tick; ordinary routine/path movement
+    // must not pull the local rig out of its seat. They remain in cityPeds, so
+    // combat, interaction, names, inventory and death all use the real actor.
+    if (p._npcAttached) {
+      p.speed = 0;
+      if (p.tag) p.tag.visible = false;
+      // Attached rigs skip the walk/think path below, which also skipped
+      // the render-LOD recompute — an actor claimed while distance-hidden
+      // stayed invisible in its seat forever. Apply the same LOD here:
+      // seated passengers draw when you're at the aircraft (visible
+      // through the glass — the payoff of the real windows) and stop
+      // drawing across the map. p.pos is world-space (npclife.js syncs
+      // it before this tick); enterT is deliberately ignored — a seat is
+      // not a shop interior.
+      const ax = p.pos.x - camx, az = p.pos.z - camz, ad2 = ax * ax + az * az;
+      if (p._spawnHidden) {
+        p.group.visible = false;
+        _pendingSpawnReveal.push(p);
+      } else if (p.group.visible !== false) {
+        if (ad2 >= hideD2) p.group.visible = false;
+      } else if (ad2 < preVisD2) {
+        if (g.state !== "playing") p.group.visible = true;
+        else _pendingVisReveal.push(p);
+      }
+      return true;
+    }
+    if (p.inCar) return true;     // vehicles.js owns it while it drives
+    // A HUNTING BUM IS DRIVEN BY systems/predator.js, not by think()/move().
+    // Same contract dogs.js has with the FSM: while it holds the body, the
+    // ordinary wander must not fight it for the transform. We still pay for
+    // rendering and animation, because a stalker you cannot SEE is not a
+    // stalker. (The hunt loop clears _bumHunt the moment it disengages.)
+    if (p._bumHunt || ((p._navalMission || p._pirDeck) && !p.dead && !(p.ko > 0) && !p._npcAttached)) {
+      const hx = p.pos.x - camx, hz = p.pos.z - camz, hd2 = hx * hx + hz * hz;
+      if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
+      else if (p.group.visible !== false) { if (hd2 >= hideD2) p.group.visible = false; }
+      else if (hd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
+      if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv && !p._navalMission && !p._pirDeck ? p._mv.gs : (p.speed || 0), dt);
+      return true;
+    }
+    /* A BODY GOING THROUGH A DOOR IS OWNED BY THE DOOR (city/boarding.js).
+       Same contract as _bumHunt above and dogs.js's FSM: while another
+       system holds the transform, the ordinary wander must not fight it for
+       it. That file drives the pose AND calls animChar itself off the
+       distance the body actually covered, so we do neither here — only the
+       render LOD, because a companion you cannot SEE climbing into your car
+       is the whole feature missing.
+
+       WHY THIS EXISTS AND `inCar` DOES NOT DO IT. The first cut of the arc
+       set `p.inCar` for these beats, reasoning that it is already the "skip
+       this body" latch. It is not: `inCar` means RIDING IN THAT CAR, and
+       vehicles.js acts on it — it snapped the walker straight to the car's
+       origin, a measured 5.84 m in one tick, which is precisely the glitch
+       the boarding arcs were written to delete. A latch that says "somebody
+       else is moving this" has to be a different word from one that says
+       "this person is in a car". */
+    // An unseated rider has already dropped inCar. Keep its new AI
+    // reaction queued until the door move releases the body.
+    if (p._boardOwn || p._pz?.seq?.kind === "alight") {
+      const bx = p.pos.x - camx, bz = p.pos.z - camz, bd2 = bx * bx + bz * bz;
+      if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
+      else if (p.group.visible !== false) { if (bd2 >= hideD2) p.group.visible = false; }
+      else if (bd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
+      return true;
+    }
+    // A BODY ON A LADDER IS OWNED BY THE LADDER (systems/climb.js): it
+    // writes the transform and poses every limb on the rungs. Same contract.
+    if (p._climb) {
+      // the feet resample the floor the moment he steps off (a cached
+      // ground height from before the climb would drop him off the deck)
+      p._feetT = 0; p._feetY = null;
+      const lx = p.pos.x - camx, lz = p.pos.z - camz, ld2 = lx * lx + lz * lz;
+      if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
+      else if (p.group.visible !== false) { if (ld2 >= hideD2) p.group.visible = false; }
+      else if (ld2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
+      return true;
+    }
+    return false;
+  }
+  function tells(p, d2) {
+    const ch = p.char, J = ch.low || {};
+    if (!ch.surrender && !ch.handsUp && !ch.aimingPose && !p.armed) {
+      // (armed peds skip these — their weapon-ready pose owns the arms,
+      //  and an armed witness draws instead of dialing anyway)
+      const LEG = legible();
+      // THE PHONE is in his hand for as long as it is asked for
+      // (entities/carry.js): he stops calling, and puts it away himself.
+      // (_onCall: a call that is nobody's report, city/president_rings.js; the goal: a call paced out on the pavement, city/aigoals.js)
+      const paces = p._goalKind === "phone" && (p.state === "walk" || p.state === "wander" || p.state === "idle");
+      if (p.reportState === "phone" || p._onCall === true || paces) {
+        CBZ.carry.phone(ch, "ear");
+        if (LEG && !paces) {
+          // …and the glance back over the turned shoulder. ch.breath is
+          // animChar's own per-frame clock (already advanced this frame),
+          // and the phase is the body's own hash, so a street of callers
+          // never checks over its shoulder in unison. Mostly turned away,
+          // with a real look at you every few seconds — the thing you can
+          // FEEL when someone is describing you down a phone.
+          const t = (ch.breath || 0) + roleHash(p, 0x5119) * 6.28;
+          const s = Math.sin(t * 0.85);
+          const back = Math.max(0, s - 0.55) * 2.2;       // 0 most of the time, ~1 at the peak
+          glanceAt(p, -(p._snitchTurn || 0) * (0.18 + Math.min(1, back) * 0.42));
+        }
+      } else if (p.posePoint > 0) {
+        ch.parts.ra.rotation.set(-1.52, 0, 0);           // arm out: "that's the one"
+        if (J.ra) J.ra.rotation.x = -0.04;
+        if (LEG) {
+          // AIM THE ACCUSATION. landReport turned him toward you ONCE; from
+          // that frame on the body drifted wherever the brain sent it while
+          // the arm stayed out, so the point landed on empty pavement as
+          // often as on you. Hold the line for the window instead, and
+          // straighten the elbow the rest of the way — a bent arm out to
+          // the side is a slap, a straight one down the sight line is a
+          // point. The shoulder rolls a touch inboard so the arm crosses
+          // onto the centre line rather than pointing past your ear.
+          const P2 = CBZ.player;
+          // (a keeper pointing you at the man with the key: city/keepers.js
+          // sets _pointAt, and the arm goes down HIS sight line, not yours)
+          const PT = p._pointAt || P2;
+          if (PT && PT.pos && !(PT === P2 && P2.dead) && !p._npcAttached && !p.inCar && !ch.sitting) {
+            faceTo(p, PT.pos.x, PT.pos.z, 0.3);
+          }
+          ch.parts.ra.rotation.set(-1.55, 0, 0.08);
+          if (J.ra) J.ra.rotation.x = -0.02;             // arm straight to the fingertip
+          if (ch.neck) ch.neck.rotation.z = 0;           // head up, talking to the officer
+        }
+      } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", roleHash(p, 0x5f11) < 0.45 ? FILM2 : FILM1);
+      if (_wet > 0 && d2 < 70 * 70) brolly(p, ch);
+      if (p._role === "busker" && p._stage && d2 < 55 * 55) busks(p, ch);
+    }
+  }
+  function serve(p, i) {
+    if (p._parked) {
+      return;     // pooled crowd-promotion ped waiting off-map; not in play
+    }
+    if (p._on && p._on.on) walkBack(p);
+    // a body in the lean far record sits out until his next stagger tick
+    // (not one field of him is read: see THE LEAN FAR RECORD)
+    if (leanOn) {
+      const lw = _leanWho[i];
+      if (lw !== null) {
+        if (lw === p && _leanTill[i] > frame) { leanSkip++; return; }
+        _leanWho[i] = null;        // served now, or the roster moved under the record
+      }
+    }
+    if (_buildNear) {
+      const _nq = p.pos;
+      if (_nq) {
+        const _nVis = !!(p.group && p.group.visible !== false);
+        const _nYOk = _nVis || (Math.abs((_nq.y || 0) - camy) <= 35 && (!highAir || Math.abs((_nq.y || 0) - camy) <= airHideY));
+        if (_nYOk) {
+          const _na = _nq.x - camx, _nb = _nq.z - camz, _nc = _nq.x - _ppx, _ne = _nq.z - _ppz;
+          if (_nVis || _na * _na + _nb * _nb < _nearR2 || _nc * _nc + _ne * _ne < _nearR2) NL.push(p);
+        }
+      }
+    }
+    let dt = dtFrame;
+    const _wasPoseHeld = p._poseHeld != null;
+    if (p._poseHeld !== null && p._poseHeld !== undefined) p._poseHeld = null;        // cleared only when set; re-enabled below only for calm unarmed walking city peds
+    // a sleeper or a far record an owner put back on the roster himself (a
+    // biome's resident re-registering, a family, a campaign): whole now
+    if (p._dormant) { const rk = recIndex(p); if (rk >= 0) wakePed(p, rk, "owner", true); else p._dormant = false; }
+    if (p._rigRel) rigRebuild(p);   // a released sleeper an owner put back on the roster
+    // MAY THIS BODY DECIDE THIS FRAME? Settled here, at the top, because the
+    // gate block below has to know: a deferred body must HOLD its decision
+    // gates, not drain them (draining is how a budget manufactures a convoy).
+    // Pure function of the index, this frame's cursor and the deadline flag,
+    // so on a frame where nothing is late it is one compare for the whole
+    // crowd — and with the flag off it is a constant `true` that the added
+    // `decide &&` conjuncts below fold straight back into the original lines.
+    // `inWindow` is membership of THIS frame's slice of the rotation; `decide`
+    // is that OR the near-camera bypass. They have to be two different words,
+    // and the bug that proves it is worth the extra local: a bypassed body
+    // sits at an index BEHIND the cursor, so if it were allowed to close the
+    // window it would park the cursor at its own index + 1 — backwards —
+    // and the same near bodies would re-close it there every frame, pinning
+    // the sweep and starving the entire tail of the roster forever. Only a
+    // body inside the window may spend the window. A bypassed body still
+    // costs real milliseconds, which simply makes the window it did not close
+    // a shorter one — self-correcting, and the cursor still advances by at
+    // least one per frame because the deadline is charged after the work.
+    let inWindow = true, decide = true;
+    if (_budgetOn) {
+      inWindow = i >= _budFrom && !_budOver;
+      decide = inWindow;
+      if (!decide) {
+        // ON-SCREEN AND CLOSE IS NEVER LATE. ANIM_D2 (58 m) is this file's own
+        // near band — the range at which a body's reaction is something you
+        // WATCH rather than glimpse. camx/camz are this frame's camera, taken
+        // before anything moved.
+        const bdx = p.pos.x - camx, bdz = p.pos.z - camz;
+        if (bdx * bdx + bdz * bdz < _nearBudD2) decide = true;
+      }
+    }
+    // A live-spawned rig stays suppressed until its moving position is safely
+    // outside the padded camera view. It may simulate while hidden, so when
+    // the player later turns around they find a person already living there,
+    // never a frozen body appearing on a frame boundary.
+    // The reveal asks only "can the player see that spot now?" (config.js
+    // npcRevealSafe: off screen, behind a wall, or held 1.2 s at most when
+    // near). It used to ask the SPAWN question (18 m away AND off screen),
+    // which indoors is never true: the President's staff were invisible.
+    if (p._spawnHidden) {
+      // Defer reveal check to post-camera always(95.5) so it tests THIS
+      // frame's final camera rather than last frame's stale view.
+      p.group.visible = false;
+    }
+    if (p.alarmed > 0) { p.alarmed -= dt; p._memT = 0; }
+    /* WHO DID IT IS FORGOTTEN WITH THE FRIGHT, a while after it. `mem` was never cleared, and the next alarm of any kind (a scream, a shot two
+       streets off) took whoever stood in it for the one to fight or to run from: somebody was shot for what he had done at noon, or had only
+       stood beside. `memWas` keeps it for who asks "did he ever see me kill" (reactToPlayer); a grudge is the brain's (cityBrain.grudge). */
+    else if (p.mem && (p._memT = (p._memT || 0) + dt) > 12) { p.memWas = p.mem; p.mem = null; p._memT = 0; }
+    // THE FIVE DECISION GATES TICK ONLY ON FRAMES THIS BODY MAY ACT ON THEM.
+    // Every one of them is read in exactly one place — inside think() — and
+    // each guards a scan or a recompute, so letting them expire during frames
+    // the deadline has deferred would hand the body five simultaneously-open
+    // gates the moment it is served. That is the convoy, rebuilt by the fix.
+    // Holding them IS "extend the gate by the skipped dt": the cadence
+    // stretches, it never bunches. `decide` is constant true with the flag
+    // off, so these are the original five lines in the original order.
+    if (decide && p._rallyT > 0) p._rallyT -= dt;       // turf-rally re-call cooldown
+    if (decide && p._refugeT > 0) p._refugeT -= dt;     // flee-toward-refuge recompute gate
+    if (decide && p._microT > 0) p._microT -= dt;       // archetype micro-behaviour gate
+    if (decide && p._groupT > 0) p._groupT -= dt;       // group/mob reaction recheck gate
+    if (decide && p._gangFearT > 0) p._gangFearT -= dt; // civilian gang-fear scan rate gate
+    if (p.poseCower > 0) p.poseCower -= dt;   // brief flinch/cringe at gunfire+blasts
+    if (p._scareT > 0) p._scareT -= dt;       // hobo-jumpscare lunge marker (transient)
+    if (p.tweakT > 0) p.tweakT -= dt;
+    if (p._tailorJ && !p._spawnHidden && !p._parked) undressed(p).finish();      // (somebody else has shown him)
+    if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
+    if (p.offenseT > 0) p.offenseT -= dt;
+    if (p.ko > 0 && !p.dead) p.ko = Math.max(p.char?._searchTake ? 0.05 : 0, p.ko - dt);
+    if (p.dead) { corpse(p, dt, decide); return; }
+    if (carried(p, dt)) return;
+    if (p.group && p.group.userData && !p.group.userData._pedOwned) p.group.userData._pedOwned = true;
+    const dx = p.pos.x - camx, dy = (p.pos.y || 0) - camy, dz = p.pos.z - camz, d2 = dx * dx + dy * dy + dz * dz;
+    // back from the lean far record: the frames he sat out join the bank
+    // (clamped: a record is one stagger period, never a stretch in a car)
+    const _la = p._leanAt;
+    if (_la != null) { p._dtBank = (p._dtBank || 0) + Math.min(SIM_BANK_MAX, Math.max(0, leanClk0 - _la)); p._leanAt = null; }
+    let staggerEvery = 0; const seen = _rLen > 0 ? othersSee(p) : 0;
+    const quiet = !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState);
+    // THE FAR BUSY BODY: past the drawn band's hold, not drawn, and in
+    // nothing that involves the player (a gang raid across town, a scripted
+    // detail on its rounds, an alarm he heard): he thinks and walks one frame
+    // in two (four past 160 m) on the time he banked.
+    // (on a phone also nearer, whoever has been out of sight for a while: behind the houses, or past the edge of the picture)
+    const farHot = !quiet && (d2 > Math.max(farHotD2, hideD2) && p.group.visible === false || MOBILE_STAGGER && p._outN > 8 && d2 > 60 * 60 && !p.controlled) && !p.reportState &&
+      !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
+    const _plS = CBZ.player;
+    const _alarmNearD2 = (_plS && _plS.driving) ? 20 * 20 : 26 * 26;
+    const phoneAlarmStag = CBZ.deviceClass === "phone" && !quiet && !farHot &&
+      p.alarmed > 0 && d2 > _alarmNearD2 && !p.controlled && !p.reportState &&
+      !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
+    // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
+    // invisible ped ever sleeps past their off-screen pre-reveal window.
+    // (on a phone from the tier's own band, however far he is drawn; not whoever the scope is on)
+    const stagMinD2 = MOBILE_STAGGER ? Math.min(VIS_D2, VIS_LOW * VIS_LOW) : Math.min(preVisD2, 208 * 208);
+    const inGlass = _glass && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz > 0.93 * Math.sqrt(d2);
+    // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
+    // picture in three, on the time banked. The stamp runs out by itself.)
+    const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
+    // (the street's own, on a phone: past twenty-six metres every tenth of a second or so, out of sight every quarter)
+    const strFar = MOBILE_STAGGER && (d2 > 26 * 26 || p._outN > 8 && d2 > 12 * 12) && (quiet || farHot) && (p._street || !p.armed && !p.companion && !p.recruited && !p._phys && !p.npcTarget && !p._traversal && p.state !== "fight" && p.state !== "flee");
+    // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
+    // second picture, every tenth of a second past thirty, seldom behind your back. Those who only stood there had a
+    // step in eight, and on a phone that was a statue that twitched: a shifted foot, a turned head, all of it is in it)
+    const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
+    const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
+    if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
+      const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
+      let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back || p._outN > 8 ? turns(0.2, 6) : d2 > 30 * 30 ? turns(0.1, 3) : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : strFar && p._outN > 8 ? turns(0.25, 5) : back ? turns(0.2, 4) : strFar && d2 < 55 * 55 ? turns(0.08, 2) : turns(0.13, 3))); if (seen) every = Math.min(every, seen);
+      if (p._mob && !back && d2 < 24 * 24 && p._pubProp && p.char?._pubPropKind === "flag") every = 1;
+      // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
+      // frames and then put a stride further, and at a distance everybody walked in jerks)
+      if (p.group.visible !== false) between(p, every);
+      if (((i + frame) % every) !== 0) {
+        p._dtBank = (p._dtBank || 0) + dt;
+        // (not a joint of him moves in this picture, only his place: his body is slid along. It used to be
+        // worked out whole, fifty parts, in just the pictures he sits out)
+        // (his legs in this picture: his own stride, borrowed; or he stands, and then nothing of him moves but his place)
+        if (legsOn(p, dt)) { if (!p.weapon && !p.armed && !p.char._phone && !p.char._brolly) p._poseHeld = false; }
+        else if ((_wasPoseHeld || mobIn) && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
+        return;
+      }
+      if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
+      staggerEvery = every;
+    } else if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
+    // Names, levels and job titles belong in conversation/phone surfaces,
+    // never as billboard prose over a person's head.
+    if (p.tag) p.tag.visible = false;
+    if (CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) return;
+    // A man knocked out by a strike (the rig's own fall, entities/
+    // meleeposes.js — grapple stands aside for it) or wrapping a wound is
+    // still a body on the ground: the stagger that put him down carried him
+    // off the road onto the kerb, and nothing re-asked the floor under him
+    // until he got up. He lay in the footway for the whole knockout.
+    const rising = p.char?.fall?.on && p.char.fall.phase === "getup";
+    if (p.ko > 0 || rising) {
+      p.speed = 0;
+      if (p._mv) CBZ.moves.reset(p._mv, p.pos);
+      settleFeet(p, dt);
+      if (rising || d2 < ANIM_D2) animChar(p.char, 0, dt);
+      return;
+    }
+    if (p._protUnit && CBZ.cityGuardReeling?.(p)) {
+      // Step the hit reaction once. Walking to formation or turning for
+      // an interaction here would move the feet a second time.
+      if (d2 < ANIM_D2) animChar(p.char, 0, dt);
+      return;
+    }
+    // wrapping his own wound (systems/vitals.js): he stands where he is,
+    // hands on it, until it is done or somebody hits him
+    if (p._vt && CBZ.vitals && CBZ.vitals.busy(p)) { p.speed = 0; if (p._mv) CBZ.moves.reset(p._mv, p.pos); settleFeet(p, dt); if (d2 < ANIM_D2) animChar(p.char, 0, dt); return; }
+    // (phone pool: the near band is the drawn band; an undrawn body past it
+    // is far, however close the old 58 m said he was)
+    const near = d2 < ANIM_D2 && (!pool || d2 < VIS_D2 || p.group.visible !== false);
+    // `important` is a SIMULATION policy, not permission to draw forever.
+    // Passive guards and anybody who happens to own a gun must keep thinking
+    // off-screen, but the old shared flag also rendered their 20-ish mesh rig
+    // (plus a multi-mesh weapon) at unlimited distance. In a populated city
+    // that leaked thousands of draw calls. Preserve global presentation only
+    // for actors explicitly owned/scripted by the player; every other actor
+    // remains a full, hittable rig throughout the existing 95m q3 contract.
+    // `p._post` (city/garrison.js): a body whose JOB is to be somewhere has to
+    // keep thinking while you are not looking, or a sentry you walked past
+    // stops holding his slot the moment he leaves the 58 m active band and
+    // you turn round to find him drifted into the road. This is SIMULATION
+    // importance only — `renderImportant` below is untouched, so his rig
+    // still stops drawing at the same 95 m as everybody else's.
+    const important = p.rage || p.guard || p._post || p.controlled || (p.npcWanted | 0) >= 1 || p.armed || p.reportState || p.approach;
+    // `_farDraw`: a rig somebody has GLASS on (a scope, binoculars) is drawn
+    // at any range while he looks; city/hitman.js sets it on the bodies in
+    // the lens and clears it when the glass comes down.
+    // (`_lodOk`: a scripted body that is happy to stop drawing at the band
+    // like anybody else: the hitman jobs' details and garrisons, thirty men
+    // a job, who were otherwise drawn at any range for being `controlled`)
+    // (and whoever is shooting: a phone's band ends at fifty metres and a rifle does not. Shots came out of an empty street)
+    const renderImportant = (p.controlled && !p._lodOk) || p._farDraw || (p.armed && (p.state === "fight" || p.rage) && !p.dead && d2 < 130 * 130) || p.companion || p.recruited || p.faction === "player" || p === g.cityPartner;
+    const active = near || important;
+    // A PHONE'S UNSEEN SENTRY. `important` keeps a guard, a scripted detail,
+    // a posted or armed body thinking at the near rate wherever it stands
+    // (measured at the downtown spawn: 51 of 73 bodies past 95 m). On a
+    // phone, one that is past the drawn band, not drawn, and not in
+    // anything (no rage, wanted, report, approach, alarm, heat, flight)
+    // thinks and moves at the far rate instead; the banked dt keeps his
+    // pace, and the moment anything happens to him he is back at full rate.
+    // Any unseen non-combat body past 48 m (even if armed/guard/posted) steps
+    // at the far stride with banked dt — off-screen reveal still runs above,
+    // and combat/alarm/flee/approach immediately returns to 60 Hz full rate.
+    const farQuiet = important && !near && CBZ.CONFIG.PHONE_FAR_QUIET !== false && d2 > 48 * 48 && p.group.visible === false &&
+      !(p.rage || (p.npcWanted | 0) >= 1 || p.reportState || p.approach || p.alarmed > 0 || p.npcHeat > 0 || p.state === "flee" || p.state === "fight");
+    // render LOD: peds far from the camera stop drawing entirely (the single
+    // biggest GPU saving with ~90 rigs). Simulation proximity is deliberately
+    // separate: a tier whose VIS_D2 is below ANIM_D2 may keep a nearby ped's
+    // brain/movement responsive without forcing its 16-20 mesh rig to draw.
+    // Important actors remain visible regardless of distance; enterT owns
+    // visibility while inside.
+    // ...and a rig you are WATCHING never blinks out at the band's edge
+    // (GTA: people go only where the camera cannot see). Past VIS_D2 a drawn
+    // rig keeps drawing until the camera cannot see it (off the padded
+    // screen; asked at 4 Hz) or it is 1.6x the band out, a few pixels tall.
+    // HARD NO-POP-IN LAW:
+    // 1) A drawn rig NEVER blinks out inside POV (holds inside hideD2, and past
+    //    hideD2 holds while sightCanSee is true).
+    // 2) An undrawn rig NEVER pops visible while un-occluded inside POV! Instead,
+    //    undrawn peds inside preVisD2 pre-reveal the instant they are off-screen
+    //    or occluded behind a building/wall — with 28 m hysteresis (hideD2 > preVisD2)
+    //    so peds NEVER ping-pong on/off at the boundary.
+    const farBelowAir = highAir && Math.abs((p.pos.y || 0) - camy) > airHideY;
+    const wasVis = p.group.visible !== false;
+    let vis = false;
+    if (farBelowAir || p._spawnHidden) {
+      vis = false;
+      if (p._spawnHidden && !farBelowAir && p.enterT <= 0) _pendingSpawnReveal.push(p);
+    } else if (wasVis) {
+      vis = renderImportant || d2 < (allStand || p._stands ? standHideD2 : hideD2);
+      if (vis) p._seenT = 0;
+      else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
+        if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
+          p._seenT = 0.25;
+          // Use occlusion-aware visibility test so peds hidden behind skyscrapers
+          // at 110-200 m release cleanly while genuinely unobstructed peds in POV stay drawn.
+          p._seenK = CBZ.npcTransitionSafe
+            ? !CBZ.npcTransitionSafe(p.pos.x, p.pos.z, seeOpts(p, true))
+            : (!CBZ.sightCanSee || CBZ.sightCanSee(p.pos.x, p.pos.y + 1, p.pos.z, 1));
+        }
+        vis = p._seenK !== false;
+      }
+      else if (p.enterT <= 0 && !p.dead && p._seenK !== false && CBZ.rigFadeOut) vis = CBZ.rigFadeOut(p);      // (watched to the very end: he dissolves)
+    } else if (p.enterT <= 0 && (renderImportant || d2 < (allStand || p._stands ? standD2 : preVisD2))) {
+      // Currently invisible: NEVER flip false -> true at order 34 against
+      // last frame's stale camera. Queue for post-camera flush (always 95.5)
+      // so the visibility decision always tests THIS frame's final POV.
+      if (g.state !== "playing" || d2 >= fogHideD2) {
+        vis = renderImportant || d2 < (allStand || p._stands ? standD2 : VIS_D2);
+      } else if ((p._revT = (p._revT == null ? ((i & 7) * 0.025) : p._revT) - dt) <= 0) {
+        p._revT = 0.2;
+        _pendingVisReveal.push(p);
+      }
+    }
+    if (p.enterT <= 0) p.group.visible = vis;
+    // far rigs stop casting shadows (their shadow is sub-pixel anyway); flip
+    // only on a threshold crossing so the per-frame cost is a single compare.
+    // blob shadows (city/blobshadows.js) ground rigs now — rigs never enter
+    // the sun shadow pass at all (the pass was the draw-call bottleneck).
+    const wantShadow = false;
+    if (p._shadowOn !== wantShadow) { setRigShadow(p.char, wantShadow); p._shadowOn = wantShadow; }
+    // HAND LOD (CBZ.human): past ~30 m the hand is a few pixels, so the rig
+    // swaps to the 51-triangle far hand; back to the default inside 26 m
+    // (hysteresis, so a body on the line never flips geometry each frame).
+    if (vis && p.char && p.char.setHandLod) {
+      // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
+      // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
+      // (one of a crowd that is packed round you, city/mob.js: from six metres)
+      const hl = p._handLod === 2 ? (d2 < (p._mobLod ? 25 : LOD_IN2) ? 1 : 2) : (d2 > (p._mobLod ? MOB_LOD_OUT2 : LOD_OUT2) ? 2 : 1);
+      if (hl !== p._handLod) {
+        if (MOBILE_STAGGER && p.char.lodReady) {
+          const behind = dx * _cfx + dz * _cfz < -0.65;
+          requestCut(p, hl, hl === 2 ? 600 + d2 : d2 + (behind ? 36 : 0));
+        } else if (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl)) {
+          p.char.setHandLod(hl); p._handLod = hl;
+        }
+      } else if (MOBILE_STAGGER && p._mobLod && hl === 2 && p.char.lodReady && Math.abs(dy) < 12 && (ride || d2 < 64)) {
+        const ex = p.pos.x - exitX, ez = p.pos.z - exitZ, range = ex * ex + ez * ez;
+        if (range < 25) requestCut(p, 0, 300 + range);
+      }
+    }
+    const far = d2 > FAR_D2;
+    let stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
+    // (a hard moment, core/loop.js stepLoad: half as often, a third as often, at most every thirty steps; never within
+    // 20 m, nor whoever has him in mind)
+    if (hard && d2 > 20 * 20 && !p.companion && !isPlayerish(p.rage) && !isPlayerish(p.npcTarget) && !isPlayerish(p.mem)) stride = Math.min(30, stride * (1 + hard));
+    // ---- THE BUDGETED WORK, AND THE ONLY BUDGETED WORK ----------------------
+    // think() IS the decision: the flee-target recompute (fleeFrom -> up to
+    // fifteen LOS raycasts through cityNav.nearestExit, the measured 8 s/s),
+    // the refuge pick, the group/mob and gang-fear scans, the shoot-first
+    // roll, the archetype micro-behaviour, the routine goal. move() below is
+    // NOT budgeted — a body keeps walking, turning, animating and colliding
+    // along the decision it already holds, every frame, at every distance, so
+    // a deferral is invisible: nobody freezes, they just keep going the way
+    // they were already going for a fraction of a second longer.
+    //
+    // `_thinkDue` is the no-loss latch. A stride tick that lands on a deferred
+    // frame is not thrown away — it is owed, and it is paid on the first frame
+    // this body is served, off-phase if need be. Without it the cursor could
+    // beat against the stride pattern (slice 0..7 vs stride 20) and keep
+    // missing the same body's tick indefinitely; with it, the worst case is
+    // one sweep of latency. The banked dt is the same compensation
+    // PED_BRAIN_STAGGER's `_dtBank` pays a few lines above, for the same
+    // reason: the timers inside think() must see the time that really passed.
+    // THE BODY'S OWN CLOCK. Both strides below (think, and the off-screen
+    // move) count the ticks THIS body was actually served, not the global
+    // frame: the far-band stagger above already skips it on (i + frame) % 3
+    // (or % 8 on a phone), and a second global-frame modulus on top only
+    // fires where the two patterns coincide, which for most (i, slice)
+    // pairs is never: a far walker past 95 m off screen was never moved
+    // again. Counted per served tick, every body thinks within `stride` and
+    // moves within `moveStride` of its own ticks, whatever the stagger.
+    const _tick = p._tick = (p._tick | 0) + 1;
+    const _due = (_tick + p.slice) % stride === 0;
+    if (_due || p._thinkDue) {
+      if (decide) {
+        think(p, dt * stride + (p._thinkBank || 0), active);
+        if (p._thinkDue) { p._thinkDue = false; p._thinkBank = 0; }
+        // Charged AFTER the work, never before: the deadline may be overrun by
+        // at most one think, exactly as impactbus.js's drains may be overrun by
+        // at most one item. Checking first would let a frame do nothing at all
+        // and the cursor would never advance. The SIM_MIN_THINKS floor short-
+        // circuits ahead of the clock read, so the guarantee costs no calls to
+        // simNow() — it saves the first seven of them every frame.
+        if (_budgetOn && inWindow && !_budOver &&
+            ++_budDone >= _simMinThinks && simNow() > _deadline) { _budOver = true; _budStop = i + 1; }
+      } else {
+        p._thinkDue = true;
+        p._thinkBank = Math.min(SIM_BANK_MAX, (p._thinkBank || 0) + dt);
+      }
+    }
+    // ANIMATE THE WHOLE VISIBLE BAND, not just the near 58m. A rig drawn out to
+    // VIS_D2 (95m) but BEYOND ANIM_D2 used to move with animate=false → the legs
+    // froze while the body slid (the filmed 58-95m "foot-slide"). Anything you
+    // can SEE walking must swing its legs; animChar is a cheap pose write (no
+    // alloc), and we only spend it on rigs already passing the draw test, so the
+    // ~1000-NPC budget is untouched (the off-screen mass still gets animate=false
+    // and the instanced ambient crowd covers everything past 95m). enterT rigs
+    // are hidden inside a building, so skip them.
+    // BEHIND-CAMERA PED ANIMATION SKIP: peds.js runs at onUpdate(34) BEFORE
+    // camera finalize (50) and buildOcclusion (94.6), so NEVER read stale-frame
+    // occlusion here (that froze limbs for 1-2 frames when rounding corners or
+    // turning the camera). Only skip animChar when strictly far behind camera.
+    /* OUT OF THE PICTURE, NOT ONLY BEHIND THE LENS. A phone held upright sees 32 degrees of the
+       street, and everybody beside that, or behind a house, was posed joint by joint in every
+       step. entities/pedinstance.js knows it body by body, from the true camera and the houses
+       before it, and counts the pictures he has been out of sight (_outN): after eight of them
+       his limbs rest and he walks on. It looks 2.4 m past the edge of the picture, so he moves
+       again before he comes into it. Nearer than 20 m only who is about his own business, and
+       nobody within seven: those have him in reach. */
+    let hiddenPose = vis && p._outN > 8 && !p._npcAttached && (d2 > 20 * 20 ? !(p.armed && (p.rage || p.state === "fight"))
+      : d2 > 7 * 7 && quiet && !p.companion && !p.recruited && !p._phys && p.state !== "fight" && p.state !== "flee" && !(p.char && p.char.handsUp));
+    if (vis && p.enterT <= 0 && d2 > 18 * 18) {
+      if ((dx * _cfx + dz * _cfz) < -0.55 * Math.sqrt(d2)) hiddenPose = true;
+    }
+    const visAnim = vis && p.enterT <= 0 && !hiddenPose;
+    // PERF: move() (movement integration + collision resolve) is the single
+    // most expensive per-ped call, and it used to run unconditionally every
+    // frame for the WHOLE population regardless of quality tier — pixelRatio/
+    // shadow knobs never touched this, which is why low tiers didn't actually
+    // run faster. A ped nobody can see (not vis, not important) doesn't need
+    // per-frame integration; throttle it at low tiers only (same amortized-dt
+    // trick as the think() stride above). Visible/important peds are
+    // untouched — this only trims the invisible mass.
+    const q = CBZ.qualityLevel == null ? 4 : CBZ.qualityLevel;
+    // Every visible ped in front of the camera ALWAYS integrates at full frame
+    // rate (moveStride = 1) so distant runners never hitch or stutter. Only
+    // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
+    const _distVisStride = (quiet && !p.armed && !p.rage && !p.companion && !p.recruited && !p._phys && !p.controlled && !p.npcTarget && p.state !== "fight" && p.state !== "flee" && d2 > 36 * 36 && mayStride(p))
+      ? (d2 > 65 * 65 ? 4 : (d2 > 36 * 36 ? 2 : 1))
+      : 1;
+    /* ONE CLOCK A MAN. The brain's stagger above and this one were both laid on the same people, one times the
+       other: seen from eighty metres a man was stepped every third picture, and moved in every fourth of
+       those. He went for four pictures and stood for eight, three times a second, all along the street. */
+    const moveStride0 = staggerEvery && (vis || seen) ? 1 : (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
+    const moveStride = p._verbS && !p._verbS.done || p._cbzArc || p._custody || p._custodyJob ? 1 : seen ? Math.min(moveStride0, seen) : moveStride0;      // (two bodies on one clock)
+    if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
+    const _movedThisFrame = (moveStride === 1 || (_tick + p.slice) % moveStride === 0);
+    if (_movedThisFrame) {
+      // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
+      // or important = no avoidance, the unseen mass = bare integration
+      move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2, d2);
+    } else if (visAnim) legsOn(p, dtFrame);
+    // ---- diegetic witness tells (post-anim, so animChar's damping can't
+    //      pull them back): a dialing witness holds the phone to their EAR,
+    //      a gawker films two-handed, a grudge witness POINTS you out to the
+    //      officer. These in-world reads replace the old narration toasts
+    //      (owner's rule: you SEE someone see you — no popup tells you). ----
+    // (guard ra/la individually — gore can strip a whole arm off the rig,
+    //  and a one-armed witness must not crash the frame loop)
+    if (vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p._traversal &&
+        p.char && !p.char.traversePose && p.char.parts && p.char.parts.ra) tells(p, d2);
+    // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)
+    // strictly for calm, alive, unarmed walking city peds with no prop/phone/car/wound/combat.
+    // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
+    if (_wasPoseHeld && !_movedThisFrame && vis &&
+        !p.dead && !(p.ko > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
+        !p.reportState && !p._onCall && !(p.char && p.char._phone) && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
+        !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
+      p._poseHeld = false;
+    } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
+        !p._vt && !p.inCar && !p._ragActive &&
+        !p.controlled && !p._traversal && !p.reportState && !p._onCall &&
+        !(p.posePoint > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
+        p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender" &&
+        !(CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) &&
+        p.char && !p.char._phone && !p.char._brolly && p.char._ab === "locomotion" &&
+        !p.char.handsUp && !p.char.surrender && !p.char.aimingPose &&
+        !p.char.legGone && !(p.char._hurt && p.char._hurt.on) &&
+        !(p.char._mounts && p.char._mounts.length)) {
+      p._poseHeld = false;
+    }
+    // INTO THE LEAN FAR RECORD only strictly past leanMinD2 (130+ m on desktop)
+    // so no nearby invisible ped can ever skip an off-screen pre-reveal check.
+    if (staggerEvery && leanOn && (MOBILE_STAGGER || d2 > leanMinD2) && !vis && p.group.visible === false && !p._spawnHidden &&
+        !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState || p.ko > 0 ||
+          p.poseCower > 0 || p._scareT > 0 || p.tweakT > 0 || p.offenseT > 0 || p.dead || p.inCar)) {
+      _leanWho[i] = p; _leanTill[i] = frame + staggerEvery; p._leanAt = _leanClock; leanIn++;
+    }
+  }
+
+  CBZ.onUpdate(34, function (dtIn) {
+    dtFrame = dtIn;
     _pendingVisReveal.length = 0;
     _pendingSpawnReveal.length = 0;
     let dt = dtFrame;
@@ -10039,8 +10674,8 @@
     }
     const camY0 = CBZ.camera ? CBZ.camera.position.y : 0;
     const inPlane = !!(CBZ.player && CBZ.player._aircraft);
-    const highAir = !!(CBZ.sight && CBZ.sight().airborne && !CBZ.sight().onHill && camY0 > (inPlane ? 95 : 220));
-    const airHideY = inPlane ? 95 : 220;
+    highAir = !!(CBZ.sight && CBZ.sight().airborne && !CBZ.sight().onHill && camY0 > (inPlane ? 95 : 220));
+    airHideY = inPlane ? 95 : 220;
     const sky = CBZ.weather; _wet = Math.max(0, Math.min(14, _wet + (sky && sky.intensity > 0.16 && !(sky.snow > 0.5) ? dt : -dt)));
     if (highAir) {
       // High-altitude aircraft cruise: ground pedestrians 220+ m below are <2 px.
@@ -10059,7 +10694,7 @@
     } else {
       _airPedBank = 0;
     }
-    frame++; seeFar(); const _glass = !!CBZ.camera && glassOn();
+    frame++; seeFar(); _glass = !!CBZ.camera && glassOn();
     // SCAN INDEX first (see the block at the top of the file). It has to lead the
     // frame because gunpointSweep is the first thing that asks it a question, and
     // nothing has moved yet at this point — so the index holds the same positions
@@ -10071,10 +10706,10 @@
     // (every frame, so it's instant + covers everyone, not just one per think pass).
     gunpointSweep(dt);
     panicDecay(dt);            // the contagion field forgets (cityScare)
-    const hard = CBZ.stepLoad ? CBZ.stepLoad() : 0;
-    const camx = CBZ.camera.position.x, camy = CBZ.camera.position.y, camz = CBZ.camera.position.z;
+    hard = CBZ.stepLoad ? CBZ.stepLoad() : 0;
+    camx = CBZ.camera.position.x; camy = CBZ.camera.position.y; camz = CBZ.camera.position.z;
     const _ce = CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements;
-    let _cfx = 0, _cfz = -1;
+    _cfx = 0; _cfz = -1;
     if (_ce) {
       const _fl = Math.hypot(_ce[8], _ce[10]) || 1;
       _cfx = -_ce[8] / _fl; _cfz = -_ce[10] / _fl;
@@ -10084,672 +10719,59 @@
     // Strict hysteresis: show off-screen inside preVisR (visR + 8 m), hide off-screen
     // only past hideR (preVisR + 18 m) — eliminates 100% of boundary ping-pong while
     // guaranteeing no invisible ped ever flips visible inside un-occluded POV.
-    const preVisR = visR + 8, preVisD2 = preVisR * preVisR;
-    const hideR = preVisR + 18, hideD2 = hideR * hideR;
-    const allStand = !!CBZ.FRONTIER, stR = standR(), standD2 = stR * stR, standHideD2 = (stR + 18) * (stR + 18);
-    const leanMinD2 = Math.max(130 * 130, hideD2 + 9 * 9);
+    const preVisR = visR + 8; preVisD2 = preVisR * preVisR;
+    const hideR = preVisR + 18; hideD2 = hideR * hideR;
+    const stR = standR(); allStand = !!CBZ.FRONTIER; standD2 = stR * stR; standHideD2 = (stR + 18) * (stR + 18);
+    leanMinD2 = Math.max(130 * 130, hideD2 + 9 * 9);
     const fogFar = CBZ.sight ? (CBZ.sight().far || 500) : (+CBZ.cityFogFar || 500);
-    const fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
+    fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
     // THE PHONE POOL (config.js CBZ.phonePool): the drawn band is the near
     // band, and a busy body nobody can see runs at the far rate (below)
-    const pool = !!(CBZ.phonePool && CBZ.phonePool());
-    const P0 = CBZ.player, farHotD2 = pool ? hotM() * hotM() : 0;
+    pool = !!(CBZ.phonePool && CBZ.phonePool());
+    const P0 = CBZ.player; farHotD2 = pool ? hotM() * hotM() : 0;
     // the lean far record (above the updater): only past leanMinD2 (300+ m) on
     // desktop so no ped near the player can ever sleep through an off-screen reveal.
-    const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
-    const leanClk0 = _leanClock;
+    leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
+    leanClk0 = _leanClock;
     _leanClock += dtFrame; _dtPic = dtFrame; _ownWalks = 0; ownRing(); if (dtFrame > 0) _picS += (Math.min(0.1, dtFrame) - _picS) * 0.04;
     if (leanOn) {
       if (_leanTill.length < peds.length) { const t = new Int32Array(peds.length + 128); t.set(_leanTill); _leanTill = t; }
       while (_leanWho.length < peds.length) _leanWho.push(null);
       if (_leanWho.length > peds.length) _leanWho.length = peds.length;   // (no hold on a body that left)
     } else if (_leanWho.length) _leanWho.length = 0;
-    let leanSkip = 0, leanIn = 0;
+    leanSkip = leanIn = 0;
     // ---- THIS FRAME'S DECISION DEADLINE (see the block above the updater) ----
     // Read LIVE, so a ?cfg_ped_sim_budget_ms override flips it mid-session.
     const _rawBudgetMs = Number(CBZ.CONFIG.PED_SIM_BUDGET_MS) || 0;
     const _mpActive = !!(CBZ.net && CBZ.net.active);
-    const _simMinThinks = _mpActive ? Math.min(SIM_MIN_THINKS, 3) : SIM_MIN_THINKS;
+    _simMinThinks = _mpActive ? Math.min(SIM_MIN_THINKS, 3) : SIM_MIN_THINKS;
     const _budgetMs = (_rawBudgetMs > 0 && _mpActive && (CBZ.frameWorkMs || 0) > 10) ? Math.min(_rawBudgetMs, 1.0) : _rawBudgetMs;
     const _pedHostMP = !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList);
     _pedRemotes.length = 0; if (_pedHostMP) CBZ.netRemoteList(_pedRemotes);
-    const _rLen = _pedRemotes.length;
-    const _buildNear = !!(P0 && P0.pos);
-    const _ppx = _buildNear ? P0.pos.x : 0, _ppz = _buildNear ? P0.pos.z : 0;
-    const _nearR2 = pool ? farHotD2 : hideD2;
-    const ride = MOBILE_STAGGER && P0 && P0.driving && P0._vehicle;
+    _rLen = _pedRemotes.length;
+    _buildNear = !!(P0 && P0.pos);
+    _ppx = _buildNear ? P0.pos.x : 0; _ppz = _buildNear ? P0.pos.z : 0;
+    _nearR2 = pool ? farHotD2 : hideD2;
+    ride = MOBILE_STAGGER && P0 && P0.driving && P0._vehicle;
     const look = ride ? Math.max(-5, Math.min(5, (ride.v || 0) * 0.35)) : 0;
-    const exitX = look ? _ppx + Math.sin(ride.heading) * look : _ppx;
-    const exitZ = look ? _ppz + Math.cos(ride.heading) * look : _ppz;
-    const NL = _nearList;
+    exitX = look ? _ppx + Math.sin(ride.heading) * look : _ppx;
+    exitZ = look ? _ppz + Math.cos(ride.heading) * look : _ppz;
     if (_buildNear) NL.length = 0;
     // An empty roster disables the budget rather than divide/modulo into it —
     // the math gate's stepSim runs this updater against whatever the world
     // built, and "no peds yet" is a legal state on the first frames.
-    const _budgetOn = _budgetMs > 0 && peds.length > 0;
-    const _deadline = _budgetOn ? simNow() + _budgetMs : 0;
+    _budgetOn = _budgetMs > 0 && peds.length > 0;
+    _deadline = _budgetOn ? simNow() + _budgetMs : 0;
     // The roster can shrink under a cursor parked past its new end (crowd.js
     // recycles pooled rigs); a stale cursor must wrap, never index nothing.
     const _pedsLen = peds.length;
-    const _nearBudD2 = CBZ.deviceClass === "phone"
+    _nearBudD2 = CBZ.deviceClass === "phone"
       ? ((P0 && P0.driving) ? 20 * 20 : 26 * 26)
       : (_mpActive ? 34 * 34 : ANIM_D2);
     if (_simCursor >= _pedsLen) _simCursor = 0;
-    const _budFrom = _budgetOn ? _simCursor : 0;
-    let _budOver = false, _budStop = 0, _budDone = 0;
-    for (let i = 0; i < _pedsLen; i++) {
-      const p = peds[i];
-      if (p._parked) {
-        continue;     // pooled crowd-promotion ped waiting off-map; not in play
-      }
-      if (p._on && p._on.on) walkBack(p);
-      // a body in the lean far record sits out until his next stagger tick
-      // (not one field of him is read: see THE LEAN FAR RECORD)
-      if (leanOn) {
-        const lw = _leanWho[i];
-        if (lw !== null) {
-          if (lw === p && _leanTill[i] > frame) { leanSkip++; continue; }
-          _leanWho[i] = null;        // served now, or the roster moved under the record
-        }
-      }
-      if (_buildNear) {
-        const _nq = p.pos;
-        if (_nq) {
-          const _nVis = !!(p.group && p.group.visible !== false);
-          const _nYOk = _nVis || (Math.abs((_nq.y || 0) - camy) <= 35 && (!highAir || Math.abs((_nq.y || 0) - camy) <= airHideY));
-          if (_nYOk) {
-            const _na = _nq.x - camx, _nb = _nq.z - camz, _nc = _nq.x - _ppx, _ne = _nq.z - _ppz;
-            if (_nVis || _na * _na + _nb * _nb < _nearR2 || _nc * _nc + _ne * _ne < _nearR2) NL.push(p);
-          }
-        }
-      }
-      dt = dtFrame;              // a prior ped's compensated tick must not leak
-      const _wasPoseHeld = p._poseHeld != null;
-      if (p._poseHeld !== null && p._poseHeld !== undefined) p._poseHeld = null;        // cleared only when set; re-enabled below only for calm unarmed walking city peds
-      // a sleeper or a far record an owner put back on the roster himself (a
-      // biome's resident re-registering, a family, a campaign): whole now
-      if (p._dormant) { const rk = recIndex(p); if (rk >= 0) wakePed(p, rk, "owner", true); else p._dormant = false; }
-      if (p._rigRel) rigRebuild(p);   // a released sleeper an owner put back on the roster
-      // MAY THIS BODY DECIDE THIS FRAME? Settled here, at the top, because the
-      // gate block below has to know: a deferred body must HOLD its decision
-      // gates, not drain them (draining is how a budget manufactures a convoy).
-      // Pure function of the index, this frame's cursor and the deadline flag,
-      // so on a frame where nothing is late it is one compare for the whole
-      // crowd — and with the flag off it is a constant `true` that the added
-      // `decide &&` conjuncts below fold straight back into the original lines.
-      // `inWindow` is membership of THIS frame's slice of the rotation; `decide`
-      // is that OR the near-camera bypass. They have to be two different words,
-      // and the bug that proves it is worth the extra local: a bypassed body
-      // sits at an index BEHIND the cursor, so if it were allowed to close the
-      // window it would park the cursor at its own index + 1 — backwards —
-      // and the same near bodies would re-close it there every frame, pinning
-      // the sweep and starving the entire tail of the roster forever. Only a
-      // body inside the window may spend the window. A bypassed body still
-      // costs real milliseconds, which simply makes the window it did not close
-      // a shorter one — self-correcting, and the cursor still advances by at
-      // least one per frame because the deadline is charged after the work.
-      let inWindow = true, decide = true;
-      if (_budgetOn) {
-        inWindow = i >= _budFrom && !_budOver;
-        decide = inWindow;
-        if (!decide) {
-          // ON-SCREEN AND CLOSE IS NEVER LATE. ANIM_D2 (58 m) is this file's own
-          // near band — the range at which a body's reaction is something you
-          // WATCH rather than glimpse. camx/camz are this frame's camera, taken
-          // before anything moved.
-          const bdx = p.pos.x - camx, bdz = p.pos.z - camz;
-          if (bdx * bdx + bdz * bdz < _nearBudD2) decide = true;
-        }
-      }
-      // A live-spawned rig stays suppressed until its moving position is safely
-      // outside the padded camera view. It may simulate while hidden, so when
-      // the player later turns around they find a person already living there,
-      // never a frozen body appearing on a frame boundary.
-      // The reveal asks only "can the player see that spot now?" (config.js
-      // npcRevealSafe: off screen, behind a wall, or held 1.2 s at most when
-      // near). It used to ask the SPAWN question (18 m away AND off screen),
-      // which indoors is never true: the President's staff were invisible.
-      if (p._spawnHidden) {
-        // Defer reveal check to post-camera always(95.5) so it tests THIS
-        // frame's final camera rather than last frame's stale view.
-        p.group.visible = false;
-      }
-      if (p.alarmed > 0) { p.alarmed -= dt; p._memT = 0; }
-      /* WHO DID IT IS FORGOTTEN WITH THE FRIGHT, a while after it. `mem` was never cleared, and the next alarm of any kind (a scream, a shot two
-         streets off) took whoever stood in it for the one to fight or to run from: somebody was shot for what he had done at noon, or had only
-         stood beside. `memWas` keeps it for who asks "did he ever see me kill" (reactToPlayer); a grudge is the brain's (cityBrain.grudge). */
-      else if (p.mem && (p._memT = (p._memT || 0) + dt) > 12) { p.memWas = p.mem; p.mem = null; p._memT = 0; }
-      // THE FIVE DECISION GATES TICK ONLY ON FRAMES THIS BODY MAY ACT ON THEM.
-      // Every one of them is read in exactly one place — inside think() — and
-      // each guards a scan or a recompute, so letting them expire during frames
-      // the deadline has deferred would hand the body five simultaneously-open
-      // gates the moment it is served. That is the convoy, rebuilt by the fix.
-      // Holding them IS "extend the gate by the skipped dt": the cadence
-      // stretches, it never bunches. `decide` is constant true with the flag
-      // off, so these are the original five lines in the original order.
-      if (decide && p._rallyT > 0) p._rallyT -= dt;       // turf-rally re-call cooldown
-      if (decide && p._refugeT > 0) p._refugeT -= dt;     // flee-toward-refuge recompute gate
-      if (decide && p._microT > 0) p._microT -= dt;       // archetype micro-behaviour gate
-      if (decide && p._groupT > 0) p._groupT -= dt;       // group/mob reaction recheck gate
-      if (decide && p._gangFearT > 0) p._gangFearT -= dt; // civilian gang-fear scan rate gate
-      if (p.poseCower > 0) p.poseCower -= dt;   // brief flinch/cringe at gunfire+blasts
-      if (p._scareT > 0) p._scareT -= dt;       // hobo-jumpscare lunge marker (transient)
-      if (p.tweakT > 0) p.tweakT -= dt;
-      if (p._tailorJ && !p._spawnHidden && !p._parked) undressed(p).finish();      // (somebody else has shown him)
-      if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
-      if (p.offenseT > 0) p.offenseT -= dt;
-      if (p.ko > 0 && !p.dead) p.ko = Math.max(p.char?._searchTake ? 0.05 : 0, p.ko - dt);
-      if (p.dead) {
-        if (p.tag) p.tag.visible = false;
-        p.deadT += dt;
-        // SELF-HEALING corpse list. rollDeadLoot is the one place a body becomes
-        // lootable, but `.dead` is a plain flag other modules set directly and
-        // crowd.js recycles a pooled rig by clearing dead/culled without touching
-        // deadLoot. This costs a couple of loads per BODY (not per ped) and makes
-        // the list answer for every one of those paths within a frame, so the
-        // index can never be a way to lose a haul the linear scan would have found.
-        if (p.deadLoot && !p.deadLoot.looted && !p.culled && !p._inCorpseList) _corpseAdd(p);
-        // A CORPSE IS DRAWN LIKE ANY OTHER BODY. The dead branch used to skip
-        // the render LOD entirely, so a body that died on screen kept drawing
-        // at any range forever — harmless when it was deleted after 75 s, and
-        // the whole cost of persistence if it is not. Same VIS_D2 every living
-        // rig below uses; this is what makes a held corpse past 95 m free.
-        {
-          const cdx = p.pos.x - camx, cdz = p.pos.z - camz;
-          // a body you shot at range stays on screen where it fell: corpses
-          // draw out to 200 m (they are frozen, so they cost draw calls only)
-          if (p.group) p.group.visible = cdx * cdx + cdz * cdz < Math.max(VIS_D2, CORPSE_VIS_D2);
-        }
-        // BODIES STAY UNTIL SOMEBODY COMES FOR THEM (city/morgue.js). The old
-        // rule was two timers: flag for pickup at 4 s so medics.js could walk a
-        // paramedic in out of thin air, then DELETE the body at 75 s whether
-        // anyone had collected it or not. Both are gone. `needsPickup` is now
-        // set by the ambulance that actually arrived, and the cull is governed
-        // by the persistence law — the nearest N bodies never reap, and nothing
-        // reaps where you could be looking at it. Degrade-safe both ways: no
-        // morgue.js and this is the exact pair of timers it always was.
-        if (!CBZ.corpseMayReap && p.deadT > 4) p.needsPickup = true;
-        // THE REAP TEST IS A DECISION, AND A CORPSE A KILOMETRE AWAY CAN MAKE IT
-        // NEXT FRAME. Everything above this line still runs for every body every
-        // frame — deadT, the self-healing loot index, and above all the render
-        // LOD, because a corpse you can see must draw or not draw on the frame
-        // the camera says so. What the deadline may defer is only the question
-        // "may this body go now": corpseMayReap ends in npcTransitionSafe, a
-        // padded-screen projection paid PER CORPSE PER FRAME, and after a nuke
-        // there are hundreds of them. Deferring it is free of consequence by
-        // construction — the answer it defers is always "reap", the body simply
-        // persists one more frame, and corpseMayReap already refuses to reap
-        // anything the player could be looking at, so nothing can blink out late
-        // that would not have blinked out early. Short-circuit: a deferred body
-        // does not even pay the call. `decide` is true with the flag off.
-        const mayCull = decide && (CBZ.corpseMayReap ? CBZ.corpseMayReap(p) : (p.collected || p.deadT > 75));
-        // (gone from the world is gone from the roster, after the walk: every body ever collected stayed on it, rig and all)
-        if (mayCull || p.culled) { p.culled = true; _reaped.push(p); }
-        continue;
-      }
-      // A reusable placement owns actors seated on a moving parent (currently
-      // commercial-aircraft passengers/pilots). npclife.js already synced their
-      // world-space actor.pos before this tick; ordinary routine/path movement
-      // must not pull the local rig out of its seat. They remain in cityPeds, so
-      // combat, interaction, names, inventory and death all use the real actor.
-      if (p._npcAttached) {
-        p.speed = 0;
-        if (p.tag) p.tag.visible = false;
-        // Attached rigs skip the walk/think path below, which also skipped
-        // the render-LOD recompute — an actor claimed while distance-hidden
-        // stayed invisible in its seat forever. Apply the same LOD here:
-        // seated passengers draw when you're at the aircraft (visible
-        // through the glass — the payoff of the real windows) and stop
-        // drawing across the map. p.pos is world-space (npclife.js syncs
-        // it before this tick); enterT is deliberately ignored — a seat is
-        // not a shop interior.
-        const ax = p.pos.x - camx, az = p.pos.z - camz, ad2 = ax * ax + az * az;
-        if (p._spawnHidden) {
-          p.group.visible = false;
-          _pendingSpawnReveal.push(p);
-        } else if (p.group.visible !== false) {
-          if (ad2 >= hideD2) p.group.visible = false;
-        } else if (ad2 < preVisD2) {
-          if (g.state !== "playing") p.group.visible = true;
-          else _pendingVisReveal.push(p);
-        }
-        continue;
-      }
-      if (p.inCar) continue;     // vehicles.js owns it while it drives
-      // A HUNTING BUM IS DRIVEN BY systems/predator.js, not by think()/move().
-      // Same contract dogs.js has with the FSM: while it holds the body, the
-      // ordinary wander must not fight it for the transform. We still pay for
-      // rendering and animation, because a stalker you cannot SEE is not a
-      // stalker. (The hunt loop clears _bumHunt the moment it disengages.)
-      if (p._bumHunt || ((p._navalMission || p._pirDeck) && !p.dead && !(p.ko > 0) && !p._npcAttached)) {
-        const hx = p.pos.x - camx, hz = p.pos.z - camz, hd2 = hx * hx + hz * hz;
-        if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
-        else if (p.group.visible !== false) { if (hd2 >= hideD2) p.group.visible = false; }
-        else if (hd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
-        if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv && !p._navalMission && !p._pirDeck ? p._mv.gs : (p.speed || 0), dt);
-        continue;
-      }
-      /* A BODY GOING THROUGH A DOOR IS OWNED BY THE DOOR (city/boarding.js).
-         Same contract as _bumHunt above and dogs.js's FSM: while another
-         system holds the transform, the ordinary wander must not fight it for
-         it. That file drives the pose AND calls animChar itself off the
-         distance the body actually covered, so we do neither here — only the
-         render LOD, because a companion you cannot SEE climbing into your car
-         is the whole feature missing.
-
-         WHY THIS EXISTS AND `inCar` DOES NOT DO IT. The first cut of the arc
-         set `p.inCar` for these beats, reasoning that it is already the "skip
-         this body" latch. It is not: `inCar` means RIDING IN THAT CAR, and
-         vehicles.js acts on it — it snapped the walker straight to the car's
-         origin, a measured 5.84 m in one tick, which is precisely the glitch
-         the boarding arcs were written to delete. A latch that says "somebody
-         else is moving this" has to be a different word from one that says
-         "this person is in a car". */
-      // An unseated rider has already dropped inCar. Keep its new AI
-      // reaction queued until the door move releases the body.
-      if (p._boardOwn || p._pz?.seq?.kind === "alight") {
-        const bx = p.pos.x - camx, bz = p.pos.z - camz, bd2 = bx * bx + bz * bz;
-        if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
-        else if (p.group.visible !== false) { if (bd2 >= hideD2) p.group.visible = false; }
-        else if (bd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
-        continue;
-      }
-      // A BODY ON A LADDER IS OWNED BY THE LADDER (systems/climb.js): it
-      // writes the transform and poses every limb on the rungs. Same contract.
-      if (p._climb) {
-        // the feet resample the floor the moment he steps off (a cached
-        // ground height from before the climb would drop him off the deck)
-        p._feetT = 0; p._feetY = null;
-        const lx = p.pos.x - camx, lz = p.pos.z - camz, ld2 = lx * lx + lz * lz;
-        if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
-        else if (p.group.visible !== false) { if (ld2 >= hideD2) p.group.visible = false; }
-        else if (ld2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
-        continue;
-      }
-      if (p.group && p.group.userData && !p.group.userData._pedOwned) p.group.userData._pedOwned = true;
-      const dx = p.pos.x - camx, dy = (p.pos.y || 0) - camy, dz = p.pos.z - camz, d2 = dx * dx + dy * dy + dz * dz;
-      // back from the lean far record: the frames he sat out join the bank
-      // (clamped: a record is one stagger period, never a stretch in a car)
-      const _la = p._leanAt;
-      if (_la != null) { p._dtBank = (p._dtBank || 0) + Math.min(SIM_BANK_MAX, Math.max(0, leanClk0 - _la)); p._leanAt = null; }
-      let staggerEvery = 0; const seen = _rLen > 0 ? othersSee(p) : 0;
-      const quiet = !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState);
-      // THE FAR BUSY BODY: past the drawn band's hold, not drawn, and in
-      // nothing that involves the player (a gang raid across town, a scripted
-      // detail on its rounds, an alarm he heard): he thinks and walks one frame
-      // in two (four past 160 m) on the time he banked.
-      // (on a phone also nearer, whoever has been out of sight for a while: behind the houses, or past the edge of the picture)
-      const farHot = !quiet && (d2 > Math.max(farHotD2, hideD2) && p.group.visible === false || MOBILE_STAGGER && p._outN > 8 && d2 > 60 * 60 && !p.controlled) && !p.reportState &&
-        !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
-      const _plS = CBZ.player;
-      const _alarmNearD2 = (_plS && _plS.driving) ? 20 * 20 : 26 * 26;
-      const phoneAlarmStag = CBZ.deviceClass === "phone" && !quiet && !farHot &&
-        p.alarmed > 0 && d2 > _alarmNearD2 && !p.controlled && !p.reportState &&
-        !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
-      // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
-      // invisible ped ever sleeps past their off-screen pre-reveal window.
-      // (on a phone from the tier's own band, however far he is drawn; not whoever the scope is on)
-      const stagMinD2 = MOBILE_STAGGER ? Math.min(VIS_D2, VIS_LOW * VIS_LOW) : Math.min(preVisD2, 208 * 208);
-      const inGlass = _glass && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz > 0.93 * Math.sqrt(d2);
-      // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
-      // picture in three, on the time banked. The stamp runs out by itself.)
-      const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
-      // (the street's own, on a phone: past twenty-six metres every tenth of a second or so, out of sight every quarter)
-      const strFar = MOBILE_STAGGER && (d2 > 26 * 26 || p._outN > 8 && d2 > 12 * 12) && (quiet || farHot) && (p._street || !p.armed && !p.companion && !p.recruited && !p._phys && !p.npcTarget && !p._traversal && p.state !== "fight" && p.state !== "flee");
-      // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
-      // second picture, every tenth of a second past thirty, seldom behind your back. Those who only stood there had a
-      // step in eight, and on a phone that was a statue that twitched: a shifted foot, a turned head, all of it is in it)
-      const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
-      const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
-        const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back || p._outN > 8 ? turns(0.2, 6) : d2 > 30 * 30 ? turns(0.1, 3) : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : strFar && p._outN > 8 ? turns(0.25, 5) : back ? turns(0.2, 4) : strFar && d2 < 55 * 55 ? turns(0.08, 2) : turns(0.13, 3))); if (seen) every = Math.min(every, seen);
-        if (p._mob && !back && d2 < 24 * 24 && p._pubProp && p.char?._pubPropKind === "flag") every = 1;
-        // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
-        // frames and then put a stride further, and at a distance everybody walked in jerks)
-        if (p.group.visible !== false) between(p, every);
-        if (((i + frame) % every) !== 0) {
-          p._dtBank = (p._dtBank || 0) + dt;
-          // (not a joint of him moves in this picture, only his place: his body is slid along. It used to be
-          // worked out whole, fifty parts, in just the pictures he sits out)
-          // (his legs in this picture: his own stride, borrowed; or he stands, and then nothing of him moves but his place)
-          if (legsOn(p, dt)) { if (!p.weapon && !p.armed && !p.char._phone && !p.char._brolly) p._poseHeld = false; }
-          else if ((_wasPoseHeld || mobIn) && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
-          continue;
-        }
-        if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
-        staggerEvery = every;
-      } else if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
-      // Names, levels and job titles belong in conversation/phone surfaces,
-      // never as billboard prose over a person's head.
-      if (p.tag) p.tag.visible = false;
-      if (CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) continue;
-      // A man knocked out by a strike (the rig's own fall, entities/
-      // meleeposes.js — grapple stands aside for it) or wrapping a wound is
-      // still a body on the ground: the stagger that put him down carried him
-      // off the road onto the kerb, and nothing re-asked the floor under him
-      // until he got up. He lay in the footway for the whole knockout.
-      const rising = p.char?.fall?.on && p.char.fall.phase === "getup";
-      if (p.ko > 0 || rising) {
-        p.speed = 0;
-        if (p._mv) CBZ.moves.reset(p._mv, p.pos);
-        settleFeet(p, dt);
-        if (rising || d2 < ANIM_D2) animChar(p.char, 0, dt);
-        continue;
-      }
-      if (p._protUnit && CBZ.cityGuardReeling?.(p)) {
-        // Step the hit reaction once. Walking to formation or turning for
-        // an interaction here would move the feet a second time.
-        if (d2 < ANIM_D2) animChar(p.char, 0, dt);
-        continue;
-      }
-      // wrapping his own wound (systems/vitals.js): he stands where he is,
-      // hands on it, until it is done or somebody hits him
-      if (p._vt && CBZ.vitals && CBZ.vitals.busy(p)) { p.speed = 0; if (p._mv) CBZ.moves.reset(p._mv, p.pos); settleFeet(p, dt); if (d2 < ANIM_D2) animChar(p.char, 0, dt); continue; }
-      // (phone pool: the near band is the drawn band; an undrawn body past it
-      // is far, however close the old 58 m said he was)
-      const near = d2 < ANIM_D2 && (!pool || d2 < VIS_D2 || p.group.visible !== false);
-      // `important` is a SIMULATION policy, not permission to draw forever.
-      // Passive guards and anybody who happens to own a gun must keep thinking
-      // off-screen, but the old shared flag also rendered their 20-ish mesh rig
-      // (plus a multi-mesh weapon) at unlimited distance. In a populated city
-      // that leaked thousands of draw calls. Preserve global presentation only
-      // for actors explicitly owned/scripted by the player; every other actor
-      // remains a full, hittable rig throughout the existing 95m q3 contract.
-      // `p._post` (city/garrison.js): a body whose JOB is to be somewhere has to
-      // keep thinking while you are not looking, or a sentry you walked past
-      // stops holding his slot the moment he leaves the 58 m active band and
-      // you turn round to find him drifted into the road. This is SIMULATION
-      // importance only — `renderImportant` below is untouched, so his rig
-      // still stops drawing at the same 95 m as everybody else's.
-      const important = p.rage || p.guard || p._post || p.controlled || (p.npcWanted | 0) >= 1 || p.armed || p.reportState || p.approach;
-      // `_farDraw`: a rig somebody has GLASS on (a scope, binoculars) is drawn
-      // at any range while he looks; city/hitman.js sets it on the bodies in
-      // the lens and clears it when the glass comes down.
-      // (`_lodOk`: a scripted body that is happy to stop drawing at the band
-      // like anybody else: the hitman jobs' details and garrisons, thirty men
-      // a job, who were otherwise drawn at any range for being `controlled`)
-      // (and whoever is shooting: a phone's band ends at fifty metres and a rifle does not. Shots came out of an empty street)
-      const renderImportant = (p.controlled && !p._lodOk) || p._farDraw || (p.armed && (p.state === "fight" || p.rage) && !p.dead && d2 < 130 * 130) || p.companion || p.recruited || p.faction === "player" || p === g.cityPartner;
-      const active = near || important;
-      // A PHONE'S UNSEEN SENTRY. `important` keeps a guard, a scripted detail,
-      // a posted or armed body thinking at the near rate wherever it stands
-      // (measured at the downtown spawn: 51 of 73 bodies past 95 m). On a
-      // phone, one that is past the drawn band, not drawn, and not in
-      // anything (no rage, wanted, report, approach, alarm, heat, flight)
-      // thinks and moves at the far rate instead; the banked dt keeps his
-      // pace, and the moment anything happens to him he is back at full rate.
-      // Any unseen non-combat body past 48 m (even if armed/guard/posted) steps
-      // at the far stride with banked dt — off-screen reveal still runs above,
-      // and combat/alarm/flee/approach immediately returns to 60 Hz full rate.
-      const farQuiet = important && !near && CBZ.CONFIG.PHONE_FAR_QUIET !== false && d2 > 48 * 48 && p.group.visible === false &&
-        !(p.rage || (p.npcWanted | 0) >= 1 || p.reportState || p.approach || p.alarmed > 0 || p.npcHeat > 0 || p.state === "flee" || p.state === "fight");
-      // render LOD: peds far from the camera stop drawing entirely (the single
-      // biggest GPU saving with ~90 rigs). Simulation proximity is deliberately
-      // separate: a tier whose VIS_D2 is below ANIM_D2 may keep a nearby ped's
-      // brain/movement responsive without forcing its 16-20 mesh rig to draw.
-      // Important actors remain visible regardless of distance; enterT owns
-      // visibility while inside.
-      // ...and a rig you are WATCHING never blinks out at the band's edge
-      // (GTA: people go only where the camera cannot see). Past VIS_D2 a drawn
-      // rig keeps drawing until the camera cannot see it (off the padded
-      // screen; asked at 4 Hz) or it is 1.6x the band out, a few pixels tall.
-      // HARD NO-POP-IN LAW:
-      // 1) A drawn rig NEVER blinks out inside POV (holds inside hideD2, and past
-      //    hideD2 holds while sightCanSee is true).
-      // 2) An undrawn rig NEVER pops visible while un-occluded inside POV! Instead,
-      //    undrawn peds inside preVisD2 pre-reveal the instant they are off-screen
-      //    or occluded behind a building/wall — with 28 m hysteresis (hideD2 > preVisD2)
-      //    so peds NEVER ping-pong on/off at the boundary.
-      const farBelowAir = highAir && Math.abs((p.pos.y || 0) - camy) > airHideY;
-      const wasVis = p.group.visible !== false;
-      let vis = false;
-      if (farBelowAir || p._spawnHidden) {
-        vis = false;
-        if (p._spawnHidden && !farBelowAir && p.enterT <= 0) _pendingSpawnReveal.push(p);
-      } else if (wasVis) {
-        vis = renderImportant || d2 < (allStand || p._stands ? standHideD2 : hideD2);
-        if (vis) p._seenT = 0;
-        else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
-          if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
-            p._seenT = 0.25;
-            // Use occlusion-aware visibility test so peds hidden behind skyscrapers
-            // at 110-200 m release cleanly while genuinely unobstructed peds in POV stay drawn.
-            p._seenK = CBZ.npcTransitionSafe
-              ? !CBZ.npcTransitionSafe(p.pos.x, p.pos.z, seeOpts(p, true))
-              : (!CBZ.sightCanSee || CBZ.sightCanSee(p.pos.x, p.pos.y + 1, p.pos.z, 1));
-          }
-          vis = p._seenK !== false;
-        }
-        else if (p.enterT <= 0 && !p.dead && p._seenK !== false && CBZ.rigFadeOut) vis = CBZ.rigFadeOut(p);      // (watched to the very end: he dissolves)
-      } else if (p.enterT <= 0 && (renderImportant || d2 < (allStand || p._stands ? standD2 : preVisD2))) {
-        // Currently invisible: NEVER flip false -> true at order 34 against
-        // last frame's stale camera. Queue for post-camera flush (always 95.5)
-        // so the visibility decision always tests THIS frame's final POV.
-        if (g.state !== "playing" || d2 >= fogHideD2) {
-          vis = renderImportant || d2 < (allStand || p._stands ? standD2 : VIS_D2);
-        } else if ((p._revT = (p._revT == null ? ((i & 7) * 0.025) : p._revT) - dt) <= 0) {
-          p._revT = 0.2;
-          _pendingVisReveal.push(p);
-        }
-      }
-      if (p.enterT <= 0) p.group.visible = vis;
-      // far rigs stop casting shadows (their shadow is sub-pixel anyway); flip
-      // only on a threshold crossing so the per-frame cost is a single compare.
-      // blob shadows (city/blobshadows.js) ground rigs now — rigs never enter
-      // the sun shadow pass at all (the pass was the draw-call bottleneck).
-      const wantShadow = false;
-      if (p._shadowOn !== wantShadow) { setRigShadow(p.char, wantShadow); p._shadowOn = wantShadow; }
-      // HAND LOD (CBZ.human): past ~30 m the hand is a few pixels, so the rig
-      // swaps to the 51-triangle far hand; back to the default inside 26 m
-      // (hysteresis, so a body on the line never flips geometry each frame).
-      if (vis && p.char && p.char.setHandLod) {
-        // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
-        // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
-        // (one of a crowd that is packed round you, city/mob.js: from six metres)
-        const hl = p._handLod === 2 ? (d2 < (p._mobLod ? 25 : LOD_IN2) ? 1 : 2) : (d2 > (p._mobLod ? MOB_LOD_OUT2 : LOD_OUT2) ? 2 : 1);
-        if (hl !== p._handLod) {
-          if (MOBILE_STAGGER && p.char.lodReady) {
-            const behind = dx * _cfx + dz * _cfz < -0.65;
-            requestCut(p, hl, hl === 2 ? 600 + d2 : d2 + (behind ? 36 : 0));
-          } else if (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl)) {
-            p.char.setHandLod(hl); p._handLod = hl;
-          }
-        } else if (MOBILE_STAGGER && p._mobLod && hl === 2 && p.char.lodReady && Math.abs(dy) < 12 && (ride || d2 < 64)) {
-          const ex = p.pos.x - exitX, ez = p.pos.z - exitZ, range = ex * ex + ez * ez;
-          if (range < 25) requestCut(p, 0, 300 + range);
-        }
-      }
-      const far = d2 > FAR_D2;
-      let stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
-      // (a hard moment, core/loop.js stepLoad: half as often, a third as often, at most every thirty steps; never within
-      // 20 m, nor whoever has him in mind)
-      if (hard && d2 > 20 * 20 && !p.companion && !isPlayerish(p.rage) && !isPlayerish(p.npcTarget) && !isPlayerish(p.mem)) stride = Math.min(30, stride * (1 + hard));
-      // ---- THE BUDGETED WORK, AND THE ONLY BUDGETED WORK ----------------------
-      // think() IS the decision: the flee-target recompute (fleeFrom -> up to
-      // fifteen LOS raycasts through cityNav.nearestExit, the measured 8 s/s),
-      // the refuge pick, the group/mob and gang-fear scans, the shoot-first
-      // roll, the archetype micro-behaviour, the routine goal. move() below is
-      // NOT budgeted — a body keeps walking, turning, animating and colliding
-      // along the decision it already holds, every frame, at every distance, so
-      // a deferral is invisible: nobody freezes, they just keep going the way
-      // they were already going for a fraction of a second longer.
-      //
-      // `_thinkDue` is the no-loss latch. A stride tick that lands on a deferred
-      // frame is not thrown away — it is owed, and it is paid on the first frame
-      // this body is served, off-phase if need be. Without it the cursor could
-      // beat against the stride pattern (slice 0..7 vs stride 20) and keep
-      // missing the same body's tick indefinitely; with it, the worst case is
-      // one sweep of latency. The banked dt is the same compensation
-      // PED_BRAIN_STAGGER's `_dtBank` pays a few lines above, for the same
-      // reason: the timers inside think() must see the time that really passed.
-      // THE BODY'S OWN CLOCK. Both strides below (think, and the off-screen
-      // move) count the ticks THIS body was actually served, not the global
-      // frame: the far-band stagger above already skips it on (i + frame) % 3
-      // (or % 8 on a phone), and a second global-frame modulus on top only
-      // fires where the two patterns coincide, which for most (i, slice)
-      // pairs is never: a far walker past 95 m off screen was never moved
-      // again. Counted per served tick, every body thinks within `stride` and
-      // moves within `moveStride` of its own ticks, whatever the stagger.
-      const _tick = p._tick = (p._tick | 0) + 1;
-      const _due = (_tick + p.slice) % stride === 0;
-      if (_due || p._thinkDue) {
-        if (decide) {
-          think(p, dt * stride + (p._thinkBank || 0), active);
-          if (p._thinkDue) { p._thinkDue = false; p._thinkBank = 0; }
-          // Charged AFTER the work, never before: the deadline may be overrun by
-          // at most one think, exactly as impactbus.js's drains may be overrun by
-          // at most one item. Checking first would let a frame do nothing at all
-          // and the cursor would never advance. The SIM_MIN_THINKS floor short-
-          // circuits ahead of the clock read, so the guarantee costs no calls to
-          // simNow() — it saves the first seven of them every frame.
-          if (_budgetOn && inWindow && !_budOver &&
-              ++_budDone >= _simMinThinks && simNow() > _deadline) { _budOver = true; _budStop = i + 1; }
-        } else {
-          p._thinkDue = true;
-          p._thinkBank = Math.min(SIM_BANK_MAX, (p._thinkBank || 0) + dt);
-        }
-      }
-      // ANIMATE THE WHOLE VISIBLE BAND, not just the near 58m. A rig drawn out to
-      // VIS_D2 (95m) but BEYOND ANIM_D2 used to move with animate=false → the legs
-      // froze while the body slid (the filmed 58-95m "foot-slide"). Anything you
-      // can SEE walking must swing its legs; animChar is a cheap pose write (no
-      // alloc), and we only spend it on rigs already passing the draw test, so the
-      // ~1000-NPC budget is untouched (the off-screen mass still gets animate=false
-      // and the instanced ambient crowd covers everything past 95m). enterT rigs
-      // are hidden inside a building, so skip them.
-      // BEHIND-CAMERA PED ANIMATION SKIP: peds.js runs at onUpdate(34) BEFORE
-      // camera finalize (50) and buildOcclusion (94.6), so NEVER read stale-frame
-      // occlusion here (that froze limbs for 1-2 frames when rounding corners or
-      // turning the camera). Only skip animChar when strictly far behind camera.
-      /* OUT OF THE PICTURE, NOT ONLY BEHIND THE LENS. A phone held upright sees 32 degrees of the
-         street, and everybody beside that, or behind a house, was posed joint by joint in every
-         step. entities/pedinstance.js knows it body by body, from the true camera and the houses
-         before it, and counts the pictures he has been out of sight (_outN): after eight of them
-         his limbs rest and he walks on. It looks 2.4 m past the edge of the picture, so he moves
-         again before he comes into it. Nearer than 20 m only who is about his own business, and
-         nobody within seven: those have him in reach. */
-      let hiddenPose = vis && p._outN > 8 && !p._npcAttached && (d2 > 20 * 20 ? !(p.armed && (p.rage || p.state === "fight"))
-        : d2 > 7 * 7 && quiet && !p.companion && !p.recruited && !p._phys && p.state !== "fight" && p.state !== "flee" && !(p.char && p.char.handsUp));
-      if (vis && p.enterT <= 0 && d2 > 18 * 18) {
-        if ((dx * _cfx + dz * _cfz) < -0.55 * Math.sqrt(d2)) hiddenPose = true;
-      }
-      const visAnim = vis && p.enterT <= 0 && !hiddenPose;
-      // PERF: move() (movement integration + collision resolve) is the single
-      // most expensive per-ped call, and it used to run unconditionally every
-      // frame for the WHOLE population regardless of quality tier — pixelRatio/
-      // shadow knobs never touched this, which is why low tiers didn't actually
-      // run faster. A ped nobody can see (not vis, not important) doesn't need
-      // per-frame integration; throttle it at low tiers only (same amortized-dt
-      // trick as the think() stride above). Visible/important peds are
-      // untouched — this only trims the invisible mass.
-      const q = CBZ.qualityLevel == null ? 4 : CBZ.qualityLevel;
-      // Every visible ped in front of the camera ALWAYS integrates at full frame
-      // rate (moveStride = 1) so distant runners never hitch or stutter. Only
-      // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
-      const _distVisStride = (quiet && !p.armed && !p.rage && !p.companion && !p.recruited && !p._phys && !p.controlled && !p.npcTarget && p.state !== "fight" && p.state !== "flee" && d2 > 36 * 36 && mayStride(p))
-        ? (d2 > 65 * 65 ? 4 : (d2 > 36 * 36 ? 2 : 1))
-        : 1;
-      /* ONE CLOCK A MAN. The brain's stagger above and this one were both laid on the same people, one times the
-         other: seen from eighty metres a man was stepped every third picture, and moved in every fourth of
-         those. He went for four pictures and stood for eight, three times a second, all along the street. */
-      const moveStride0 = staggerEvery && (vis || seen) ? 1 : (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
-      const moveStride = p._verbS && !p._verbS.done || p._cbzArc || p._custody || p._custodyJob ? 1 : seen ? Math.min(moveStride0, seen) : moveStride0;      // (two bodies on one clock)
-      if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
-      const _movedThisFrame = (moveStride === 1 || (_tick + p.slice) % moveStride === 0);
-      if (_movedThisFrame) {
-        // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
-        // or important = no avoidance, the unseen mass = bare integration
-        move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2, d2);
-      } else if (visAnim) legsOn(p, dtFrame);
-      // ---- diegetic witness tells (post-anim, so animChar's damping can't
-      //      pull them back): a dialing witness holds the phone to their EAR,
-      //      a gawker films two-handed, a grudge witness POINTS you out to the
-      //      officer. These in-world reads replace the old narration toasts
-      //      (owner's rule: you SEE someone see you — no popup tells you). ----
-      // (guard ra/la individually — gore can strip a whole arm off the rig,
-      //  and a one-armed witness must not crash the frame loop)
-      if (vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p._traversal &&
-          p.char && !p.char.traversePose && p.char.parts && p.char.parts.ra) {
-        const ch = p.char, J = ch.low || {};
-        if (!ch.surrender && !ch.handsUp && !ch.aimingPose && !p.armed) {
-          // (armed peds skip these — their weapon-ready pose owns the arms,
-          //  and an armed witness draws instead of dialing anyway)
-          const LEG = legible();
-          // THE PHONE is in his hand for as long as it is asked for
-          // (entities/carry.js): he stops calling, and puts it away himself.
-          // (_onCall: a call that is nobody's report, city/president_rings.js; the goal: a call paced out on the pavement, city/aigoals.js)
-          const paces = p._goalKind === "phone" && (p.state === "walk" || p.state === "wander" || p.state === "idle");
-          if (p.reportState === "phone" || p._onCall === true || paces) {
-            CBZ.carry.phone(ch, "ear");
-            if (LEG && !paces) {
-              // …and the glance back over the turned shoulder. ch.breath is
-              // animChar's own per-frame clock (already advanced this frame),
-              // and the phase is the body's own hash, so a street of callers
-              // never checks over its shoulder in unison. Mostly turned away,
-              // with a real look at you every few seconds — the thing you can
-              // FEEL when someone is describing you down a phone.
-              const t = (ch.breath || 0) + roleHash(p, 0x5119) * 6.28;
-              const s = Math.sin(t * 0.85);
-              const back = Math.max(0, s - 0.55) * 2.2;       // 0 most of the time, ~1 at the peak
-              glanceAt(p, -(p._snitchTurn || 0) * (0.18 + Math.min(1, back) * 0.42));
-            }
-          } else if (p.posePoint > 0) {
-            ch.parts.ra.rotation.set(-1.52, 0, 0);           // arm out: "that's the one"
-            if (J.ra) J.ra.rotation.x = -0.04;
-            if (LEG) {
-              // AIM THE ACCUSATION. landReport turned him toward you ONCE; from
-              // that frame on the body drifted wherever the brain sent it while
-              // the arm stayed out, so the point landed on empty pavement as
-              // often as on you. Hold the line for the window instead, and
-              // straighten the elbow the rest of the way — a bent arm out to
-              // the side is a slap, a straight one down the sight line is a
-              // point. The shoulder rolls a touch inboard so the arm crosses
-              // onto the centre line rather than pointing past your ear.
-              const P2 = CBZ.player;
-              // (a keeper pointing you at the man with the key: city/keepers.js
-              // sets _pointAt, and the arm goes down HIS sight line, not yours)
-              const PT = p._pointAt || P2;
-              if (PT && PT.pos && !(PT === P2 && P2.dead) && !p._npcAttached && !p.inCar && !ch.sitting) {
-                faceTo(p, PT.pos.x, PT.pos.z, 0.3);
-              }
-              ch.parts.ra.rotation.set(-1.55, 0, 0.08);
-              if (J.ra) J.ra.rotation.x = -0.02;             // arm straight to the fingertip
-              if (ch.neck) ch.neck.rotation.z = 0;           // head up, talking to the officer
-            }
-          } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", roleHash(p, 0x5f11) < 0.45 ? FILM2 : FILM1);
-          if (_wet > 0 && d2 < 70 * 70) brolly(p, ch);
-          if (p._role === "busker" && p._stage && d2 < 55 * 55) busks(p, ch);
-        }
-      }
-      // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)
-      // strictly for calm, alive, unarmed walking city peds with no prop/phone/car/wound/combat.
-      // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
-      if (_wasPoseHeld && !_movedThisFrame && vis &&
-          !p.dead && !(p.ko > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
-          !p.reportState && !p._onCall && !(p.char && p.char._phone) && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
-          !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
-        p._poseHeld = false;
-      } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
-          !p._vt && !p.inCar && !p._ragActive &&
-          !p.controlled && !p._traversal && !p.reportState && !p._onCall &&
-          !(p.posePoint > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
-          p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender" &&
-          !(CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) &&
-          p.char && !p.char._phone && !p.char._brolly && p.char._ab === "locomotion" &&
-          !p.char.handsUp && !p.char.surrender && !p.char.aimingPose &&
-          !p.char.legGone && !(p.char._hurt && p.char._hurt.on) &&
-          !(p.char._mounts && p.char._mounts.length)) {
-        p._poseHeld = false;
-      }
-      // INTO THE LEAN FAR RECORD only strictly past leanMinD2 (130+ m on desktop)
-      // so no nearby invisible ped can ever skip an off-screen pre-reveal check.
-      if (staggerEvery && leanOn && (MOBILE_STAGGER || d2 > leanMinD2) && !vis && p.group.visible === false && !p._spawnHidden &&
-          !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState || p.ko > 0 ||
-            p.poseCower > 0 || p._scareT > 0 || p.tweakT > 0 || p.offenseT > 0 || p.dead || p.inCar)) {
-        _leanWho[i] = p; _leanTill[i] = frame + staggerEvery; p._leanAt = _leanClock; leanIn++;
-      }
-    }
+    _budFrom = _budgetOn ? _simCursor : 0;
+    _budOver = false; _budStop = _budDone = 0;
+    for (let i = 0; i < _pedsLen; i++) serve(peds[i], i);
     finishCuts();
     while (_reaped.length) removeVendor(_reaped.pop());
     leanStats.on = leanOn; leanStats.skipped = leanSkip; leanStats.entered = leanIn;
