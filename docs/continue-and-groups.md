@@ -21,6 +21,7 @@ These did not come back, and now do:
 15. house, drug and car prices
 16. price charts, food prices and how much of each thing was bought
 17. where you live and your garage
+18. everybody's own life: it ran on the computer's clock, so a night away from the game was two days of wages, meals and hunger for the whole city
 
 One way to keep something now: `CBZ.cityKeep(key, save)` in `src/city/worldstate.js`. Nothing is written for a world its owner has not read yet: the
 first autosave after Continue used to wipe what was about to be restored.
