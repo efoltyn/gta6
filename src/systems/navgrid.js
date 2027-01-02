@@ -681,12 +681,13 @@
   }
   let heapId = null, heapScore = null, heapN = 0, popS = 0;     // (popS: the score of what was popped last)
 
+  function heapGrow() {                         // (once, early)
+    const gi = new Int32Array(heapId.length * 2), gs = new Float32Array(heapId.length * 2);
+    gi.set(heapId); gs.set(heapScore); heapId = gi; heapScore = gs;
+  }
   function heapPush(id, score) {
     let i = heapN++;
-    if (heapN > heapId.length) {                 // grow (once, early)
-      const gi = new Int32Array(heapId.length * 2), gs = new Float32Array(heapId.length * 2);
-      gi.set(heapId); gs.set(heapScore); heapId = gi; heapScore = gs;
-    }
+    if (heapN > heapId.length) heapGrow();
     while (i) {
       const p = (i - 1) >> 1;
       if (heapScore[p] <= score) break;
@@ -776,9 +777,10 @@
     return (((k / COARSE) | 0) * cnx + ((j / COARSE) | 0)) * 4 + ccomp[f];
   }
   /* THE WALK OVER PIECES, by itself: planPieces takes its ways from it, and a near
-     search on the fine grid the lane it stays in (planCore). Leaves the parents in the
-     scratch and says in `PS` how it ended. */
-  const PS = { found: false, dry: false, end: 0, bestH: 0, nodes: 0, sealed: false };
+     search on the fine grid the lane it stays in (planCore). `PS` says how it ended, and
+     `way` which pieces, from the end back to the start: of each its name, the square it is
+     entered by and the square of the one before it that is left. */
+  let PS = { found: false, dry: false, end: 0, bestH: 0, nodes: 0, way: [] };
   /* A PLACE NOBODY CAN GET TO: a locked yard, a house with no open door, a roof. The search
      looked at everything there is from HIS side before it knew (twelve thousand pieces, 20 ms
      on the Mac and more than a whole picture on a phone, 2026-12-22). So once it has come no
@@ -821,87 +823,110 @@
     for (let i = 0; i < qt; i++) _sm[_sq[i]] = 0;
     return shut;
   }
+  /* A LONG SEARCH IS KEPT until the window is another one. Before a shut gate everybody asks again and again for a way in
+     that there is not, each time through all twelve thousand pieces (2.3 ms on the Mac; 320 such searches in nine seconds of a
+     fight, a third of them from the same piece to the same piece as one just before, 2 Jan 2027). */
+  const LONG = 1500, KEPT = new Map(), KEEP = 96; let keptV = -1;
   function pieceSearch(start, goal) {
-    const CN = cnx, N = nx;
-    let shut = false, asked = false;
+    if (keptV !== version) { KEPT.clear(); keptV = version; }
+    const key = start * 1048576 + goal, was = KEPT.get(key);
+    if (was) { PS = was; return; }
+    PS = searchPieces(start, goal);
+    if (PS.nodes > LONG) { if (KEPT.size >= KEEP) KEPT.delete(KEPT.keys().next().value); KEPT.set(key, PS); }
+  }
+  // (the directions as whole numbers, and what a step in each costs. What the loop reads is held in the function itself and the
+  // heap is worked by hand: read anew from the file's own names at each of the hundred thousand neighbours it took half as long again)
+  const DJ = new Int32Array(8), DK = new Int32Array(8), DC = new Float64Array(8);
+  for (let d = 0; d < 8; d++) { DJ[d] = DIRS[d * 3]; DK[d] = DIRS[d * 3 + 1]; DC[d] = DIRS[d * 3 + 2] * CSTEP; }
+  function searchPieces(start, goal) {
+    const CN = cnx, N = nx, B = blocked, K = coarse, Q = ccomp, gc = goal >> 2, gj = gc % CN, gk = (gc / CN) | 0;
     fresh();
-    const gc = goal >> 2, gj = gc % CN, gk = (gc / CN) | 0;
-    { const s = at(start); vG[s] = 0; vFrom[s] = -1; }
-    heapPush(start, 0);
+    let shut = false, asked = false, first = at(start);
+    const D = dir, M = dMark, now = stamp;
+    let G = vG, F = vFrom, O = vOut, I = vIn, H = heapId, W = heapScore, hn = 1;
+    G[first] = 0; F[first] = -1; H[0] = start; W[0] = 0;
     let nodes = 0, found = false, bestNode = start, bestAt = 0;
     let bestH = Math.hypot(gj - ((start >> 2) % CN), gk - (((start >> 2) / CN) | 0));
-    const open = (x, z) => x >= 0 && z >= 0 && x < N && z < N && !blocked[z * N + x];
-    while (heapN) {
-      const cur = heapPop();
+    while (hn) {
+      // the nearest off the heap
+      const cur = H[0], curS = W[0];
+      if (--hn) {
+        const tailId = H[hn], tailS = W[hn]; let i = 0;
+        for (;;) {
+          const l = i * 2 + 1, r = l + 1;
+          if (l >= hn) break;
+          const c = (r < hn && W[r] < W[l]) ? r : l;
+          if (W[c] >= tailS) break;
+          H[i] = H[c]; W[i] = W[c]; i = c;
+        }
+        H[i] = tailId; W[i] = tailS;
+      }
       if (cur === goal) { found = true; bestNode = goal; break; }
-      const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = vG[at(cur)];
+      const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = G[D[cur >> 6] * 64 + (cur & 63)];
       const hx = Math.abs(gj - cj), hz = Math.abs(gk - ck), h = Math.sqrt(hx * hx + hz * hz), ho = hx > hz ? hx + 0.41421356237309515 * hz : hz + 0.41421356237309515 * hx;
       // (reached again by a shorter way since: it has had its turn. By the measure it was queued with, below: by the straight line
       // every piece neither square nor diagonal to the goal was thrown away unseen, and a man could not find his way round one house)
-      if (popS > base + ho * CSTEP * HEUR_W + 1e-3) continue;
+      if (curS > base + ho * CSTEP * HEUR_W + 1e-3) continue;
       if (++nodes > NODE_BUDGET) break;
       if (h < bestH) { bestH = h; bestNode = cur; bestAt = nodes; }
       if (!asked && nodes - bestAt > NO_NEARER) { asked = true; if ((shut = shutIn(goal, start))) break; }
-      const whole = coarse[c] === 2;
-      for (let d = 0; d < DIRS.length; d += 3) {
-        const dj = DIRS[d], dk = DIRS[d + 1];
-        const nj = cj + dj, nk = ck + dk;
+      const whole = K[c] === 2, x0 = cj * COARSE, z0 = ck * COARSE;
+      for (let d = 0; d < 8; d++) {
+        const dj = DJ[d], dk = DK[d], nj = cj + dj, nk = ck + dk;
         if (nj < 0 || nj >= CN || nk < 0 || nk >= CN) continue;
-        const nc = nk * CN + nj;
-        if (coarse[nc] === 1) continue;
-        const xa = dj > 0 ? cj * COARSE + COARSE - 1 : cj * COARSE, za = dk > 0 ? ck * COARSE + COARSE - 1 : ck * COARSE;
-        if (whole && coarse[nc] === 2) {
+        const nc = nk * CN + nj, kind = K[nc];
+        if (kind === 1) continue;
+        const xa = dj > 0 ? x0 + COARSE - 1 : x0, za = dk > 0 ? z0 + COARSE - 1 : z0;
+        let m = 0;                                                  // (which of the next square's four pieces are reached, and over which two squares)
+        if (whole && kind === 2) {
           // OPEN GROUND TO OPEN GROUND (most of a street): one piece to one piece, over the same squares as below
-          let a, b;
           if (dj && dk) {
-            if (blocked[za * N + xa + dj] || blocked[(za + dk) * N + xa]) continue;
-            a = za * N + xa; b = (za + dk) * N + xa + dj;
-          } else if (dj) { a = (ck * COARSE + 2) * N + xa; b = a + dj; }
-          else { a = za * N + cj * COARSE + 2; b = a + dk * N; }
-          const next = base + DIRS[d + 2] * CSTEP, s = at(nc * 4);
-          if (next >= vG[s]) continue;
-          vG[s] = next; vFrom[s] = cur; vOut[s] = a; vIn[s] = b;
-          const ax = gj > nj ? gj - nj : nj - gj, az = gk > nk ? gk - nk : nk - gk;
-          heapPush(nc * 4, next + (ax > az ? ax + 0.41421356237309515 * az : az + 0.41421356237309515 * ax) * CSTEP * HEUR_W);
-          continue;
-        }
-        let m = 0;
-        _ca[0] = _ca[1] = _ca[2] = _ca[3] = -1;
-        if (dj && dk) {
+            if (B[za * N + xa + dj] || B[(za + dk) * N + xa]) continue;
+            _ca[0] = za * N + xa; _cb[0] = (za + dk) * N + xa + dj;
+          } else if (dj) { const a = (z0 + 2) * N + xa; _ca[0] = a; _cb[0] = a + dj; }
+          else { const a = za * N + x0 + 2; _ca[0] = a; _cb[0] = a + dk * N; }
+          m = 1;
+        } else if (dj && dk) {
           // corner to corner, no cutting between two blocked cells
-          if (open(xa, za) && ccomp[za * N + xa] === q && open(xa + dj, za + dk) && open(xa + dj, za) && open(xa, za + dk)) {
-            const bb = (za + dk) * N + xa + dj; m |= 1 << ccomp[bb]; _ca[ccomp[bb]] = za * N + xa; _cb[ccomp[bb]] = bb;
-          }
-        } else if (dj) {
-          for (let t = 0; t < COARSE; t++) {
-            const z = ck * COARSE + t;
-            if (open(xa, z) && ccomp[z * N + xa] === q && open(xa + dj, z)) {
-              const bb = z * N + xa + dj, r = ccomp[bb]; m |= 1 << r;
-              if (_ca[r] < 0 || t === 1 || t === 2) { _ca[r] = z * N + xa; _cb[r] = bb; }
-            }
+          const a = za * N + xa, xb = xa + dj, zb = za + dk;
+          if (xa < N && za < N && xb < N && zb < N && !B[a] && Q[a] === q && !B[zb * N + xb] && !B[za * N + xb] && !B[zb * N + xa]) {
+            const b = zb * N + xb, r = Q[b]; m = 1 << r; _ca[r] = a; _cb[r] = b;
           }
         } else {
           for (let t = 0; t < COARSE; t++) {
-            const x = cj * COARSE + t;
-            if (open(x, za) && ccomp[za * N + x] === q && open(x, za + dk)) {
-              const bb = (za + dk) * N + x, r = ccomp[bb]; m |= 1 << r;
-              if (_ca[r] < 0 || t === 1 || t === 2) { _ca[r] = za * N + x; _cb[r] = bb; }
-            }
+            const x = dj ? xa : x0 + t, z = dj ? z0 + t : za;
+            if (x >= N || z >= N || x + dj >= N || z + dk >= N) continue;
+            const a = z * N + x, b = (z + dk) * N + x + dj;
+            if (B[a] || Q[a] !== q || B[b]) continue;
+            const r = Q[b];
+            if (!(m & (1 << r)) || t === 1 || t === 2) { _ca[r] = a; _cb[r] = b; }
+            m |= 1 << r;
           }
         }
         if (!m) continue;
-        for (let r = 0; r < 4; r++) {
-          if (!(m & (1 << r))) continue;
-          const ni = nc * 4 + r, next = base + DIRS[d + 2] * CSTEP;
-          const s = at(ni);
-          if (next >= vG[s]) continue;
-          vG[s] = next; vFrom[s] = cur; vOut[s] = _ca[r]; vIn[s] = _cb[r];
-          const ax = gj > nj ? gj - nj : nj - gj, az = gk > nk ? gk - nk : nk - gk;
-          heapPush(ni, next + (ax > az ? ax + 0.41421356237309515 * az : az + 0.41421356237309515 * ax) * CSTEP * HEUR_W);
+        const next = base + DC[d], ax = gj > nj ? gj - nj : nj - gj, az = gk > nk ? gk - nk : nk - gk;
+        for (let ni = nc * 4, r = 0; m && r < 4; r++, ni++, m >>= 1) {
+          if (!(m & 1)) continue;
+          let s = 0;
+          if (M[ni >> 6] === now) s = D[ni >> 6] * 64 + (ni & 63);
+          else { s = at(ni); G = vG; F = vFrom; O = vOut; I = vIn; }
+          if (next >= G[s]) continue;
+          G[s] = next; F[s] = cur; O[s] = _ca[r]; I[s] = _cb[r];
+          const score = next + (ax > az ? ax + 0.41421356237309515 * az : az + 0.41421356237309515 * ax) * CSTEP * HEUR_W;
+          if (hn === H.length) { heapN = hn; heapGrow(); H = heapId; W = heapScore; }
+          let i = hn++;
+          while (i) {
+            const p = (i - 1) >> 1;
+            if (W[p] <= score) break;
+            H[i] = H[p]; W[i] = W[p]; i = p;
+          }
+          H[i] = ni; W[i] = score;
         }
       }
     }
-    PS.found = found; PS.dry = shut || heapN === 0; PS.end = found ? goal : bestNode; PS.bestH = bestH; PS.nodes = nodes;
+    const end = found ? goal : bestNode, way = [];
+    for (let n = end; n >= 0;) { const s = at(n); way.push(n, I[s], O[s]); if (n === start) break; n = F[s]; }
+    return { found: found, dry: shut || hn === 0, end: end, bestH: bestH, nodes: nodes, way: way };
   }
   // the coarse cells a walk over pieces from one square to another goes through, and those round them (planCore)
   let _lane = null, laneN = 0;
@@ -912,11 +937,10 @@
     pieceSearch(a, b);
     if (!_lane || _lane.length !== cnx * cnz) { _lane = new Uint16Array(cnx * cnz); laneN = 0; }
     if (++laneN > 65535) { _lane.fill(0); laneN = 1; }
-    for (let n = PS.end; n >= 0; n = vFrom[at(n)]) {
-      const c = n >> 2, j = c % cnx, k = (c / cnx) | 0;
+    for (let i = 0; i < PS.way.length; i += 3) {
+      const c = PS.way[i] >> 2, j = c % cnx, k = (c / cnx) | 0;
       for (let q = Math.max(0, k - 1), q1 = Math.min(cnz - 1, k + 1); q <= q1; q++)
         for (let p = Math.max(0, j - 1), p1 = Math.min(cnx - 1, j + 1); p <= p1; p++) _lane[q * cnx + p] = laneN;
-      if (n === a) break;
     }
     return true;
   }
@@ -1068,7 +1092,7 @@
     const start = pieceOf(sF), goal = pieceOf(gF);
     if (start === goal) return undefined;
     pieceSearch(start, goal);
-    const found = PS.found, bestH = PS.bestH, bestNode = PS.end, nodes = PS.nodes;
+    const found = PS.found, bestH = PS.bestH, bestNode = PS.end, nodes = PS.nodes, way = PS.way;
     lastNodes = nodes;
     lastPlanMs = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
     const end = bestNode;
@@ -1093,12 +1117,11 @@
     // drawn across whatever split the two
     const fp = (f) => ({ x: cx(f % nx), z: cz((f / nx) | 0), portal: null });
     const ids = [];
-    for (let n = end; n >= 0;) {
+    for (let i = 0; i < way.length; i += 3) {
+      const n = way[i];
       if (n === start) { ids.push(sF); break; }
-      const s = at(n);
-      if (n === end && !found) ids.push(repOf(n) >= 0 ? repOf(n) : vIn[s]);
-      ids.push(vIn[s]); ids.push(vOut[s]);
-      n = vFrom[s];
+      if (i === 0 && !found) ids.push(repOf(n) >= 0 ? repOf(n) : way[i + 1]);
+      ids.push(way[i + 1]); ids.push(way[i + 2]);
     }
     ids.reverse();
     if (found) ids.push(gF);
