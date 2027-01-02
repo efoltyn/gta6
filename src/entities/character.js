@@ -10230,7 +10230,9 @@
     const out = (ch.armOutZ != null ? ch.armOutZ : 0.105) - (0.04 - (GA.armOut || 0)) * A.pace * A.walk * mv + (0.075 + 0.035 * A.sprint) * wRun * mv +
       0.085 * cb + 0.065 * (A.lat + A.back * 0.5) * mv + gd * 0.85 + aft * mv * (0.045 + 0.045 * wRun) + mv * Math.max(0, -sd * A.yawR) * 0.020 + (1 - mv) * br * 0.006 + (held < 0 ? -0.55 * held : 0);
     // the forearm comes a little across him in front, it does not run on rails
-    const y = (0.07 + 0.07 * cb + mv * (0.15 * A.walk + 0.20 * wRun + fore * (0.28 + 0.62 * wRun))) * (1 - gd);
+    // (a runner's comes in only once the hand is ahead of his belly, and points a little away from him behind it:
+    // turned in all the way round it went through his hip and his stomach at every stride; tools/arm-clear-check.mjs)
+    const run = wRun * mv, y = (0.07 * (1 - run) + 0.07 * cb + mv * (0.15 * A.walk + fore * 0.28 * (1 - wRun) + wRun * (Math.max(0, fore - 0.15) * 0.9 - aft * 0.3))) * (1 - gd);
     arm.rotation.x = damp(arm.rotation.x, x, 14 * ease, dt);
     arm.rotation.y = damp(arm.rotation.y, -sd * y, 12 * ease, dt);
     arm.rotation.z = damp(arm.rotation.z, sd * out, 12 * ease, dt);

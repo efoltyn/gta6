@@ -1885,6 +1885,13 @@
       loot: function (x, z, kind, o) {
         return CBZ.interiorLootRegister ? CBZ.interiorLootRegister(ox + x, y0, oz + z, kind, o || null) : null;
       },
+      // nothing stands within hw x hd of (x, z), by what this floor has been given so far
+      bare: function (x, z, hw, hd) {
+        const X = ox + x, Z = oz + z;
+        for (const c of cols) if (c.y0 < fy + 1 && c.y1 > fy + 0.05 && c.minX < X + hw && c.maxX > X - hw && c.minZ < Z + hd && c.maxZ > Z - hd) return false;
+        for (const p of pieces) { const t = Math.abs(Math.sin(p.yaw)) > 0.7, w = (t ? p.d : p.w) / 2, d = (t ? p.w : p.d) / 2; if (Math.abs(p.x - x) < w + hw && Math.abs(p.z - z) < d + hd) return false; }
+        return true;
+      },
       windows: function () { return floorWindows || (floorWindows = windowsOn(b, y0, ceil)); },
       // the open rects of this storey's FLOOR, or (B.holes("ceil")) of its
       // CEILING: the slab above, which a one-storey grand stair opens alone

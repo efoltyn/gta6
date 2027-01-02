@@ -15,7 +15,8 @@
        open up on the truck (or crack it), the guards BAIL OUT and engage:
        the two guards in the cab get out through their own doors, draw
        their weapons and fight the robber.
-     • YOU BLOW IT OPEN — the ONLY reliable way in is EXPLOSIVES. An RPG,
+     • TAKE ITS KEYS, or BLOW IT OPEN. Whoever drives it off, or puts both
+       guards down, unlocks the back by hand. Otherwise it is EXPLOSIVES. An RPG,
        a grenade, or a stuck C4 charge near the truck routes through the
        EXACT same cityExplosion chain everything else uses; we listen on
        that chain (wrap cityExplosion) and feed the blast straight into the
@@ -579,7 +580,7 @@
   const backs = [];            // one for every truck that stands open
   const backOf = function (t) { for (const b of backs) if (b.t === t) return b; return null; };
   const _w = new THREE.Vector3();
-  function openBack(t, blown) {
+  function openBack(t, blown, hand) {
     const BW = CBZ.boltwork, TL = CBZ.cityTill, L = t && t.group && t.group.getObjectByName("cit_door_L"), R = L && t.group.getObjectByName("cit_door_R");
     if (!BW || !TL || !R) return null;
     const old = backOf(t); if (old) shutBooks(old);
@@ -597,7 +598,7 @@
       }
       if (MW && MW.notes) MW.notes(b.x + nx * 0.2, y, b.z + nz * 0.2, 80, { spread: 1.5, up: 2.6, vx: nx * 2.6, vz: nz * 2.6, life: 70, floorY: floor, note: 0 });
       if (CBZ.volfx) CBZ.volfx.sparks(b.x + nx * 0.1, y, b.z + nz * 0.1, 40, { speed: 8, nrm: { x: nx, y: 0.3, z: nz }, floorY: floor, ember: 0.4, life: 0.9 });
-    } else for (const D of b.doors) { D.a = D.to - 0.6; hang(D); }
+    } else for (const D of b.doors) { if (hand) D.w = D.s < 0 ? 3.2 : 4.1; else D.a = D.to - 0.6; hang(D); }      // (by the key: they swing out)
     BW.fill(b, inBack(b)); backs.push(b);
     return b;
   }
@@ -626,7 +627,7 @@
     S.edge += 0.06; S.brace = null; S.roof = null;                // (his thighs at the bumper step; nothing over his head)
     return S;
   }
-  function loadFrom(b, actor) { const S = storeOf(b); return S && (b.job = CBZ.moneyWork.empty(actor || CBZ.player, S, { front: false })); }      // (the bag beside him: the step is in front)
+  function loadFrom(b, actor) { const S = storeOf(b); if (S && (!actor || actor === CBZ.player)) { told(1); toBank(); } return S && (b.job = CBZ.moneyWork.empty(actor || CBZ.player, S, { front: false })); }      // (the bag beside him: the step is in front)
   // your people empty it too (city/crewbags.js)
   (CBZ.moneyHolds || (CBZ.moneyHolds = [])).push(function (each) {
     for (const b of backs) if (b.stock && b.stock.left > 0 && !(b.job && !b.job.done)) {
@@ -640,6 +641,59 @@
     reach: function () { return 2.3; }, dot: function () { return 0.3; }, name: function () { return "Armored truck"; },
     verbs: [{ id: "truck-take", slot: "e", prio: 9, bad: true, label: function (b) { return "Take $" + fmt(b.stock.left); },
       canShow: function (b) { return !(b.job && !b.job.done); }, onSelect: function (b) { loadFrom(b); } }],
+  });
+
+  /* BY THE KEY. The ring that starts it opens the back of it. Whoever has taken the truck, or has put its two men
+     down, has the ring: he stops, walks round, and unlocks it. Nothing is blown up, and it drives on afterwards. */
+  const keyed = function (t) { return !!t.stolen || t.armoredGuardsOut && t.armoredGuards.length > 0 && t.armoredGuards.every(function (p) { return p.dead || p.hp <= 0 || p.ko > 0 || p.cuffed || p.restraint || p.surrender; }); };
+  const tailOf = function (t, d) { const h = t.heading || 0, k = d - AT.boxB; return { x: t.pos.x - Math.sin(h) * k, z: t.pos.z - Math.cos(h) * k }; };
+  function unlock(t, actor) {
+    if (!t || t.armoredCracked || t._unlocking || !keyed(t) || !t.group) return null;
+    const V = CBZ.verbs, L = t.group.getObjectByName("cit_door_R"), who = actor || CBZ.player; if (!L) return null;
+    const done = function () {
+      t._unlocking = null; if (t.armoredCracked) return; t.armoredCracked = true;
+      if (CBZ.sfx) { CBZ.sfx("switch"); CBZ.sfx("car_metal"); }
+      if (!t._reported) { t._reported = 3; spikeHeat(t); }
+      openBack(t, false, true); told(1);
+    };
+    if (!V || !V.work) { done(); return true; }
+    const h = t.heading || 0, nx = -Math.sin(h), nz = -Math.cos(h), at = tailOf(t, 0.78), P = new THREE.Vector3(); let u = 0;
+    const lock = function () { L.updateWorldMatrix(true, false); return P.set(BAY.x, 1.60 - BAY.hinge, -0.12).applyMatrix4(L.matrixWorld); };
+    return t._unlocking = V.work(who, {
+      key: "truck-lock", at: { x: at.x, z: at.z, yaw: Math.atan2(-nx, -nz), speed: 1.8 }, calm: true, focus: lock().clone(), lens: { pitch: 0.16, boom: 2.6, up: 1.3, x: 0.6, z: 0 },
+      end: function () { t._unlocking = null; },
+      tick: function (J, dt) {
+        const q = lock(), b = J.body; b.look = q; b.lean = 0.08;
+        const turn = Math.sin(Math.min(1, u) * Math.PI / 2);
+        J.r.to(q.x + nx * 0.03, q.y, q.z + nz * 0.03, -turn * 0.6 * nz, 1 - turn * 0.5, turn * 0.6 * nx, -nx, 0, -nz, "pinch");
+        if (Math.abs(t.v || 0) > 0.6) return true;
+        if (!J.there || J.t < 0.5) return false;
+        u += dt / 0.9; if (u < 1) return false; done(); return true;
+      },
+    });
+  }
+  // what he has to know, once each: the keys, and where a bag of it goes
+  const said = {};
+  function told(k) {
+    if (said[k] || !CBZ.city || !CBZ.city.note) return; said[k] = 1;
+    CBZ.city.note(k === 0 ? "You have the truck's keys. Stop somewhere quiet and unlock the back doors." : "Load the money into a bag. A bank teller will deposit it into your account.", 5);
+  }
+  // the bank nearest to him, on the map, when he has the bag and nothing else is marked
+  function toBank() {
+    const M = CBZ.fullMap, P = CBZ.player.pos, A = CBZ.city && CBZ.city.arena; if (!M || !M.setWaypoint || !A || M.waypoint && M.waypoint()) return;
+    let b = null, bd = 1e12;
+    for (const l of A.lots || []) { const B = l.building, d = B && B.door; if (!d || l.demolished || !(B.shop && B.shop.kind === "bank")) continue; const e = (d.x - P.x) * (d.x - P.x) + (d.z - P.z) * (d.z - P.z); if (e < bd) { bd = e; b = d; } }
+    if (b) M.setWaypoint(b.x, b.z, "Bank", { exact: true });
+  }
+  if (CBZ.interactions && CBZ.interactions.registerFixtures) CBZ.interactions.registerFixtures({
+    id: "truck-lock", kind: "truck-lock", prio: 12, thumb: true,
+    list: function (ctx, px, pz) {
+      if (CBZ.player.driving) return null;
+      for (const t of trucks) if (!t.armoredCracked && !t._unlocking && !t.player && Math.abs(t.v || 0) < 0.5 && Math.abs(t.pos.x - px) < 9 && Math.abs(t.pos.z - pz) < 9 && keyed(t)) { const q = tailOf(t, 0.1); return [{ t: t, x: q.x, y: (t.pos.y || 0) + 1.5, z: q.z }]; }
+      return null;
+    },
+    reach: function () { return 2.6; }, dot: function () { return 0.2; }, name: function () { return "Armored truck"; },
+    verbs: [{ id: "truck-unlock", slot: "e", prio: 9, bad: true, label: function () { return "Unlock back"; }, onSelect: function (r) { unlock(r.t); } }],
   });
 
   function fmt(n) { return (n | 0).toLocaleString ? (n | 0).toLocaleString("en-US") : ("" + (n | 0)); }
@@ -811,6 +865,7 @@
         if (dress && dress.userData.beacon) {
           dress.userData.beacon.visible = (((g.elapsed || 0) * 2.2) % 1) < 0.55;
         }
+        if (t.player && t.stolen && !t.armoredCracked) told(0);
         if (t._crewRetry && t._crewRetry <= el) { t._crewRetry = 0; installCrew(t); }
         if (!t.player && !t.stolen && !t._heldBy && !t.armoredCracked && away(t.pos)) {
           dropTruck(t);
@@ -823,6 +878,7 @@
 
   // headless / debug / tool handles
   CBZ.cityArmored = {
+    unlock: unlock, keyed: keyed,
     // the nearest of them to whoever is asked about (the player, when nobody is)
     truck: function (p) { p = p || CBZ.player && CBZ.player.pos; let b = null, bd = 1e18; for (const t of trucks) { const d = p ? Math.hypot(t.pos.x - p.x, t.pos.z - p.z) : 0; if (d < bd) { bd = d; b = t; } } return b; },
     trucks: function () { return trucks.slice(); },

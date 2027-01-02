@@ -3009,6 +3009,8 @@
      counter's end, if that is between them; glass(s): the pane over it, still whole; take(s, by): off its hook, as a thing. */
   const wallOf = function (lot) { return lot && (TOWN.get(lot) || cityStore && cityStore.lot === lot && cityStore) || null; };
   CBZ.gunWall = {
+    // a bank of guns for somebody else's wall, and the model that hangs there (city/whitehouse_armoury.js)
+    bank: function () { return new Bank(); }, model: modelSteps,
     free: function (lot) { const S = wallOf(lot); return S && !S.dead && S.dressed && !(S.till && S.till.open()) ? S.slots.filter(function (s) { return s.gun && s.mid && !s.sold && !s.held && !s._taking && !(s.back && !(S.gate && S.gate.open)); }) : []; },
     worth: priceOf, glass: function (s) { return glassUp(s) ? s.cs.pane : null; },
     there: function (s) { return !!(s.store && !s.store.dead && !s.sold && !s.held && !s._taking); },

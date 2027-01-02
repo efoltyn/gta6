@@ -1376,7 +1376,7 @@
   }
   function depositBag(at) {
     const CB = CBZ.cashBags;
-    const bag = CB && CB.carried ? CB.carried() : null;
+    const bag = CB && CB.onYou ? CB.onYou() : null;            // (in his hand, or on his back)
     if (!bag) { says(at, "You aren't carrying a bag."); return false; }
     if (bag.dyed) {
       says(at, "Those bills are dye-stained — we can't take them. Wash them at your safe or Freeport.", 3.2);

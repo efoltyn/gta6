@@ -1251,7 +1251,7 @@
     return n;
   }
   CBZ.boarding = {
-    doorHit, toggleDoor,
+    doorHit, toggleDoor, doorLost: releaseKeptDoor,
     playerCar: function () { return pArc ? pArc.car : null; },
     takingWheel: function () { return !!(pArc && (pArc.pulled || (pArc.theft && pArc.phase === "seq"))); },
     seatsOf: seatsOf, seatById: seatById, helpWith: helpWith, helpSpot: helpSpot,

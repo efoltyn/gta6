@@ -11,8 +11,9 @@
      a mansion      three to eight per cent of what it is worth: half a million to
                     five million dollars. A gang boss's house holds the gang's money
      a suite        at the top of a tower, by the tower: 60 to 700 thousand
-     a rich house   three in five of them, 15 to 90 thousand
-     a plain house  one in five, a few thousand
+     a rich house   15 to 90 thousand
+     a plain house  a few thousand, a poor one a few hundred
+     a flat         three in four, by who lives there (city/fitout_plans.js); a dealer's holds the most
    It is the city's one safe (city/bank.js citySafe): by ear, bar or drill, by a
    charge, or by whoever lives there with a gun on him. The money lies in it in
    bundles, leaves it by hand into a bag, yours or your people's (city/crewbags.js),
@@ -41,9 +42,8 @@
     const price = b.home.price || 0, k = function (n, to) { return Math.round(n / to) * to; };
     if (b.mansion || price >= 4e6) return { grade: "office", of: k(Math.max(lot._gang ? 1.4e6 : 4e5, Math.min(5e6, (price || 1.2e7) * (0.03 + 0.05 * r))), 10000) };
     if (!(b._house || b.isHouse) || !H || !H.tier) return null;
-    const t = H.tier(lot, b), p = h01(lot.cz, lot.cx, 911);
-    if (t === "rich") return p < 0.6 ? { grade: "floor", of: k(15000 + 75000 * r * r, 500) } : null;
-    return p < 0.2 ? { grade: "floor", of: k(1500 + 7000 * r, 100) } : null;
+    const t = H.tier(lot, b);
+    return { grade: "floor", of: t === "rich" ? k(15000 + 75000 * r * r, 500) : t === "mid" ? k(1500 + 8500 * r * r, 100) : k(200 + 1600 * r * r, 20) };
   }
   /* A BOSS'S HOUSE: the safe is where his people's money is (city/gangblood.js). What lies by the desk is part of it, the rest is in here;
      what goes out of here is gone from their treasury, and they know in whose house it was */
@@ -75,7 +75,7 @@
       }
       return null;
     };
-    live.set(key, { gang: q, sf: sf, grp: grp, x: a.x, z: a.z, y: a.y, b: b || null, of: K.of });
+    live.set(key, { gang: q, sf: sf, grp: grp, x: a.x, z: a.z, y: a.y, flat: !!a.flat, b: b || null, of: K.of });
   }
   function drop(key) {
     const L = live.get(key); if (!L) return; live.delete(key);
@@ -91,7 +91,7 @@
     if (g.mode !== "city" || !P || !P.pos || !A || !A.lots) { for (const k of Array.from(live.keys())) drop(k); return; }
     const x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;
     for (const L of live.values()) crewCount(L);
-    for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.sf.lot && !L.gang !== !crewOf(L.sf.lot) && !mine(L.sf.lot) && Math.hypot(L.x - x, L.z - z) > 45) {
+    for (const [k, L] of Array.from(live)) if (Math.abs(L.x - x) > FAR || Math.abs(L.z - z) > FAR || L.b && down(L.b) || L.flat && Math.abs(L.y - y) > 9 || L.sf.lot && !L.gang !== !crewOf(L.sf.lot) && !mine(L.sf.lot) && Math.hypot(L.x - x, L.z - z) > 45) {
       // (or a crew has moved in or out since, and nobody stands there to see it. A house that has become yours has what was in it)
       if (!(L.sf.job && !L.sf.job.done)) drop(k); }
     for (const lot of A.lots) {
@@ -105,7 +105,7 @@
     for (let i = SITES.length - 1; i >= 0; i--) {
       const s = SITES[i]; if (Math.abs(s.x - x) > NEAR || Math.abs(s.z - z) > NEAR || Math.abs(s.y - y) > 7) continue;
       if (down(s.b)) { SITES.splice(i, 1); continue; }
-      const key = keyOf(s.x, s.z); if (!live.has(key)) stand(key, s, s, s.lot || null, s.b);
+      const key = keyOf(s.x, s.z) + (s.flat ? "," + Math.round(s.y) : ""); if (!live.has(key)) stand(key, s, s, s.lot || null, s.b);
     }
   });
   CBZ.houseSafes = function () { return Array.from(live, function (q) { const L = q[1]; return { key: q[0], x: L.x, y: L.y, z: L.z, of: L.of, sf: L.sf }; }); };

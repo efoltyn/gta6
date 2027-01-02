@@ -365,7 +365,7 @@
         const m = mintName("congress:" + h.id + ":" + p + ":" + i);
         const ideo = p === "R" ? (i === 4 ? "nat" : "rep") : (i === 4 ? "soc" : "dem");
         const sid = stash(m.name, m.gender, "senator");
-        s.congress.members.push({ sid: sid, name: m.name, gender: m.gender, party: p, ideology: ideo, leader: i === 0, status: "sitting", body: i < 2 });
+        s.congress.members.push({ sid: sid, name: m.name, gender: m.gender, party: p, ideology: ideo, leader: i === 0, status: "sitting", body: i < 5 });
       }
     });
     s.held = []; s.debts = {}; s.secrets = []; s.log = []; s.counts = {}; s.desk = [];
@@ -1626,24 +1626,32 @@
   //  BODIES AT THE CAPITOL — a few members stand on the plaza while you
   //  are near; they are the same members the votes count.
   // ================================================================
-  const BODIES = { peds: {}, t: 0 };
+  const BODIES = { peds: {}, t: 0, n: {}, next: 0 };
+  // Congress sits whoever is President: while it is not you, its members are names, and the same ones every time
+  let SITS = null;
+  function whoSits() {
+    const key = "congress:sitting:" + (CBZ.seed || ""); if (SITS && SITS.key === key) return SITS.L;
+    const L = []; ["R", "D"].forEach(function (p) { for (let i = 0; i < 6; i++) { const m = mintName(key + ":" + p + ":" + i); L.push({ sid: "sitting:" + p + i, name: m.name, gender: m.gender, party: p, ideology: p === "R" ? "rep" : "dem", leader: i === 0, status: "sitting", body: i < 5 }); } });
+    SITS = { key: key, L: L }; return L;
+  }
+  const inDay = function () { const h = CBZ.citySunHour ? +CBZ.citySunHour() : 12; return h >= 8 && h < 19.5; };
   function capitol() { const L = CBZ.govComplexes || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === "capitol" && L[i].seatPoint && L[i].gate) return L[i]; return null; }
   function tickBodies(dt) {
     BODIES.t -= dt;
     if (BODIES.t > 0) return;
     BODIES.t = 1;
     hook();
-    const s = ready() ? S() : null;
+    const s = ready() ? S() : null, sits = s ? s.congress.members : whoSits(), who = function (sid) { return sits.find(function (m) { return m.sid === sid; }) || null; };
     const c = capitol(), P = CBZ.player;
     // seated from past the drawn band (city/peds.js CBZ.pedDrawBand), kept
     // 40 m further out so a walk along the line never churns the chamber
     const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null, R = B ? Math.max(140, B.post) : 140;
-    const dC = (s && c && P && P.pos) ? Math.hypot(P.pos.x - c.seatPoint.x, P.pos.z - c.seatPoint.z) : Infinity;
+    const dC = (c && P && P.pos) ? Math.hypot(P.pos.x - c.seatPoint.x, P.pos.z - c.seatPoint.z) : Infinity;
     const near = dC < R, keep = dC < R + 40;
     for (const sid in BODIES.peds) {
-      const p = BODIES.peds[sid], m = s ? member(sid) : null;
-      if (p && p.dead) { delete BODIES.peds[sid]; continue; }        // the kill wrap reports it
-      if (!keep || !m || m.status !== "sitting") {
+      const p = BODIES.peds[sid], m = who(sid);
+      if (p && p.dead) { if (!s && m) m.status = "dead"; delete BODIES.peds[sid]; continue; }        // the kill wrap reports it
+      if (!keep || !m || m.status !== "sitting" || !inDay()) {
         // a senator whose seat ended (lost it, resigned, purged) walks off;
         // the President walking away leaves him where he stands until nobody
         // sees him. Off the world only unseen (systems/leave.js).
@@ -1656,15 +1664,16 @@
         delete BODIES.peds[sid];
       }
     }
-    if (!near || !CBZ.cityPostNpc) return;
+    if (!near || !CBZ.cityPostNpc || !inDay()) return;
     const sp = c.seatPoint, gt = c.gate;
     const dx = gt.x - sp.x, dz = gt.z - sp.z, L = Math.hypot(dx, dz) || 1, nx = dx / L, nz = dz / L;
     let i = 0;
-    s.congress.members.forEach(function (m) {
+    sits.forEach(function (m) {
       if (!m.body || m.status !== "sitting" || BODIES.peds[m.sid]) { i++; return; }
-      const side = (i % 2 ? 1 : -1) * (3 + i * 1.6), along = 8 + (i % 3) * 2;
+      // (in twos and threes, talking: they stood in two lines, all of them looking at the gate)
+      const n = BODIES.n[m.sid] = BODIES.n[m.sid] != null ? BODIES.n[m.sid] : BODIES.next++, k = (n / 3) | 0, q = n % 3, a = q * 2.09 + k * 1.3, ca = (k % 2 ? 1 : -1) * (4.5 + ((k / 2) | 0) * 6.5), cb = 9 + (k % 3) * 2.6, side = ca + Math.cos(a) * 0.85, along = cb + Math.sin(a) * 0.85, fx = -(nx * Math.sin(a) - nz * Math.cos(a)), fz = -(nz * Math.sin(a) + nx * Math.cos(a));
       let p = null;
-      try { p = CBZ.cityPostNpc(sp.x + nx * along - nz * side, sp.z + nz * along + nx * side, { job: "senator", archetype: "professional", armed: false, gender: m.gender, pin: true, face: Math.atan2(nx, nz), aggr: 0.05, wealth: 0.8, src: "politics:congress" }); } catch (e) { p = null; }
+      try { p = CBZ.cityPostNpc(sp.x + nx * along - nz * side, sp.z + nz * along + nx * side, { job: "senator", archetype: "professional", armed: false, gender: m.gender, pin: true, face: Math.atan2(fx, fz), aggr: 0.05, wealth: 0.8, src: "politics:congress" }); } catch (e) { p = null; }
       i++;
       if (!p) return;
       p.name = (m.leader ? PARTIES[m.party].adj + " Leader " : "Senator ") + m.name; p.nameKnown = true; p.organization = "state"; p._stateStaff = true; p._congress = m.sid; p._sid = m.sid; p._ideology = m.ideology;

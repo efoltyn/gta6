@@ -25,6 +25,9 @@
   const hall=()=>{const T=F.towns&&F.towns[SOUTH];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE HIRING HALL");};
   const goto=(x,z,label)=>{const M=C.fullMap;if(M&&M.setWaypoint){try{M.setWaypoint(x,z,label,{exact:true});}catch(e){}}};
   const W=P.work={van:null,marek:null,grey:null};
+  // what nobody is to look at: rifles, and what goes in them. It is worth more than he pays
+  const LOAD=["rifles","rifles","ammo","rifles","ammo","rifles"],inIt=c=>C.loads?C.loads.inCar(c).filter(b=>b.goods.of==="renner").length:0;
+  function stow(c){const X=C.loads;W.had=0;if(!X)return;for(const id of LOAD){const b=X.put(c.pos.x,.6,c.pos.z,{id,of:"renner"});if(!b)break;if(!X.hand(b,c,X.place(c),0)){X.gone(b);break;}W.had++;}}
   // he is wronged: whatever you were to him, you are not
   P.wronged=(why)=>{const D=P.D;D.work=null;D.trust=0;if(P.life)P.life.pass=null;D.owed=(D.owed||0)+(why==="van"?9000:3000);D.hunt={until:day()+3,sent:0};D.talk={day:day(),what:why==="van"?"cars":"cash"};save();};
   // what he would say now: { kind, shop, town, x, z }
@@ -83,14 +86,17 @@
       C.cityStaffPost({venue:"renner",id:"renner:marek-town",x:at.x,z:at.z,face:at.face,near:60,far:120,job:"driver",archetype:"laborer",alive:()=>{const d=P.now();return d.n>=13&&d.n<17&&!D.gone&&!D.heir;},opts:F.same("renner:driver",{name:"Marek Holub",gender:"m",age:36,outfit:"driver",wealth:.35,aggr:.12,occlusion:true}),after:q=>{W.marek=F.part(q);q._rennerStaff="driver";}});}}}
     const d=P.now(),s=P.standing(D,d),L=P.life;if(s&&!(L.pass&&L.pass.kind==="guest"))L.pass={kind:s};else if(!s&&L.pass&&(L.pass.kind==="hand"||L.pass.kind==="friend"))L.pass=null;
     const w=D.work;if(!w)return;
-    if(day()-w.day>=(w.kind==="van"?1:2)&&d.n>9&&d.n<24){if(w.kind==="envelope"&&!w.asked){D.work=null;save();return;}P.wronged(w.kind==="van"?"van":"cash");note("You took too long. Marek Holub's given up on you.",3.4);return;}
+    if(day()-w.day>=(w.kind==="van"?1:2)&&d.n>9&&d.n<24){if(w.kind==="envelope"&&!w.asked){D.work=null;save();return;}P.wronged(w.kind==="van"?"van":"cash");if(w.kind==="van"&&W.van){W.van.owned=false;W.van.stolen=true;W.van=null;}note("You took too long. Marek Holub's given up on you.",3.4);return;}
     if(w.kind!=="van")return;const a=P.vanAt(),c=W.van;
-    if(!c){if(Math.hypot(p.x-a.x,p.z-a.z)<(C.sight?C.sight().far+60:170)&&C.cityAddParkedCar&&C.unseen({x:a.x,z:a.z,r:3,waited:W.wait=(W.wait||0)+.5}))W.van=C.cityAddParkedCar(a.x,a.z,a.face,{modelName:"Bison Hauler",color:0xe9e7e0,force:true})||null;if(W.van){W.van.owned=true;W.van.stolen=false;}return;}      // (he was told to take it: no theft)
+    if(!c){if(Math.hypot(p.x-a.x,p.z-a.z)<(C.sight?C.sight().far+60:170)&&C.cityAddParkedCar&&C.unseen({x:a.x,z:a.z,r:3,waited:W.wait=(W.wait||0)+.5}))W.van=C.cityAddParkedCar(a.x,a.z,a.face,{modelName:"Bison Hauler",color:0xe9e7e0,force:true})||null;if(W.van){W.van.owned=true;W.van.stolen=false;W.van._persist=true;stow(W.van);}return;}      // (he was told to take it: no theft)
     if(c._sold||c._scrapped||c.dead||c.exploded){W.van=null;P.wronged("van");return;}
     if(c.player&&!w.in){w.in=true;goto(P.x+P.wall.x1+12,P.z+P.gate.z,"Renner's");P.openGate&&P.openGate(4);}
     if(w.in&&!W.grey&&!D.lift&&C.cityAddParkedCar&&Math.hypot(p.x-P.x,p.z-P.z)>150&&C.unseen({x:P.x+GREY[0],z:P.z+GREY[1],r:3,waited:W.wait=(W.wait||0)+.5})){const q=W.grey=C.cityAddParkedCar(P.x+GREY[0],P.z+GREY[1],GREY[2],{modelName:"Bison Vista",color:0x7d8286,force:true})||null;if(q)q._persist=true;}
     if(!c.pos)return;const gx=P.x+P.wall.x1,gz=P.z+P.gate.z;if(c.player&&Math.hypot(c.pos.x-gx,c.pos.z-gz)<26)P.openGate(6);
-    if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;c.owned=false;const first=!(D.trust>0),q=W.grey;if(q&&!q._scrapped&&!q.dead){D.lift={day:day()};q.owned=true;q.stolen=false;goto((hall()||{building:{door:p}}).building.door.x,(hall()||{building:{door:p}}).building.door.z,"The hiring hall");}
+    if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;c.owned=false;
+      // (they count what is in it)
+      const n=inIt(c);if(W.had&&n<W.had){say(L.gateman,n?"There were "+W.had+" crates in here. Where are the rest?":"It's empty! Where is it?",5);for(const b of C.loads.inCar(c))if(b.goods.of==="renner")C.loads.gone(b);P.wronged("van");return;}
+      const first=!(D.trust>0),q=W.grey;if(q&&!q._scrapped&&!q.dead){D.lift={day:day()};q.owned=true;q.stolen=false;goto((hall()||{building:{door:p}}).building.door.x,(hall()||{building:{door:p}}).building.door.z,"The hiring hall");}
       P.finish(900);say(L.gateman,D.lift?"Here's your $900. Take the gray car back to the hiring hall.":first?"Here's your $900. Nice work.":"Here's your $900. Leave the keys in it.",6);}
   });
 })(window.CBZ);

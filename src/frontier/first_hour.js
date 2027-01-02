@@ -89,6 +89,8 @@
   // (he is spoken to by her: nobody else begins meanwhile, city/peds.js)
   const ear=(p,n)=>{const e=C.cityEar;if(e)n?e.take(p,n):e.drop(p);};
   const gate=()=>{const T=F.towns&&F.towns[RIVER],l=T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");return l&&l.building.door;};
+  // the way, on the map: to Rivergate while the job is on, and off it when it is over
+  const MARK="Rivergate, the newsstand",way=on=>{const M=C.fullMap,q=gate();if(!M||!q)return;const w=M.waypoint&&M.waypoint();if(on){if(!w&&M.setWaypoint)M.setWaypoint(q.x,q.z,MARK,{exact:true});}else if(w&&Math.hypot(w.x-q.x,w.z-q.z)<8&&M.clearWaypoint)M.clearWaypoint();};
   function meet(){
     if(N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+17.5,S.z-1.0,{src:"first:load",face:-Math.PI/2,archetype:"resident",kind:"civilian",name:"Dana Marsh",gender:"f",age:36,outfit:"denim_jacket",wealth:.35,aggr:.25});if(!p)return false;N.ped=p;p.controlled=true;p.state="idle";p.speed=0;p.cash=Math.max(p.cash|0,S.fare);
     // (her nose to the road and to the west, where Rivergate is, and nothing before it: she stood along the kerb, and whoever gave it gas took the shelter with him)
@@ -101,14 +103,14 @@
   // round the truck, the door, and in: the city's own way of getting into a car (city/boarding.js)
   function board(dt,slot){const m=N.ped,c=N.car,b=B();m.controlled=true;if(!b||m._cbzArc)return;if((N.hop+=dt)<1)return;N.hop=0;if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot,role:slot==="driver"?"driver":"partner",run:true});else if(C.cityErrand)C.cityErrand.go(m,c.pos.x,c.pos.z,true);}
   // she takes the wheel, and is gone
-  function goes(word,why){const m=N.ped;ear(m,0);if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
-  function robbed(){const c=N.car,n=N.left();N.phase="over";D.load="robbed";D.ride=day();if(c){c.owned=false;c.stolen=true;}say(N.ped,"That's my truck! Stop!",4);if(aboard())out();if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(C.wants&&C.wants.owes)C.wants.owes(200+n*240,"That truck wasn't yours.",2,.7);save();}
-  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;ear(m,0);N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now, and I'll pay you the rest when we get there.",3);save();};
+  function goes(word,why){const m=N.ped;ear(m,0);way(0);if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
+  function robbed(){const c=N.car,n=N.left();N.phase="over";D.load="robbed";D.ride=day();if(c){c.owned=false;c.stolen=true;}way(0);say(N.ped,"That's my truck! Stop!",4);if(aboard())out();if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(C.wants&&C.wants.owes)C.wants.owes(200+n*240,"That truck wasn't yours.",2,.7);save();}
+  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;ear(m,0);N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);N.best=1e9;N.warn=0;N.near=false;N.wait=0;way(1);say(m,$(S.now)+" now, and the rest when we get there. You drive.",3);save();};
   F.loadNo=()=>{if(N.phase==="ask")goes("Okay, then I've got to go.","left");};
   function loadTick(dt){
     const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||N.phase==="over"||!m)return;N.t+=dt;const d=Math.hypot(m.pos.x-p.x,m.pos.z-p.z);
-    if(m.dead){N.phase="over";D.load="dead";if(c&&!c.player)c.owned=false;save();return;}
-    if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"My truck! Do you have any idea what that was worth?",4);save();return;}
+    if(m.dead){way(0);N.phase="over";D.load="dead";if(c&&!c.player)c.owned=false;save();return;}
+    if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();way(0);N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"My truck! Do you have any idea what that was worth?",4);save();return;}
     if(N.phase==="come"||N.phase==="ask"){
       if(c.player){robbed();return;}if(m.rage||C.cityErrand.flees(m)||m.restraint){N.phase="over";m.controlled=false;D.load="left";save();return;}
       if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;ear(m,42);say(m,"Two guys are trying to steal my truck. Can you drive it to Rivergate for me? "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
@@ -119,10 +121,16 @@
       // (he got in on her side: he is the one who drives)
       if(c.player&&C.carSeats&&C.carSeats.seatOf&&C.citySeatShift&&C.carSeats.seatOf(c,C.player)&&C.carSeats.seatOf(c,C.player)!=="driver")C.citySeatShift({to:"driver",quiet:true});
       const M=F.roadmen,v=Math.abs(c.v||0);if(M&&/hold|take/.test(M.mode))N.off=0;
-      if(!c.player){N.off+=dt;if(N.off>12&&d>7&&!/hold|take|fight/.test(M&&M.mode||"")){goes("You know what? I'll drive it myself.","left");}return;}N.off=0;
+      const q=gate(),e=q?Math.hypot(c.pos.x-q.x,c.pos.z-q.z):1e9;
+      // (she waits. She only takes the wheel herself when he has plainly gone somewhere else)
+      if(!c.player){N.at2=false;if(/hold|take|fight/.test(M&&M.mode||""))return;N.off+=dt;if(N.off>(N.wait?55:22)*(N.wait+1)&&d>5&&d<60&&N.wait<3){N.wait++;say(m,N.wait===1?"Are you coming? It's the newsstand in Rivergate.":"We need to get going before those two find us.",3.4);}if(d>90&&N.off>40||N.off>240&&d>6)goes("You know what? I'll drive it myself.","left");return;}N.off=0;
+      if(!N.at2){N.at2=true;way(1);}
+      // the wrong way: she says so, and then she wants out, and it is a stolen truck
+      if(e<N.best)N.best=e;if(e>N.best+260&&N.warn<1){N.warn=1;say(m,"This isn't the way to Rivergate. Turn around.",3.6);}if(e>N.best+520&&N.warn<2){N.warn=2;say(m,"Hey! Where are you taking me? Let me out!",3.6);}if(e>N.best+760||N.warn>1&&v<1.5){robbed();return;}if(e<N.best+120)N.warn=0;
+      if(e<130&&!N.near){N.near=true;say(m,"It's the newsstand up there. Pull over anywhere out front.",3.6);}
       // the two men: behind him on the open road, once he is under way, and once more if he shook them off
       if(M&&M.follow&&!M.mode&&v>7&&N.hunt<2&&N.left()&&(N.huntT-=dt)<=0){N.huntT=1;const q=M.road(p,c.heading||0);if(q&&M.follow(q)){N.hunt++;N.huntT=45;say(m,N.hunt>1?"There they are again!":"That's them, behind us. Don't stop.",3.6);}}
-      const q=gate();if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)<21&&v<1.4){const n=N.left(),w=Math.round((S.fare-S.now)*n/CASES);if(w)pay(w);goes(n===CASES?$(w)+". You're a lifesaver. Thank you!":n?$(w)+". That's all I can give you for what's left.":"They got all of it. I'm sorry, I can't pay you with nothing to sell.",n?"done":"lost");}return;
+      if(e<36&&v<2.2){const n=N.left(),w=Math.round((S.fare-S.now)*n/CASES);if(w)pay(w);goes(n===CASES?$(w)+". You're a lifesaver. Thank you!":n?$(w)+". That's all I can give you for what's left.":"They got all of it. I'm sorry, I can't pay you with nothing to sell.",n?"done":"lost");}return;
     }
     if(N.phase==="off"){
       if(c.player){if(N.t>25||Math.hypot(c.pos.x-(N.at?N.at.x:c.pos.x),c.pos.z-(N.at?N.at.z:c.pos.z))>45){N.at=null;robbed();}else if(!N.at)N.at={x:c.pos.x,z:c.pos.z};return;}N.at=null;

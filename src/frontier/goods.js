@@ -292,13 +292,17 @@
   /* ---------------------------------------------------------------- twice a second: what it weighs, what burns, what a shop has
      carried in, and what of it is yours when you come back tomorrow                                                             */
   const LADEN=new Set();let acc=0,saved="",world=null;
-  const save=()=>{const d=F.data;if(!d||!d.trade)return;const M=L.all().filter(b=>b.goods&&b.goods.mine&&b.goods.id&&!b.dead).slice(0,40).map(b=>b.goods.id),k=M.join();if(k===saved)return;saved=k;d.trade.mine=M;try{F.save&&F.save();}catch(e){}};
+  // the truck the most of it is in (it is kept with its load)
+  const laden=B=>{const n=new Map();let c=null,m=0;for(const b of B)if(b.car&&!b.car.dead&&!b.car._scrapped){const k=(n.get(b.car)||0)+1;n.set(b.car,k);if(k>m){m=k;c=b.car;}}return c;};
+  const save=()=>{const d=F.data;if(!d||!d.trade)return;const B=L.all().filter(b=>b.goods&&b.goods.mine&&b.goods.id&&!b.dead).slice(0,40),M=B.map(b=>b.goods.id),c=laden(B),W=c&&{m:c.modelName||c.model&&c.model.name||"Bison Rampart",c:c.color,x:Math.round(c.pos.x),z:Math.round(c.pos.z),h:+(c.heading||0).toFixed(2),o:c.owned?1:0,n:B.filter(b=>b.car===c).map(b=>b.goods.id)},k=M.join()+(W?[W.m,W.x>>3,W.z>>3,W.n.length]:"");if(k===saved)return;saved=k;d.trade.mine=M;if(W)d.trade.truck=W;else delete d.trade.truck;try{F.save&&F.save();}catch(e){}};
   function second(dt){
     hook();wire();const now=new Map();for(const b of L.all())if(b.goods&&b.car)now.set(b.car,(now.get(b.car)||0)+(b.goods.id?G[b.goods.id].kg:9));
     for(const c of now.keys())LADEN.add(c);for(const c of LADEN){const kg=now.get(c)||0;if(kg!==(c._crateKg||0)){c.loadKg=Math.max(0,(c.loadKg||0)-(c._crateKg||0)+kg);c._crateKg=kg;}if(!kg)LADEN.delete(c);}
     for(const b of L.all().slice()){const gd=b.goods;if(!gd||b.dead)continue;const c=b.car;
       if(c&&(c._onFire||c._exploded||c.dead)){gd.fire=(gd.fire||0)+dt;const f=gd.id&&G[gd.id].burn||0;if(c._exploded||gd.fire>(f===3?2.5:f===2?4:f?6:12)+H(b.slot,1,0xe4)*2)harm(b,-1,c._burnByPlayer);else gd.burnt=gd.fire>3;}
       if(gd.sold){gd.ts=(gd.ts||0)+dt;if(gd.ts>35&&!b.car&&!b.carried&&(!C.leave||!C.leave.unseen||C.leave.unseen({x:b.x,y:b.y,z:b.z})))L.gone(b);}}
+    // whoever drives off in somebody else's truck has what is in it, and neither is tidied away behind him
+    const pc=C.player.driving&&C.player._vehicle;if(pc&&pc.player&&(pc.stolen||!pc.owned))for(const b of L.inCar(pc)){const gd=b.goods;if(!gd.mine&&!gd.job){gd.mine=true;gd.sold=null;gd.lot=null;}pc._persist=true;}
     save();const p=me(),d0=T.book().day;if(p&&d0!==turned){if(turned!==-1)T.changed(T.near(p.x,p.z));turned=d0;}if(p){if(!BOARDS[0]&&!tried&&hyp(p.x-F.places[0][1],p.z-F.places[0][2])<170)first();sheet(p);}
   }
   // it stands in the way: of him, who walks round it, and of a car, which does not
@@ -308,8 +312,10 @@
       if(c){if(Math.abs(dx*cs-dz*sn)<1.2&&Math.abs(dx*sn+dz*cs)<l){L.hurl(b,c);harm(b,v,true);}}
       else{const d=hyp(dx,dz)||.01,k=.56-d;if(k>0){p.x-=dx/d*k;p.z-=dz/d*k;}}}
   }
-  // a new day in the same life: what you had stands where you are (a car is not kept with its load)
-  function back(){const d=F.data&&F.data.trade,M=d&&d.mine,p=me();if(!M||!M.length||!p)return;const x=p.x+1.6,z=p.z+1.2,y=Math.max(0,F.height(x,z));M.slice(0,40).forEach((id,k)=>{if(G[id])L.put(x+((k/3|0)%4)*.66,y+(k%3)*L.H,z+((k/12)|0)*.5,{id,mine:true,t0:sky()},{});});}
+  // a new day in the same life: what you had stands where you are, and the truck where you left it with its load in it
+  function back(){const d=F.data&&F.data.trade,M=d&&d.mine,p=me();if(!M||!M.length||!p)return;
+    const W=d.truck;if(W&&W.n&&W.n.length&&C.cityAddParkedCar){const c=C.cityAddParkedCar(W.x,W.z,W.h,{modelName:W.m,color:W.c,force:true});if(c){c._persist=true;c.owned=!!W.o;c.stolen=!W.o;for(const id of W.n){const i=M.indexOf(id);if(i<0||!G[id])continue;const b=L.put(W.x,.6,W.z,{id,mine:true,t0:sky()});if(!b)break;if(L.hand(b,c,L.place(c),0))M.splice(i,1);else{L.gone(b);break;}}}}
+    const x=p.x+1.6,z=p.z+1.2,y=Math.max(0,F.height(x,z));M.slice(0,40).forEach((id,k)=>{if(G[id])L.put(x+((k/3|0)%4)*.66,y+(k%3)*L.H,z+((k/12)|0)*.5,{id,mine:true,t0:sky()},{});});}
   C.onUpdate(41.86,dt=>{
     const A=C.city&&C.city.arena,p=me();if(g.mode!=="city"||!A||!p||g.state&&g.state!=="playing")return;if(world!==A){world=A;lastCar=null;tried=false;boardWait=0;delete BOARDS[0];back();}if(C.player.driving&&C.player._vehicle)lastCar=C.player._vehicle;
     for(let i=SOON.length-1;i>=0;i--)if((SOON[i].t-=dt)<=0){const q=SOON[i];SOON.splice(i,1);harm(q.b,q.w,true);}
@@ -318,5 +324,5 @@
   });
   if(C.onAlways)C.onAlways(94.7,()=>{if(g.mode==="city"&&C.city&&C.city.arena)draw();});
   F.tradeAnew=()=>{if(F.data)delete F.data.trade;saved="";L.clear();};
-  F.crates={near:list,offer,sell,unload,buy,fill:(i,c)=>{const S=STANDS[i];S.c=c;return buy(S,Math.min(L.room(c,L.place(c)),left(S),Math.floor((g.cash||0)/G[S.id].cost)),c);},harm,shot,blast,stands:STANDS,boards:BOARDS,draw,shape,tail,carBy,shopsBy,second,reads,IM};
+  F.crates={near:list,offer,sell,unload,buy,fill:(i,c)=>{const S=STANDS[i];S.c=c;return buy(S,Math.min(L.room(c,L.place(c)),left(S),Math.floor((g.cash||0)/G[S.id].cost)),c);},harm,shot,blast,stands:STANDS,boards:BOARDS,draw,shape,tail,carBy,shopsBy,second,back,save,reads,IM};
 })(window.CBZ);

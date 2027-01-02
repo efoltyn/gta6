@@ -4171,6 +4171,7 @@
     dispatchGuard, isUnseenSpot,
     // may a guard come into the world, or leave it, here (the motorcade asks it too)
     offstage: offstage, farOut: farOut,
+    npcMoves: function (p) { return EV.ped === p && !!EV.phase; },            // (he is being taken to safety, or back from it)
     // the President's men are still getting into the column's cars (motorcade.js waits for them)
     boardingNow: boardingNow,
     // the one-mover seam for anybody walking a body beside a principal

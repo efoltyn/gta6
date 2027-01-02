@@ -627,7 +627,29 @@
         if (L.id === "elder" || L.id === "tidy") { const p = F.P(D + 0.06, a1 - 0.25); if (g[2] - fy > 0.5 && a1 - a0 > 0.9) plant(B, p.x, p.z, g[2] + 0.02, false, salt + i); }
       });
     }
-    if (!cleared) homeFolk(B, U, F, plan);
+    if (!cleared) { homeFolk(B, U, F, plan); if (!U.hotel && !U.home) flatSafe(B, U, F, plan, L, BED || NOOK || MAIN, MAIN, glass, salt); }
+  }
+  /* THE SAFE IN A FLAT: three in four keep one, low against a wall where nothing else stands, in the bedroom if it fits
+     there. What is in it goes by who lives there (city/housesafe.js stands it and keeps its books). */
+  const KEPT = { tidy: [900, 6500], family: [700, 5000], elder: [2500, 16000], messy: [150, 1400], student: [80, 700], dealer: [14000, 52000] };
+  function flatSafe(B, U, F, plan, L, ROOM, MAIN, glass, salt) {
+    const sites = CBZ.houseSafeSites; if (!sites || L.id !== "dealer" && H(salt, B.ox * 0.13 + B.oz * 0.07, 0x5AFE) > 0.75) return;
+    const id = B.site.key + ":" + U.id; for (let i = sites.length - 1; i >= 0; i--) if (sites[i].id === id) return;
+    const doors = []; if (plan.bedroom) doors.push([plan.bedroom.d, plan.bedroom.gapT]); doors.push([0, 0]); if (plan.bath) doors.push([plan.bath.doorD, plan.bath.tWall]);
+    for (const R of ROOM === MAIN ? [MAIN] : [ROOM, MAIN]) {
+      const d0 = R.d0 + 0.05, d1 = R.d1 - 0.05, t0 = R.t0 + 0.05, t1 = R.t1 - 0.05, h = 0.32, C = [];
+      for (const f of [0, 1, 0.5, 0.25, 0.75]) {
+        const d = d0 + h + (d1 - d0 - 2 * h) * f, t = t0 + h + (t1 - t0 - 2 * h) * f;
+        C.push([d, t0 + h, 0, -1], [d, t1 - h, 0, 1], [d1 - h, t, 1, 0], [d0 + h, t, -1, 0]);
+      }
+      for (const c of C) {
+        const p = F.P(c[0], c[1]), q = F.P(c[0] - c[2] * 0.75, c[1] - c[3] * 0.75);
+        // its own place, and room to kneel before it; not in a door's way
+        if (doors.some(function (o) { return Math.hypot(o[0] - c[0], o[1] - c[1]) < 1.15; }) || !B.clear(p.x, p.z, 0.3) || !B.bare(p.x, p.z, 0.33, 0.33) || !B.bare(q.x, q.z, 0.3, 0.3)) continue;
+        const o = F.P(0, 0), w = F.P(c[2], c[3]), K = KEPT[L.id] || KEPT.tidy, r = H(salt, 3, 0x5AFF);
+        sites.push({ id: id, flat: true, x: B.ox + p.x, y: B.fy, z: B.oz + p.z, fx: w.x - o.x, fz: w.z - o.z, b: B.b, grade: "floor", of: Math.round((K[0] + (K[1] - K[0]) * r * r) / 20) * 20 }); return;
+      }
+    }
   }
 
   /* ========================================================================

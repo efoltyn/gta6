@@ -133,13 +133,13 @@
   // off the car and onto the road (systems/debris.js: a body like any other),
   // or into the hands of whoever undid the bolts (take, below)
   let hands = null;
-  function drop(e, obj, kind, up, out, spin, shade) {
+  function drop(e, obj, kind, up, out, spin, shade, thrown) {
     const c = e.car, h = c.heading || 0; obj.updateWorldMatrix(true, true);
     if (hands) { obj.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale); if (obj.parent) obj.parent.remove(obj); hands.push(obj); return; }
     if (CBZ.debris && CBZ.debris.adopt) {
       try {
-        const v = new V3((c.vx || 0) * 0.55 + Math.cos(h) * out, up, (c.vz || 0) * 0.55 - Math.sin(h) * out);
-        const R = CBZ.debris.adopt(obj, { whole: "all", kind: kind, owner: "wreck", velocity: v, angular: spin || new V3((A.rng() - 0.5) * 5, (A.rng() - 0.5) * 4, (A.rng() - 0.5) * 5) });
+        const v = new V3((c.vx || 0) * 0.55 + Math.cos(h) * out, up, (c.vz || 0) * 0.55 - Math.sin(h) * out); if (thrown) { v.x += thrown.x; v.z += thrown.z; }
+        const R = CBZ.debris.adopt(obj, { whole: "all", kind: kind, owner: "wreck", velocity: v, angular: spin || thrown && new V3(thrown.z * 0.35, (A.rng() - 0.5) * 9, -thrown.x * 0.35) || new V3((A.rng() - 0.5) * 5, (A.rng() - 0.5) * 4, (A.rng() - 0.5) * 5) });
         if (shade && CBZ.blobLoose && R && R.bodies && R.bodies[0]) CBZ.blobLoose(R.bodies[0], shade);
       } catch (err) {}
     }
@@ -198,7 +198,7 @@
     const leaf = leafOf(root, id); delete S.swing[id]; if (!leaf) return;
     leaf.updateWorldMatrix(true, true);
     const c = leaf.clone(true); leaf.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.traverse((o) => { o.userData = {}; if (o.geometry) { o.geometry = o.geometry.clone(); o.geometry._shared = false; } });
-    (CBZ.scene || root).add(c); drop(e, c, "metal", 2.2, (sp.side || 1) * 2.4);
+    (CBZ.scene || root).add(c); const t = e.car._doorThrow; e.car._doorThrow = null; drop(e, c, "metal", t ? 1.6 + Math.hypot(t.x, t.z) * 0.14 : 2.2, (sp.side || 1) * 2.4, null, 0, t);      // (torn off by something that came by: it goes with that, doorshear.js)
     leaf._off = true; leaf.visible = false; CBZ.carDoorRigSplit && CBZ.carDoorRigSplit(root, true);
   }
   // ---- WHEELS: 0 front left (+x +z), 1 front right, 2 rear left, 3 rear right

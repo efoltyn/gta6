@@ -691,11 +691,12 @@
   function materializeBunkerFixtures(rec) {
     if (!rec || rec._fixGroup || !rec._fixOps || !rec.root) return;
     const k = makeKit();
-    const ops = rec._fixOps;
+    const ops = rec._fixOps, guns = [];
+    let fr = null;
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i], fn = op[0];
-      if (fn === "rackGun") rackGunNow(k, op[1], op[2], op[3], op[4], op[5]);
-      else if (fn === "frame") k.frame(op[1], op[2], op[3], op[4]);
+      if (fn === "rackGun") { if (CBZ.gunWall && CBZ.gunWall.bank && fr) guns.push([op, fr]); else rackGunNow(k, op[1], op[2], op[3], op[4], op[5]); }
+      else if (fn === "frame") { fr = op; k.frame(op[1], op[2], op[3], op[4]); }
       else if (fn === "box") k.box(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9], op[10], op[11]);
       else if (fn === "cyl") k.cyl(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9], op[10], op[11], op[12]);
       else if (fn === "torus") k.torus(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9], op[10], op[11], op[12]);
@@ -708,6 +709,51 @@
     else fix.traverse(function (o) { if (o.isMesh) packBunkerMesh(o); });
     rec.root.add(fix);
     rec._fixGroup = fix;
+    if (guns.length) hangRack(rec, fix, guns);
+  }
+  /* THE RIFLES IN THE RACKS are rifles: each can be had. They were baked into the steel they stand in, so the armory of a
+     fort was a wall with pictures of guns on it. What is taken is back the next day (rec._out: which, and since when). */
+  const RACK = [], today = function () { return CBZ.paceDay ? CBZ.paceDay() : 0; }, CALLED = { ak47: "AK-47", carbine: "Rifle" };
+  function hangRack(rec, fix, guns) {
+    const bank = CBZ.gunWall.bank(), R = { rec: rec, fix: fix, bank: bank, slots: [], ready: false }, out = rec._out || (rec._out = {});
+    const job = function* () {
+      for (let i = 0; i < guns.length; i++) {
+        const op = guns[i][0], f = guns[i][1], yaw = f[4] || 0, c = Math.cos(yaw), q = Math.sin(yaw), name = CALLED[op[1]] || "Rifle";
+        const m = yield* CBZ.gunWall.model(name); if (!m) continue;
+        const H = CBZ.storeFixtureKit.seat(m, function (turn, mm) { mm.rotation.set(Math.PI / 2, -Math.PI / 2, 0, "YXZ"); }, "min"), P = new THREE.Group();
+        H.rotation.x = op[5] || 0; P.add(H); P.rotation.y = yaw; P.position.set(f[1] + op[2] * c + op[4] * q, f[2] + op[3], f[3] - op[2] * q + op[4] * c);
+        const s = { id: i, name: name, x: P.position.x, y: P.position.y + 0.6, z: P.position.z, rack: R }; bank.add(s, P); R.slots.push(s); yield;
+      }
+      yield* bank.buildSteps(fix);
+      for (const s of R.slots) if (out[s.id] != null) bank.show(s, false);
+      R.ready = true;
+    };
+    R.job = CBZ.inPieces(job(), { name: "the rifles of a shelter", near: true }); RACK.push(R);
+  }
+  function rackTick() {
+    const cam = CBZ.camera, p = CBZ.player && CBZ.player.pos;
+    for (let i = RACK.length - 1; i >= 0; i--) {
+      const R = RACK[i]; if (R.rec._fixGroup !== R.fix) { if (!R.job.done) R.job.drop(); RACK.splice(i, 1); continue; } if (!R.ready) continue;
+      if (cam) R.bank.look(cam.position, 1);
+      for (const s of R.slots) if (R.rec._out[s.id] != null && today() - R.rec._out[s.id] >= 1 && p && Math.hypot(p.x - s.x, p.z - s.z) > 14) { delete R.rec._out[s.id]; R.bank.show(s, true); }
+    }
+  }
+  function takeRifle(s) {
+    const out = s.rack.rec._out; if (out[s.id] != null || !CBZ.cityGiveWeapon) return false;
+    out[s.id] = today(); s.rack.bank.show(s, false); CBZ.cityGiveWeapon(s.name); if (CBZ.sfx) CBZ.sfx("pickup");
+    const L = CBZ.cityLock ? CBZ.cityLock({ id: "bunker-armory", verb: "armory", label: "The rifle rack", orgs: ["army", "military"], wasOpen: true }) : { open: true };
+    if (!L.open && CBZ.cityCrime) CBZ.cityCrime(70, { x: s.x, z: s.z, type: "theft", instant: true });
+    return true;
+  }
+  CBZ.bunkerRacks = { all: function () { return RACK; }, take: takeRifle };
+  function wireRacks() {
+    if (wireRacks.done || !CBZ.interactions || !CBZ.interactions.registerFixtures) return; wireRacks.done = true;
+    CBZ.interactions.registerFixtures({
+      id: "bunker-rifle", kind: "bunker-rifle", prio: 11, thumb: true,
+      list: function (ctx, px, pz) { const o = []; for (const R of RACK) if (R.ready) for (const s of R.slots) if (R.rec._out[s.id] == null && Math.abs(s.x - px) < 2.4 && Math.abs(s.z - pz) < 2.4 && Math.abs(s.y - 0.9 - (CBZ.player.pos.y || 0)) < 1.6) o.push(s); return o.length ? o : null; },
+      reach: function () { return 2.1; }, dot: function () { return 0.55; }, name: function (s) { return s.name; },
+      verbs: [{ id: "bunker-rifle-take", slot: "e", prio: 12, label: function (s) { return "Take " + s.name; }, onSelect: takeRifle }],
+    });
   }
   function evictBunkerFixtures(rec) {
     if (!rec || !rec._fixGroup) return;
@@ -1751,7 +1797,7 @@
     if (bunkers.length) {
       _bunkFixT += dt || 0.016;
       if (_bunkFixT >= 0.35) {
-        _bunkFixT = 0;
+        _bunkFixT = 0; wireRacks(); rackTick();
         const P0 = CBZ.player && CBZ.player.pos;
         if (P0) {
           const nearR = CBZ.isMobileDevice ? 45 : 65;

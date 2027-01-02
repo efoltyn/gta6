@@ -786,10 +786,11 @@
   const NPCP = { ped: null, home: null, homeY: 0, away: false };
   function npcTo(ped, x, y, z, face) {
     if (!ped || ped.dead || !ped.pos) return false;
+    if (CBZ.presidentHome && (ped._propSeat || ped._propBed)) CBZ.presidentHome.up(ped, true);      // (he was at his desk, or asleep)
     if (NPCP.ped !== ped || !NPCP.away) {
       NPCP.ped = ped;
       NPCP.home = ped.staffPost ? { x: ped.staffPost.x, z: ped.staffPost.z, face: ped.staffPost.face } : { x: ped.pos.x, z: ped.pos.z, face: ped.group ? ped.group.rotation.y : 0 };
-      NPCP.homeY = ped._occupyY || 0;
+      NPCP.homeY = ped.pos.y || 0;
     }
     NPCP.away = true;
     ped.pos.x = x; ped.pos.z = z;

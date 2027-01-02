@@ -6519,7 +6519,7 @@
       { c: dinC, w: 1.9, leaf: true, swing: 1, grand: true, label: "the State Dining Room" },
       { c: bluC, w: 1.9, leaf: true, swing: 1, grand: true, label: "the Blue Room" },
     ]);
-    stateWall(F, "l", lSvc, dXH, D, [{ c: 18.6, w: 1.1, leaf: true, swing: 1, label: "the pantry" }]);
+    stateWall(F, "l", lSvc, dXH, D, [{ c: 18.6, w: 1.1, leaf: true, swing: 1, label: "the Armory" }]);
     stateWall(F, "l", lDB, dXH, D, [{ c: (dXH + D) / 2, w: 1.7, leaf: true, swing: 1, grand: true, label: "the Blue Room" }]);
     if (sr.d0 > dXH + 0.3) stateWall(F, "l", lBE + 0.05, dXH, sr.d0, [], { t: 0.1 });      // (its face in one plane with the Situation Room's own: they stood 10 cm apart, with a raw end between)
     // the Situation Room's own walls, which presidency.js draws: filed so the
@@ -6543,7 +6543,7 @@
     const ER = stateRoom(F, { key: "eastroom", name: "East Room", d0: 0, d1: dEH, l0: lEHe, l1: HW, floor: SP.oak, drape: SP.rugGold, wains: SP.cream });
     const DR = stateRoom(F, { key: "statedining", name: "State Dining Room", d0: dXH, d1: D, l0: lSvc, l1: lDB, floor: SP.oak, drape: SP.red, wains: SP.walnut });
     const BR = stateRoom(F, { key: "blueroom", name: "Blue Room", d0: dXH, d1: D, l0: lDB, l1: lBE, floor: SP.oak, drape: SP.blue, wains: SP.blue });
-    const SH = stateRoom(F, { key: "servicehall", name: "Service Hall", d0: dXH, d1: D, l0: -HW, l1: lSvc, floor: SP.tile, rail: null, ceil: 0xf2f2ee });
+    const SH = stateRoom(F, { key: "servicehall", name: "Armory", d0: dXH, d1: D, l0: -HW, l1: lSvc, floor: SP.tile, rail: null, ceil: 0xf2f2ee });
 
     yield;
     // ---- the ENTRANCE HALL ---------------------------------------------------
@@ -6655,8 +6655,9 @@
     for (const e of [-1, 1]) statePiece(F, "planter", D - 1.0, bluC + e * ((lBE - lDB) / 2 - 1.0), 0, { kind: "tree", s: 0.9 });
 
     yield;
-    // ---- the SERVICE HALL -----------------------------------------------------
-    for (const dd of [D - 4.2, D - 2.0]) statePiece(F, "shelf", dd, lSvc - ST_T / 2 - 0.3, F.face(0, -1), { len: 1.9, h: 2.1 });
+    // ---- the ARMORY (the service hall) -----------------------------------------------------
+    // the detail's guard room and its arms: what hangs and stands in it is city/whitehouse_armoury.js
+    if (CBZ.whArmoury) CBZ.whArmoury.room(F, { d0: dXH + ST_T / 2, d1: D, l1: lSvc - ST_T / 2, door: 18.6, core: core });
     stateDome(F, (dXH + D) / 2, (Math.max(stairE, core ? core.l1 : -HW) + lSvc) / 2, SH);
 
     yield;
