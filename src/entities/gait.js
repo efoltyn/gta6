@@ -392,6 +392,7 @@
     const G = state(ch);
     const gone = is(G.clk) && dt > 0 ? _n.clock - G.clk : 0, away = gone > 1.6 * dt + 0.001;
     G.clk = _n.clock;
+    if (gone > 0.25) G.cut = true;                       // (nobody saw him for a while: he stands as he stands, and does not get up out of an old squat as you look at him)
     const seen = dt; if (away) dt = gone;                // (every rate below is over the time that passed)
     // back out last frame's shift of the hips (post's weight shift / reach drop)
     if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
@@ -1819,10 +1820,10 @@
     need = Math.min(need, g.hipY * (level && moving ? 0.06 : 0.45));
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
     // (and sets off and stops as a weight does: it went from nothing to 0.8 m/s in one picture)
-    if (dt > 0) {
+    if (dt > 0 && !G.cut) {
       const w = 40, x = G.drop - need, e = Math.exp(-w * dt), q = ((G.dropV || 0) + w * x) * dt, top = 0.8 / g.s;
       G.dropV = clamp(((G.dropV || 0) - w * q) * e, -top, top); G.drop = Math.max(0, clamp(need + (x + q) * e, G.drop - top * dt, G.drop + top * dt));
-    } else { G.drop = need; G.dropV = 0; }
+    } else { G.drop = need; G.dropV = 0; G.cut = false; }
     const dropW = G.drop * W0;
     ch.body.position.y -= dropW; ch.body.position.x += shW;
     G.shy = -dropW - low0; G.shx = shW;

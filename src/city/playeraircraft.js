@@ -1453,10 +1453,38 @@
     disposeGroup(craft.group);
     return true;
   };
-  CBZ.airBoard = function (craft) {
-    if (!craft || craft.destroyed || worldParked.indexOf(craft) < 0) return false;
-    boardCraft(craft);
+  // o.pax: you get in the back, and the one who flies it stays where he is.
+  // o.now: no walk to the door (somebody lifts you in)
+  CBZ.airBoard = function (craft, o) {
+    if (!craft || craft.destroyed || (worldParked.indexOf(craft) < 0 && craft !== heli) || _aircraftFlying()) return false;
+    if (o && o.now) { craft._pax = !!o.pax; return enterAircraft(craft); }
+    boardCraft(craft, !!(o && o.pax));
     return true;
+  };
+  /* A PLACE TO COME DOWN: flat, dry, open, off the road. near(): the closest one
+     round a point, between `min` and `max` metres of it, that `ok` has nothing against. */
+  const _lq = [];
+  CBZ.airLandable = function (x, z) {
+    const floor = function (a, b) { return CBZ.floorAt ? +CBZ.floorAt(a, b, 80) || 0 : 0; }, y = floor(x, z); let lo = y, hi = y;
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, px = x + Math.sin(a) * 9, pz = z + Math.cos(a) * 9, h = floor(px, pz);
+      lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > 2.2 || (CBZ.cityWaterAt && CBZ.cityWaterAt(px, pz))) return false;
+    }
+    if (CBZ.roadSegmentAt && CBZ.roadSegmentAt(x, z, 10)) return false;
+    if (CBZ.queryCollidersNear) { _lq.length = 0; const a = CBZ.queryCollidersNear(x, z, 11, _lq) || _lq; for (let i = 0; i < a.length; i++) {
+      // (it answers by the cells of its grid: how far off each really is, is asked here)
+      const c = a[i], dx = Math.max(c.minX - x, 0, x - c.maxX), dz = Math.max(c.minZ - z, 0, z - c.maxZ);
+      if ((c.y1 == null || c.y1 > y + 0.5) && dx * dx + dz * dz < 121) return false;
+    } }
+    return !(CBZ.airspace && CBZ.airspace.roofNear && CBZ.airspace.roofNear(x, z, 12) > hi + 4);
+  };
+  CBZ.airLandNear = function (x, z, min, max, ok) {
+    for (let r = min; r <= max; r += 6) for (let k = 0, n = Math.max(12, Math.round(r / 2)); k < n; k++) {
+      const a = k / n * Math.PI * 2, q = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r };
+      let good = false; try { good = CBZ.airLandable(q.x, q.z); } catch (e) { good = false; }
+      if (good && (!ok || ok(q))) return q;
+    }
+    return null;
   };
   CBZ.airParkedCraft = function () { return worldParked; };
   CBZ.airCraftDamage = function (craft, dmg, fromX, fromZ) { damageCraft(craft, dmg, fromX, fromZ); };
@@ -1563,6 +1591,14 @@
     // plane and the cushion above it come straight out of the costume.
     const floorDrop = (spec.tub && +spec.tub.floorDrop > 0) ? +spec.tub.floorDrop : 1.10 * sc;
     const backDrop = (spec.seat && +spec.seat.backDrop > 0) ? +spec.seat.backDrop : 0.60 * sc;
+    const yoke = !!(spec.stick && spec.stick.type === "yoke");
+    // AN AIRFRAME WITH A CABIN has a real floor and a real seat there, and that is where he sits: hung from the eye point his boots
+    // stood eleven centimetres under the floor of every helicopter (and out of the nose of it, in the grass).
+    const grp = craft && craft.group, A = CBZ.airframes, rig = grp && A && A.rig ? A.rig(grp) : null, cab = rig && rig.meta && rig.meta.cabin, at = cab && cab.pilots && cab.pilots[0];
+    if (at) {
+      const s = (grp.scale && grp.scale.x) || 1;
+      return { x: at.x * s, y: cab.floorY * s, z: (at.z + 0.03) * s, eyeY: eye.y, cushion: (cab.pilotCushion || 0.5) * s, cls: spec.id, yoke: yoke, deck: true };
+    }
     return {
       x: eye.x, y: eye.y - floorDrop, z: eye.z + 0.04,
       eyeY: eye.y,
@@ -1573,7 +1609,7 @@
       // the pilot's forearm through the nose skin (measured, third plate).
       // A stick aircraft is flown with the hands down, which is the ordinary
       // upright chair pose. The spec already knows which this airframe is.
-      yoke: !!(spec.stick && spec.stick.type === "yoke"),
+      yoke: yoke,
     };
   }
   CBZ.airPilotSeat = pilotSeat;
@@ -1729,7 +1765,11 @@
     // eye point. Self-correcting for a child rig, a big build, or any future
     // change to HUMAN_SCALE.
     let eyeAbove = rigEyeHeight(ch);
-    if (eyeAbove != null && Number.isFinite(seat.eyeY)) {
+    if (seat.deck) {
+      // his soles on the deck; a tall one is made to fit under the roof, never pushed through the floor
+      const fit = eyeAbove > 0.2 && Number.isFinite(seat.eyeY) ? Math.max(0.85, Math.min(1, (seat.eyeY - seat.y + 0.06) / eyeAbove)) : 1;
+      if (fit < 0.999) { ch.group.scale.setScalar(fit); ch.seatRef.cushion = seat.cushion / fit; settlePose(ch); }
+    } else if (eyeAbove != null && Number.isFinite(seat.eyeY)) {
       // ...AND HE HAS TO FIT INSIDE THE AEROPLANE. If the seated body is
       // taller than the space between the design eye and the skin under the
       // seat, shrink him until he is not. This game's people are deliberately
@@ -1859,7 +1899,7 @@
       ch.seatRef = { cushion: seat.cushion, floorBelow: 0, kind: seat.yoke ? "helm" : "cockpit" };
       settlePose(ch);
       const eyeAbove = rigEyeHeight(ch);
-      if (eyeAbove != null && Number.isFinite(seat.eyeY)) y = seat.eyeY - eyeAbove;
+      if (!seat.deck && eyeAbove != null && Number.isFinite(seat.eyeY)) y = seat.eyeY - eyeAbove;
     }
     actor.group.visible = true;
     actor._seatHold = true;                 // syncAttached defends the facing
@@ -1945,7 +1985,9 @@
     // so every flyable airframe — the two purpose-built ones, a commandeered
     // base jet, the bomber, a hijacked airliner — gets a pilot the moment it
     // is occupied, wearing what the player is wearing.
-    ensurePilot(craft, { player: true });
+    // (you are in the back of it: the one who flies it is the one in the seat)
+    const pax = !!(craft._pax || (craft.sourceRec && craft.sourceRec._crewFlies));
+    ensurePilot(craft, pax ? null : { player: true });
     // someone's at the controls now — show the cockpit pilot through the glass
     if (craft.group.userData && craft.group.userData.pilot) craft.group.userData.pilot.visible = true;
     P.vy = 0; P.grounded = false;
@@ -2030,7 +2072,7 @@
     // of the sky with its pilot still sitting in it — invisible enough as a
     // torso box, unmissable now that it is a body.
     if (craft && craft.group && craft.group.userData && craft.group.userData.pilot) {
-      craft.group.userData.pilot.visible = false;
+      craft.group.userData.pilot.visible = !!craft._pax;
       // a unit airframe re-poses its crew off that (the Black Hawk's door
       // gunners leave their guns with the pilots)
       if (craft.group.userData.unitDrive && CBZ.milAirDrive) {
@@ -2042,7 +2084,7 @@
     }
     if (craft && CBZ.cityBailOut && CBZ.cityBailOut(craft)) { P.driving = false; P._aircraft = null; return; }
     P.driving = false; P._aircraft = null;
-    if (craft && craft.group && craft.group.userData && craft.group.userData.pilot) craft.group.userData.pilot.visible = false;
+    if (craft && craft.group && craft.group.userData && craft.group.userData.pilot) craft.group.userData.pilot.visible = !!craft._pax;
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = true;
     // ejecting from a still-HOT stolen craft: if parked inside ANY owned hangar,
     // keep & store it permanently (GTA rule) instead of impounding it!
@@ -2226,8 +2268,8 @@
   //  systems/seat_exit.js's. The private [F] listener and the floating board
   //  glyph that stood in for it on touch are gone.
   // ============================================================
-  function boardCraft(c) {
-    const P = CBZ.player;
+  function boardCraft(c, pax) {
+    const P = CBZ.player; if (c) c._pax = pax === true;
     if (!c || !P || P._aircraft || P.driving) return;
     const doors = CBZ.aircraftDoorArc;
     if (!(doors && !doors.active && doors.boardCraft(c, enterAircraft))) enterAircraft(c);
@@ -3963,7 +4005,7 @@
   }
   function drawHud(craft) {
     const el = hudEl(); if (!el) return;
-    if (!craft || campaignActive()) { el.style.display = "none"; hideRwr(); if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; return; }
+    if (!craft || craft._pax || campaignActive()) { el.style.display = "none"; hideRwr(); if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; return; }
     const alt = Math.max(0, craft.pos.y - floorY(craft.pos.x, craft.pos.z));
     el.style.display = CBZ.phoneIsOpen && CBZ.phoneIsOpen() ? "none" : "block";
     const hpPct = craft.maxHp > 0 ? Math.round(100 * craft.hp / craft.maxHp) : 100;
@@ -4153,7 +4195,7 @@
       inp.cycF = clamp1(vfW >= 0 ? vfW / rotorTop(c) : vfW / 12);
       inp.cycR = clamp1(vrW / 14);
       const slow = Math.hypot(c.vx, c.vz) < 1.6;
-      const sink = (f.low && agl > 14 ? dist > 7 || Math.hypot(c.vx, c.vz) > 5 : dist > 4 || !slow) ? 0 : (f.low ? Math.min(11, 0.9 + agl * 0.55) : agl > 12 ? 5 : 0.8 + agl * 0.3);
+      const sink = (f.low && agl > 14 ? dist > 7 || Math.hypot(c.vx, c.vz) > 5 : dist > 4 || !slow) ? 0 : (f.low ? Math.min(11, 0.9 + agl * 0.55) : agl > 12 ? Math.min(14, 5 + (agl - 12) * 0.14) : 0.8 + agl * 0.3);
       inp.coll = f.phase === "down" ? -0.15 : clamp1(-sink / 16);
       if (dist > 4 && agl < 4) inp.coll = 0.25;        // drifted off: up and re-centre
       if (c.onGround && f.phase === "descend") { f.phase = "down"; f.downT = 0; }
@@ -4226,6 +4268,32 @@
   // is somebody else flying the one you sit in (its record says so while its crew has you: city/frontvisit.js)?
   // Then there are no controls to show you and no door to open in the air (controls.js, touch_vehicle.js, seat_exit.js)
   CBZ.airFlown = function (c) { return !!(c && (c._auto || c.sourceRec && c.sourceRec._crewFlies)); };
+  /* WHAT ONE HEARS OF IT: the nearest rotor that turns, whoever flies it. A loop of air
+     chopped eleven times a second (two blades), the slap on top of it, quieter and duller
+     the farther it is. (It was the prison's own, frontier/jail_heli.js; every other helicopter flew without a sound.) */
+  let RS = null, rsC = null, rsT = 0;
+  function rotorSound(c) {
+    const X = CBZ.getAudioCtx && CBZ.getAudioCtx(), bus = CBZ.audioLoopBus && CBZ.audioLoopBus(); if (!X || !bus) return;
+    if (!c) { if (RS) { const q = RS; RS = null; try { q.gain.gain.setTargetAtTime(0, X.currentTime, 0.3); q.src.stop(X.currentTime + 1.5); } catch (e) { /* gone */ } } return; }
+    if (!RS) try {
+      const n = Math.floor(X.sampleRate * 8 / 11), b = X.createBuffer(1, n, X.sampleRate), d = b.getChannelData(0); let seed = 77, lo = 0;
+      for (let i = 0; i < n; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; const w = seed / 2147483648 - 1, p = (i / n * 8) % 1, chop = Math.exp(-p * 7); lo += (w - lo) * 0.18; d[i] = lo * (0.35 + 1.5 * chop) + Math.sin(p * 38) * Math.exp(-p * 16) * 0.5; }
+      const src = X.createBufferSource(), f = X.createBiquadFilter(), gain = X.createGain(); src.buffer = b; src.loop = true; f.type = "lowpass"; gain.gain.value = 0;
+      src.connect(f); f.connect(gain); gain.connect(bus); src.start(); RS = { src: src, f: f, gain: gain };
+    } catch (e) { return; }
+    const p = CBZ.camera ? CBZ.camera.position : CBZ.player.pos, d = Math.hypot(c.pos.x - p.x, c.pos.y - p.y, c.pos.z - p.z), t = X.currentTime, r = Math.max(0, Math.min(1.15, (c.rotorRate || 0) / 28));
+    const near = _aircraftFlying() === c ? 0.6 : 1;                       // (through the cabin wall)
+    RS.gain.gain.setTargetAtTime(r < 0.05 ? 0 : 0.55 * near * Math.min(1, 28 / (28 + d * 0.28)), t, 0.15); RS.f.frequency.setTargetAtTime((500 + 5200 / (1 + d / 70)) * (near < 1 ? 0.45 : 1), t, 0.2); RS.src.playbackRate.setTargetAtTime(Math.max(0.2, r), t, 0.2);
+  }
+  CBZ.onUpdate(12.9, function (dt) {
+    if ((rsT -= dt) <= 0) {
+      rsT = 0.25; rsC = null; const P = CBZ.player; if (!P || g.state !== "playing") { rotorSound(null); return; }
+      let bd = 700; const see = function (c) { if (!c || c.kind !== "heli" || c.destroyed || !c.pos || !(c.rotorRate > 2)) return; const d = Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z); if (d < bd) { bd = d; rsC = c; } };
+      see(_aircraftFlying()); for (const f of ferries) see(f.craft); for (const c of worldParked) see(c); for (const s of spinDown) see(s.craft);
+      if (!rsC) rotorSound(null);
+    }
+    if (rsC) rotorSound(rsC);
+  });
   CBZ.airFlyTo = function (o) {
     const c = _aircraftFlying();
     if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;

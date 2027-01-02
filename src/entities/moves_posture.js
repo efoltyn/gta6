@@ -118,23 +118,28 @@
   function seatLegs(ch, ref, post, out) {
     out = out || {};
     const hs = hsOf(ch), pf = ch && ch.profile;
-    const THIGH = (pf ? pf.legUp : 0.46) * hs;
-    const SHIN = (pf ? pf.legLo + 0.03 : 0.50) * hs;
+    /* As the rig is built, measured on it: hip to knee, knee to ankle, and the foot under the ankle, which stays LEVEL however the
+       shin leans. It was one "shin" down to the sole, tilted as a whole, and the settle of the hips (character.js takes `sitY` from
+       here) was not in the sum: everybody's shoes stood one to six centimetres under whatever floor he sat over, a helicopter's too. */
+    const THIGH = (pf ? pf.legUp - 0.02 : 0.58) * hs;
+    const SHIN = (pf ? pf.legLo - 0.079 : 0.59) * hs, FOOT = 0.099 * hs;
+    const sitY = post === "lounge" ? -0.09 : post === "bunkback" ? -0.10 : post === "bunk" ? -0.07 : post === "drive" ? -0.05 : -0.06;
     const cush = ref && ref.cushion != null ? ref.cushion : 0.45;
-    const hipF = Math.max(cush + 0.10 * hs, SHIN * 0.55);
+    const hipF = Math.max(cush + 0.10 * hs, (SHIN + 0.109 * hs) * 0.55);
     const hipStand = hipStandOf(ch);
     const railF = post === "stool" ? 0.42 : 0;
     const railY = railF > 0 ? cush * railF : 0;
-    const drop = Math.max(0.05, hipF - 0.03 * hs - railY);
+    const hip = hipF + sitY * hs, drop = Math.max(0.05, hip - railY - 0.004);
     const chairTh = 1.38;
-    const chairShin = (drop - THIGH * Math.cos(chairTh)) / SHIN;
+    const chairShin = (drop - THIGH * Math.cos(chairTh)) / (SHIN + FOOT);
     let th, fold, sl = 1;
     if (post === "bunkback") { th = 1.58; fold = 0.12; }
-    else if (post === "drive") { th = 1.46; fold = 0.62; }
-    else if (chairShin >= 0.82) { th = chairTh; fold = th; sl = clamp(chairShin, 0.88, 1.38); }
+    // (at a yoke the heels come down to the deck in front of him; a car's pedals are where its floor is)
+    else if (post === "drive") { th = 1.46; fold = ref.kind === "helm" ? Math.max(0.62, th - Math.acos(clamp((drop - FOOT - THIGH * Math.cos(th)) / SHIN, 0.3, 0.97))) : 0.62; if (fold > 0.62) sl = clamp((drop - THIGH * Math.cos(th)) / (SHIN * Math.cos(th - fold) + FOOT), 1, 1.3); }
+    else if (chairShin >= 0.82) { th = chairTh; fold = th; sl = clamp(chairShin, 0.82, 1.38); }
     else {
       const a2 = 0.55;
-      th = Math.acos(clamp((drop - SHIN * Math.cos(a2)) / THIGH, -0.45, 1));
+      th = Math.acos(clamp((drop - FOOT - SHIN * Math.cos(a2)) / THIGH, -0.45, 1));
       fold = Math.max(0.3, th - a2);
     }
     out.thigh = THIGH; out.shin = SHIN; out.hs = hs;
@@ -142,7 +147,8 @@
     out.sink = hipF - hipStand - ((ref && ref.floorBelow) || 0);
     out.th = th; out.fold = fold; out.shinScale = sl; out.drop = drop; out.post = post || null;
     out.reach = footFwd(out, 1);
-    out.footY = hipF - (THIGH * Math.cos(th) + SHIN * sl * Math.cos(th - fold));
+    out.foot = FOOT; out.sitY = sitY;
+    out.footY = hip - (THIGH * Math.cos(th) + (SHIN * Math.cos(th - fold) + FOOT) * sl);
     return out;
   }
   /* THE FOLD, PART WAY. The thigh comes forward linearly in b; the shin's
@@ -161,7 +167,7 @@
   }
   // sole depth below the hip pivot with the legs folded a fraction b
   function footDrop(L, b) {
-    return L.thigh * Math.cos(L.th * b) + L.shin * shinAt(L, b) * Math.cos((L.th - L.fold) * b);
+    return L.thigh * Math.cos(L.th * b) + shinAt(L, b) * (L.shin * Math.cos((L.th - L.fold) * b) + L.foot);
   }
 
   /* ---- WHERE A BODY LIES (moved from city/propuse.js, unchanged) ------------
@@ -204,7 +210,7 @@
     const R = CBZ.charLieRoll;
     const posed = !!(R && actor && CBZ.CONFIG.CHAR_SLEEP_POSE !== false);
     if (pf && pf.torsoW > 0) {
-      const th = posed ? (sleepStyle(actor).back ? R.back : R.side) : 0;
+      const st = posed ? sleepStyle(actor) : null, th = st ? (st.back ? (st.flat ? R.flat : R.back) : R.side) : 0;
       const halfW = (pf.torsoW * Math.cos(th) + (pf.torsoD || pf.torsoW) * Math.sin(th)) * 0.5 * hs;
       lieM.rise = Math.max(0.14, halfW - LIE_SINK);
     } else lieM.rise = 0.30;

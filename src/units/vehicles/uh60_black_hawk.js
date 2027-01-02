@@ -980,10 +980,10 @@
     root.userData.flightDeck = true;
     root.userData.cockpit = { eye: { x: -0.55, y: 1.925, z: 2.65 } };
     root.userData.crewSeats = [
-      { job: "Pilot", x: -0.55, y: 1.10, z: 2.55, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
-      { job: "Copilot", x: 0.55, y: 1.10, z: 2.55, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
-      { job: "Crew Chief", x: 0.62, y: 1.15, z: 1.55, yaw: PI / 2, cushionH: 0.4, floorBelow: 0.37 },
-      { job: "Door Gunner", x: -0.62, y: 1.15, z: 1.55, yaw: -PI / 2, cushionH: 0.4, floorBelow: 0.37 },
+      { job: "Pilot", x: -0.55, y: 1.10, z: 2.55, yaw: 0, cushionH: 0.34, floorBelow: 0.30 },
+      { job: "Copilot", x: 0.55, y: 1.10, z: 2.55, yaw: 0, cushionH: 0.34, floorBelow: 0.30 },
+      { job: "Crew Chief", x: 0.40, y: 1.15, z: 1.55, yaw: PI / 2, cushionH: 0.37, floorBelow: 0.37 },
+      { job: "Door Gunner", x: -0.40, y: 1.15, z: 1.55, yaw: -PI / 2, cushionH: 0.37, floorBelow: 0.37 },
     ];
     if (ctx && (ctx.nation || ctx.flag)) rig.setNation(ctx.nation || ctx.flagId, ctx.flag);
     tick(R, true, 0, null);

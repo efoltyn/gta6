@@ -3199,6 +3199,7 @@
       st.t = nd > 42 && !(isPres && indoorBuilding(P)) ? st.t + 0.5 : 0;
       if (st.t < 1.5 || clock - st.said < 40 || clock < 20) return;
       st.on = true; st.said = clock; st.eta = false;
+      if (CBZ.cityRescue && CBZ.cityRescue.job()) return;      // (his own men took him to hospital: he did not leave anyone)
       if (P._aircraft) directorSays("We can't follow you up there, " + sir + ". We'll be here when you land.");
       else if (by && nd < 65 && !(P.driving || P._vehicle)) say(by, isPres ? "Sir! Wait for us, sir!" : "Boss! Wait up!");
       else directorSays(P.driving || P._vehicle ? "You've left your detail behind, " + sir + ". We're coming after you." : "You're on your own out there, " + sir + ". Stay where you are, we're coming.");

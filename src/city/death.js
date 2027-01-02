@@ -1129,6 +1129,51 @@
     if (l < 0.01) return { x: 0, z: 1 };
     return { x: ox / l, z: oz / l };
   }
+  /* on the step outside the FACADE, not 2.6 m past a door point that some
+     builders (town clinics) already put 1.6 m past the lot line: that stood you
+     in the road */
+  function hospitalStep(lot) {
+    const out = doorOut(lot), B = lot.building, d = B.door, s = { x: d.x + out.x * 2.6, z: d.z + out.z * 2.6, out: out };
+    const bcx = B.ox != null ? B.ox : lot.cx, bcz = B.oz != null ? B.oz : lot.cz;
+    if (B.w > 0 && B.d > 0 && bcx != null && bcz != null) {
+      const half = Math.abs(out.x) * B.w / 2 + Math.abs(out.z) * B.d / 2;
+      s.x = bcx + out.x * (half + 1.3) + (d.x - bcx) * Math.abs(out.z);
+      s.z = bcz + out.z * (half + 1.3) + (d.z - bcz) * Math.abs(out.x);
+    }
+    return s;
+  }
+  /* THE BILL: 250 + 150 for each star you carried, from your pocket first and
+     then the bank. Never debt: if you have nothing, the ER eats it. */
+  function hospitalBill(stars) {
+    const want = 250 + (stars | 0) * 150, cash = Math.min(Math.max(0, g.cash || 0), want);
+    g.cash = (g.cash || 0) - cash;
+    const bank = Math.min(Math.max(0, g.cityBank || 0), want - cash);
+    if (bank > 0) g.cityBank -= bank;
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return g._lastBill = cash + bank;
+  }
+  /* WHOLE AGAIN: no bleeds, full blood, no wraps, no holes; what the doctors
+     send out of the door, whether you died on the way there or were carried in
+     alive (city/rescue.js). */
+  function mended() {
+    const P = CBZ.player, pa = CBZ.city && CBZ.city.playerActor;
+    // any head/limb comes back now, same frame (the audit in gore.js is the backstop, this is the guarantee)
+    if (CBZ.goreRestoreBody && pa) CBZ.goreRestoreBody(pa);
+    P.maxHp = P.maxHp || 200; P.hp = P.maxHp; P.ko = 0; P.stun = 0; P._hurtT = 0;
+    if (CBZ.vitals) CBZ.vitals.reset(P);
+    if (CBZ.woundsForget && CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor);
+    criticalShot = null; vDown = false;
+    g.hunger = Math.max(40, g.hunger || 0);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+  }
+  // { lot, d: metres to its door, step: the spot outside it, door } | null, for whoever brings you there
+  CBZ.cityHospitalFor = function (x, z) {
+    const lot = nearestHospital(x, z); if (!lot) return null;
+    const door = lot.building.door, step = hospitalStep(lot);
+    return { lot: lot, door: door, step: step, d: Math.hypot(door.x - x, door.z - z) };
+  };
+  CBZ.cityHospitalBill = hospitalBill;
+  CBZ.cityPlayerMended = mended;
   // facing along/toward the nearest road centre-line (the fallback when
   // CBZ.cityFaceOpen is not there to pick an open view)
   function roadYaw(x, z) {
@@ -1165,51 +1210,23 @@
     else {
       const h = nearestHospital(fx, fz);
       if (h) {
-        out = doorOut(h);
-        const d = h.building.door, B = h.building;
-        // on the step outside the FACADE, not 2.6 m past a door point that some
-        // builders (town clinics) already put 1.6 m past the lot line: that
-        // stood you in the road
-        let sx = d.x + out.x * 2.6, sz = d.z + out.z * 2.6;
-        const bcx = B.ox != null ? B.ox : h.cx, bcz = B.oz != null ? B.oz : h.cz;
-        if (B.w > 0 && B.d > 0 && bcx != null && bcz != null) {
-          const half = Math.abs(out.x) * B.w / 2 + Math.abs(out.z) * B.d / 2;
-          sx = bcx + out.x * (half + 1.3) + (d.x - bcx) * Math.abs(out.z);
-          sz = bcz + out.z * (half + 1.3) + (d.z - bcz) * Math.abs(out.x);
-        }
-        spot = { x: sx, z: sz };
+        spot = hospitalStep(h); out = spot.out;
       }
     }
-    // THE BILL: 250 + 150 per star you died carrying, from your pocket first
-    // and then the bank. Never debt: if you have nothing, the ER eats it.
-    let bill = 0;
-    if (!atHome) {
-      const want = 250 + deathStars * 150;
-      const fromCash = Math.min(Math.max(0, g.cash || 0), want);
-      g.cash = (g.cash || 0) - fromCash;
-      const fromBank = Math.min(Math.max(0, g.cityBank || 0), want - fromCash);
-      if (fromBank > 0) g.cityBank -= fromBank;
-      bill = fromCash + fromBank;
-    }
+    const bill = atHome ? 0 : hospitalBill(deathStars);
     g._lastBill = bill; deathStars = 0;
     if (CBZ.cityWantedReset) CBZ.cityWantedReset();
     if (CBZ.clearCityCops) CBZ.clearCityCops();
-    // hand the rig back WHOLE — any head/limb the death took comes back now,
-    // same frame (the audit in gore.js is the backstop, this is the guarantee)
-    if (CBZ.goreRestoreBody && CBZ.city && CBZ.city.playerActor) CBZ.goreRestoreBody(CBZ.city.playerActor);
     P.pos.set(spot.x, 0, spot.z);
-    P.vy = 0; P.grounded = true; P.dead = false; P.maxHp = P.maxHp || 200; P.hp = P.maxHp; P.ko = 0; P.stun = 0; P._hurtT = 0;
-    if (CBZ.vitals) CBZ.vitals.reset(P);         // the ER sent you out whole: no bleeds, full blood, no wraps
-    if (CBZ.woundsForget && CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor); // hospital patched up all bullet holes
+    P.vy = 0; P.grounded = true; P.dead = false;
+    mended();
     if (CBZ.eyes && CBZ.eyes.open) CBZ.eyes.open(0.8);   // wake: the lids of the final fade come up
-    vDown = false;
     // ARMOR drops with the body: respawn bare. cityArmorResetPlayer clears the
     // pool + kit + unmounts the vest/helmet prop (armor.js). Fallback zeroes the
     // pool if armor.js is absent so the legacy absorb path stays sane.
     P._death = null; P._fellSpeed = 0; P._fellVel = null; P._fallPeak = 0;
     if (CBZ.cityArmorResetPlayer) CBZ.cityArmorResetPlayer();
     else { P._armor = 0; P._armorMax = 0; }
-    g.hunger = Math.max(40, g.hunger || 0);
     if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
     clearPlayerFall();
     // Level lens, facing the street. First or third person is the hands' call as everywhere (CBZ.viewForHands): set here by
