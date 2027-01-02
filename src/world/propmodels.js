@@ -324,4 +324,31 @@
     b.blob(13, 9, function (x, y, z) { const q = 1 + 0.05 * sin(x * 13); return [x * 0.33, Math.max(-0.85, y) * 0.17 * q, z * 0.17 * q]; }, 0x2b2b2e, -0.93, 0.15, 0.74, 0, 0, 0, CL); b.tube(arc(-0.93, 0.29, 0.74, 0.10, 0, PI, 6), 0.010, 5, 0x3b3b40, CL);
     for (const d of [0, 0.23]) { const x = -0.36 + d; b.slab(round(0.17, 0.17, 0.035, 2), 0.24, 0x9cc3d4, x, 0.13, 0.85, HP, 0, 0, { g: 0.4 }); b.lathe([[0.07, 0.25], [0.022, 0.30], [0.022, 0.32]], 9, 0x9cc3d4, x, 0, 0.85, 0, 0, 0, { g: 0.4 }); b.cyl(0.024, 0.024, 0.022, 9, 0x2a62a8, x, 0.328, 0.85, 0, 0, 0, PL); }
   };
+  // ---------------------------------------------------------------- somebody speaks
+  // (what is black has to be: a colour here is the share of the light it gives back, and 0x1a1e24 taken as that is a pale grey)
+  const deep = CBZ.propDeep = function (hex) { return new THREE.Color(hex).convertSRGBToLinear().getHex(); };
+  /* A MICROPHONE ON ITS STAND, 1.5 m: a cast foot, two tubes one in the other with the clutch between them, a clip, the microphone
+     in it with its ball toward the mouth; the cable runs down the stand and lies in a loop beside the foot. */
+  X.micstand = function (b) {
+    const K = deep(0x1b1c1e), T = deep(0x2a2c2f), BALL = deep(0x6f7479), RING = deep(0xa9adb2), W = deep(0x141516);
+    b.lathe([[0.132, 0], [0.132, 0.010], [0.118, 0.019], [0.03, 0.03], [0.017, 0.042]], 14, K, 0, 0, 0, 0, 0, 0, { g: G.cast, clean: true });
+    b.rod(0, 0.03, 0, 0, 0.86, 0, 0.0115, 7, T, PL); b.lathe([[0.0165, 0.84], [0.0185, 0.85], [0.0185, 0.915], [0.012, 0.925]], 8, K, 0, 0, 0, 0, 0, 0, PL); b.rod(0, 0.92, 0, 0, 1.385, 0, 0.0078, 6, T, { g: G.steel });
+    b.at(0, 1.40, 0, 0.62, 0, 0);                     // the clip and what it holds lean to him: +y runs up the microphone to its ball
+    b.box(0.022, 0.05, 0.034, K, 0, 0, -0.012, 0, 0, 0, PL); b.lathe([[0.0105, -0.095], [0.0125, -0.09], [0.0165, 0.07], [0.0175, 0.085]], 9, K, 0, 0, 0.012, 0, 0, 0, P);
+    b.lathe([[0.0235, 0.085], [0.0235, 0.095]], 10, RING, 0, 0, 0.012, 0, 0, 0, CH); b.lathe([[0.019, 0.085], [0.0255, 0.10], [0.0255, 0.122], [0.0175, 0.139], [0, 0.145]], 10, BALL, 0, 0, 0.012, 0, 0, 0, ST); b.back();
+    b.tube([[0, 1.33, -0.045], [0.004, 1.22, -0.03], [0.014, 0.95, -0.018], [0.014, 0.35, -0.014], [0.03, 0.05, -0.05], [0.10, 0.012, -0.15], [0.25, 0.006, -0.16], [0.28, 0.006, -0.28], [0.15, 0.006, -0.33], [0.08, 0.006, -0.24]], 0.0042, 4, W, CL);
+  };
+  /* A LOUDSPEAKER ON ITS TRIPOD, 1.9 m, its front to +z: a trapezoid cabinet with the steel grille over the cone and the horn, a grip
+     in each flank, a cup under it on the pole; three legs off a sliding collar, stayed from the foot of the pole. */
+  X.paspeaker = function (b) {
+    const K = deep(0x1b1c1e), GR = deep(0x2c2e31), T = deep(0x242628), IN = deep(0x101112), RG = { g: G.plastic, open: true }, Y0 = 1.27, H = 0.64, Ym = Y0 + H / 2;
+    b.slab([[-0.19, 0.16], [0.19, 0.16], [0.19, 0.04], [0.115, -0.17], [-0.115, -0.17], [-0.19, 0.04]], H, K, 0, Ym, 0, HP, 0, 0, { g: G.plastic, clean: true });
+    b.box(0.345, H - 0.05, 0.012, GR, 0, Ym, 0.1655, 0, 0, 0, { g: G.cast, clean: true });
+    b.lathe([[0.142, 0], [0.13, 0.0035], [0.122, 0.0005]], 16, K, 0, Y0 + 0.19, 0.172, HP, 0, 0, PL); b.slab(round(0.25, 0.13, 0.03, 1), 0.004, IN, 0, Y0 + 0.49, 0.1735, 0, 0, 0, PL); b.box(0.05, 0.014, 0.004, deep(0xb9bcc0), 0, Y0 + 0.365, 0.1735, 0, 0, 0, CL);
+    for (const s of [-1, 1]) b.box(0.012, 0.034, 0.12, IN, s * 0.153, Ym + 0.10, -0.06, 0, s * 0.34, 0, CL);
+    b.cyl(0.032, 0.036, 0.05, 9, K, 0, Y0 - 0.02, 0, 0, 0, 0, RG); b.rod(0, 0.16, 0, 0, Y0, 0, 0.0172, 7, T, P);
+    b.cyl(0.018, 0.031, 0.08, 8, K, 0, 0.84, 0, 0, 0, 0, RG); b.cyl(0.028, 0.028, 0.045, 8, K, 0, 0.20, 0, 0, 0, 0, RG);
+    ring(3, 1, function (x, z) { b.bar([x * 0.028, 0.82, z * 0.028], [x * 0.50, 0.018, z * 0.50], 0.024, 0.014, T, P); b.bar([x * 0.026, 0.205, z * 0.026], [x * 0.285, 0.385, z * 0.285], 0.018, 0.006, T, P); b.box(0.032, 0.026, 0.032, IN, x * 0.50, 0.013, z * 0.50, 0, 0, 0, CL); }, PI);
+    b.tube([[0, Y0 + 0.06, -0.165], [0.02, Y0 - 0.05, -0.19], [0.04, 0.14, -0.05], [0.12, 0.008, -0.16], [0.34, 0.006, -0.2]], 0.0046, 4, IN, CL);
+  };
 })();

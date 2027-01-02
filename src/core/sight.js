@@ -338,11 +338,18 @@
      IT CAN TAKE FOR EVER: he stands there and looks at it. What the play needs comes
      another way as well, carried in by somebody (city/president_public.js, the gate),
      and whoever throws his world away calls off(). */
-  const UJ = [], _ub = THREE ? new THREE.Box3() : null, _uv = THREE ? new THREE.Vector3() : null, _ud = THREE ? new THREE.Vector3() : null;
+  const UJ = [], _ub = THREE ? new THREE.Box3() : null, _uc = THREE ? new THREE.Box3() : null, _uv = THREE ? new THREE.Vector3() : null, _ud = THREE ? new THREE.Vector3() : null;
   let _ur = null, _ut = 0;
   function spotOf(w) {
     if (w.isObject3D) {
-      _ub.setFromObject(w); const a = _ub.min, b = _ub.max;
+      // (a pool by where its copies stand: three's own box of an object, as this game builds it, measures the one shape at the pool's origin)
+      _ub.makeEmpty(); w.updateWorldMatrix(true, true);
+      w.traverse(function (m) {
+        const g = m.geometry; if (!g || !g.attributes || !g.attributes.position) return;
+        if (m.isInstancedMesh) { m.computeBoundingBox(); _uc.copy(m.boundingBox); } else { if (!g.boundingBox) g.computeBoundingBox(); _uc.copy(g.boundingBox); }
+        if (!_uc.isEmpty()) _ub.union(_uc.applyMatrix4(m.matrixWorld));
+      });
+      const a = _ub.min, b = _ub.max;
       if (b.x >= a.x && isFinite(a.x + b.x + a.y + b.y + a.z + b.z)) return { x: (a.x + b.x) / 2, y: a.y, z: (a.z + b.z) / 2, r: Math.hypot(b.x - a.x, b.z - a.z) / 2, h: b.y - a.y };
       w = w.getWorldPosition(_uv);
     }
