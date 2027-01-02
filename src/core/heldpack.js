@@ -854,7 +854,7 @@
      only while there is nothing else to do, and the smaller pieces take the place of the old. */
   let againAt = 0, againN = 0;
   function again() {
-    if (!hand || out.size || asked.size || ++againN % (CBZ.cardUp || CBZ.game && CBZ.game.state === "playing" && M.tight < 2 ? 4 : 1)) return;
+    if (!hand || out.size || asked.size || ++againN & 1) return;
     const L = [], src = [], say = []; let at = 0, raw = 0; L.again = true;
     for (let k = Math.min(zTop, 1000); k > 0 && raw < 262144; k--) {
       if (++againAt >= zTop) againAt = 1; const s = againAt;
