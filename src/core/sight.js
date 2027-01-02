@@ -574,13 +574,13 @@
   const _bs = THREE ? new THREE.Vector3() : null, _ends = new WeakMap();
   let _endK = 0, _endF = 0, _endT = -1e9;
   function endSize(o) {
-    let e = _ends.get(o); const g = o.geometry, M = o.instanceMatrix, n = o.isInstancedMesh ? o.count | 0 : 1, a = M && M.array;
+    let e = _ends.get(o); const g = o.geometry, M = o.instanceMatrix, n = o.isInstancedMesh ? o.count | 0 : 1;
     if (e && e.g === g && e.n === n && (e.w > 3 || !M || e.v === M.version)) return e.s;
     if (!e) _ends.set(o, e = { g: null, n: 0, v: 0, s: 0, w: 0 }); else if (M && e.v !== M.version) e.w++;      // (written over and over: things that move, and their size does not)
     e.g = g; e.n = n; e.v = M ? M.version : 0;
     if (!g || !g.attributes.position) return e.s; if (!g.boundingBox) { if (!g.attributes.position.array) return e.s; g.computeBoundingBox(); }
     g.boundingBox.getSize(_bs); let x = 1, y = 1, z = 1;
-    if (o.isInstancedMesh) { if (!a || !n || a.length < 16) return e.s; x = y = z = 0; const step = Math.max(1, n >> 5); for (let i = 0; i < n; i += step) { const q = i * 16; x = Math.max(x, Math.hypot(a[q], a[q + 1], a[q + 2])); y = Math.max(y, Math.hypot(a[q + 4], a[q + 5], a[q + 6])); z = Math.max(z, Math.hypot(a[q + 8], a[q + 9], a[q + 10])); } }
+    if (o.isInstancedMesh) { const a = M && (CBZ.held && CBZ.held.peek(M) || M.array); if (!a || !n || a.length < 16) return e.s; x = y = z = 0; const step = Math.max(1, n >> 5); for (let i = 0; i < n; i += step) { const q = i * 16; x = Math.max(x, Math.hypot(a[q], a[q + 1], a[q + 2])); y = Math.max(y, Math.hypot(a[q + 4], a[q + 5], a[q + 6])); z = Math.max(z, Math.hypot(a[q + 8], a[q + 9], a[q + 10])); } }
     x *= _bs.x; y *= _bs.y; z *= _bs.z; const hi = Math.max(x, y, z), lo = Math.min(x, y, z), mid = x + y + z - hi - lo;
     return e.s = Math.sqrt(mid * hi);
   }

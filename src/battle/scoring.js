@@ -137,7 +137,7 @@ CBZ.npcwar.onBoot(function () {
     LOADS.go("npcwar", warURL(o));
   });
   el("endMenu").addEventListener("click", function () {
-    location.href = location.pathname;
+    location.replace(location.pathname);
   });
   el("endWatch").addEventListener("click", function () { el("end").style.display = "none"; });
 });

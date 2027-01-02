@@ -2805,11 +2805,22 @@
     STATS.peakRigs = Math.max(STATS.peakRigs, rigCount(false));
     return true;
   }
-  // (entities/riotshield.js, held by entities/shieldarm.js: raised behind a line, and it stops what hits it)
+  // (entities/riotshield.js, held by entities/shieldarm.js: raised it stops what hits it)
   let shieldN = 0;
+  /* HOW A LINE STANDS. The shield was up before the chin from the first minute to the last: ten men in one attitude before a
+     crowd that sang. Now it hangs at his side while nothing is wrong, and each of them looks along the crowd in his own time;
+     when they are angry, somebody runs or shoots, or they are at the line, it comes up, one man after the other. */
+  function onGuard(m, L, ped) {
+    return m.mood >= 2 || m.scareT > 0 || (L && (L.fireT > 0 || L.advance > 0)) || (m.clash && (m.clash.on || m.siege)) || m.breached || m.stage === "confront" || m.stage === "breach" || (ped._post && ped._post.foe) || (g.wanted | 0) > 0;
+  }
+  function lineStand(i, m, L, ped, face, R) {
+    const up = onGuard(m, L, ped), RS = CBZ.riotShield; if (up) R.calmT = m.t + 4 + 5 * h01(i, 3, 163);
+    if (ped._mobShield && RS && up !== !!R.shieldUp && (up ? h01(i, (m.t * 4) | 0, 164) < 0.5 : m.t > (R.calmT || 0))) { R.shieldUp = up; RS.guard(ped, up); }
+    return up ? face : face + (ran(i, m, 6, 162) - 0.5) * 0.9;
+  }
   function giveShield(ped) {
     const RS = CBZ.riotShield; if (!ped || !ped.char || !RS) return;
-    const H = RS.take(ped, "clear", { word: "POLICE", up: true, seed: 3 + (shieldN++ % 7) }); ped._mobShield = H && H.obj;
+    const H = RS.take(ped, "clear", { word: "POLICE", up: false, seed: 3 + (shieldN++ % 7) }); ped._mobShield = H && H.obj;
   }
   function dropRig(i) {
     const k = arig[i]; arig[i] = -1;
@@ -2838,7 +2849,7 @@
     // sweep even restores its near head after it has left the scene.
     const ch = ped.char;
     if (ped.group?.parent || !ch || ch.group !== ped.group) return;
-    HELD.delete(ped);
+    HELD.delete(ped); CBZ.vitals?.reset?.(ped); CBZ.farcullForget?.(ped.group);
     if (ch._lookJ) { ch._lookJ.drop(); ch._lookJ = null; }
     CBZ.pedInstanceForget?.(ped.group);
     CBZ.forgetGunJobs?.(ch);
@@ -2846,7 +2857,7 @@
     CBZ.wristwatch?.forget?.(ch);
   }
   // out of the gas with an arm over his mouth; from shots bent double, for as long as he thinks they are meant for him
-  function runPose(i) { return aact[i] !== ACT.flee ? null : S.panicT[i] <= 0 && GAS.length ? "pubCough" : S.panicT[i] > 5 && h01(i, 4, 115) < 0.3 ? "pubDuck" : null; }
+  function runPose(i) { return aact[i] !== ACT.flee ? null : S.panicT[i] <= 0 && GAS.length ? "pubCough" : S.panicT[i] > 5 && h01(i, 4, 115) < 0.1 ? "pubDuck" : null; }
   // a number of his own that changes every so many seconds, not everybody's at once
   function ran(i, m, secs, salt) { return h01(i, (m.t / secs + h01(i, 2, 147) * secs) | 0, salt); }
   /* WHAT HE DOES WITH HIS HANDS (poses.js; null: what his own way of standing has them do, city/tells.js). Each his own, and
@@ -2863,7 +2874,7 @@
     if (c) { const u = ran(i, m, 5, 148), s = c.a === m ? 1 : -1, back = (ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s < -m.knotR * 0.1; return on && d < 7 ? (u < 0.4 ? "pubPush" : u < 0.7 ? "pubJeer" : "pubFist") : back && h01(i, 9, 156) < 0.7 ? null : u < 0.36 ? "pubJeer" : u < 0.6 ? "pubFist" : u < 0.7 ? "pubCheer" : null; }
     if (m.bar && m.press > 0.3 && m.stage === "confront" && arx[i] * Math.sin(m.face) + arz[i] * Math.cos(m.face) > -7 - 5 * h01(i, 6, 116)) return h01(i, 6, 149) < 0.75 ? "pubPush" : "pubJeer";
     if (act === ACT.push) return "pubPush";
-    return m.stage !== "disperse" && m.chantPulse > 0 || (m.top != null && atmp[i] > 1.35 - m.anger) ? "pubFist" : null;
+    return m.stage !== "disperse" && m.chantPulse > 0 || (m.top != null && atmp[i] > 1.35 - m.anger && ran(i, m, 4, 161) < 0.45) ? "pubFist" : null;      // (between the chants now one of the hot-headed, now another)
   }
   // his standing order, given again every step in the one he has (another system's is replaced, never written into)
   function orderTo(ped, x, z, speed, stop, face, strafe) {
@@ -3001,7 +3012,7 @@
       : aact[i] === ACT.ring && m.fight ? Math.atan2(m.fight.x - ax[i], m.fight.z - az[i]) + (m.him && m.him.guard ? Math.PI : 0)
       : aside[i] === 1 && lineOf(i) ? faceIn(lineOf(i), i)
       : (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront") ? faceOf(i, m) : ahd[i]);
-    if (R.cop && ped._post) { const p = ped._post, W = ped._fetch ? ped._fetch : CBZ.perimeter && CBZ.perimeter.sideWay ? CBZ.perimeter.sideWay(ped.pos.x, ped.pos.z, atx[i], atz[i]) : null; p.x = W ? W.x : atx[i]; p.z = W ? W.z : atz[i]; p.fx = Math.sin(face); p.fz = Math.cos(face); p.v = Math.max(1.2, vmax); const Lp = lineOf(i); p.relaxed = !(Lp && Lp.fireT > 0); return; }
+    if (R.cop && ped._post) { const p = ped._post, W = ped._fetch ? ped._fetch : CBZ.perimeter && CBZ.perimeter.sideWay ? CBZ.perimeter.sideWay(ped.pos.x, ped.pos.z, atx[i], atz[i]) : null; p.x = W ? W.x : atx[i]; p.z = W ? W.z : atz[i]; const Lp = lineOf(i), to = lineStand(i, m, Lp, ped, face, R); p.fx = Math.sin(to); p.fz = Math.cos(to); p.v = Math.max(1.2, vmax); p.relaxed = !(Lp && Lp.fireT > 0); return; }
     orderTo(ped, there ? ax[i] : atx[i], there ? az[i] : atz[i], there ? 0 : Math.min(vmax, vmax > 3 ? vmax : 1.6), 0.5, there ? face : undefined, false);
   }
   /* ---------------------------------------------------------------- WHAT THE CROWD DOES WHEN SOMETHING HAPPENS

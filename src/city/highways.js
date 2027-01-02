@@ -358,7 +358,7 @@
       const n = Math.max(1, Math.ceil(L / step));
       for (let k = (st.length ? 1 : 0); k <= n; k++) {
         const t = k / n;
-        st.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, s: s + L * t, seg: i, vtx: k === 0 || k === n });
+        st.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, s: s + L * t });
       }
       s += L;
     }
@@ -374,7 +374,6 @@
       tx /= tl; tz /= tl;
       p.tx = tx; p.tz = tz; p.nx = tz; p.nz = -tx;
       p.mit = 1 / Math.max(0.5, tx * t1x + tz * t1z);
-      p.turn = t0x * t1z - t0z * t1x;               // signed turn at this station (for banking)
       p.dn = (t1x - t0x) * p.nx + (t1z - t0z) * p.nz; // >0: the curve centre is on the +n side
     }
     return st;
@@ -532,7 +531,7 @@
     // before the late pass: queue; after it (a runtime road) or with no world
     // pipeline (tools): build at once against whatever world exists
     if (CBZ.addLandmass && !_lateDone) _pending.push(rec);
-    else buildNow(rec, (CBZ.city && CBZ.city.arena) || CBZ.city || null);
+    else { buildNow(rec, (CBZ.city && CBZ.city.arena) || CBZ.city || null); if (_sf.length > _sfN * SF) _sf = _sf.slice(0, _sfN * SF); }
     return rec;
   };
 
@@ -551,16 +550,17 @@
   //  country's own bank).
   // ============================================================
   const SURF_CELL = 32, SF = 14;
-  let _sf = new Float64Array(SF * 8192), _sfN = 0;
+  let _sf = new Float32Array(SF * 8192), _sfN = 0;
   let _sfFree = [], _sfLog = null;
   const _sfGrid = new Map();
   function sfKey(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }   // a small int out to 131 km
   function surfTri(a, b, c, stuff) {
-    const ax = a[0], az = a[2], bx = b[0], bz = b[2], cx = c[0], cz = c[2];
+    // (the corners rounded first, as they are kept: two triangles that share an edge still share it to the bit)
+    const f = Math.fround, ax = f(a[0]), az = f(a[2]), bx = f(b[0]), bz = f(b[2]), cx = f(c[0]), cz = f(c[2]);
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (!(Math.abs(d) > 1e-9)) return;                 // no plan area: a vertical face
     const id = _sfFree.length ? _sfFree.pop() : _sfN++;
-    if ((id + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(Math.max(8192, _sf.length / SF * 1.5)) * SF); g.set(_sf); _sf = g; }
+    if ((id + 1) * SF > _sf.length) { const g = new Float32Array(Math.ceil(Math.max(8192, _sf.length / SF * 1.5)) * SF); g.set(_sf); _sf = g; }
     const o = id * SF, F = _sf;
     const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minZ = Math.min(az, bz, cz), maxZ = Math.max(az, bz, cz);
     F[o] = minX; F[o + 1] = maxX; F[o + 2] = minZ; F[o + 3] = maxZ;
@@ -600,9 +600,9 @@
       if (x < F[o] || x > F[o + 1] || z < F[o + 2] || z > F[o + 3]) continue;
       const px = x - F[o + 4], pz = z - F[o + 5];
       const l1 = F[o + 6] * px + F[o + 7] * pz;
-      if (l1 < -1e-7) continue;
+      if (l1 < -1e-4) continue;                        // (the rows are kept as Float32: the slack road_joins' floor has)
       const l2 = F[o + 8] * px + F[o + 9] * pz;
-      if (l2 < -1e-7 || l1 + l2 > 1 + 1e-7) continue;
+      if (l2 < -1e-4 || l1 + l2 > 1 + 1e-4) continue;
       const y = l1 * F[o + 10] + l2 * F[o + 11] + (1 - l1 - l2) * F[o + 12];
       if (y > best) { best = y; _sfStuff = F[o + 13]; }
     }
@@ -2384,6 +2384,7 @@
       yield;
       if (CBZ.buildInterchanges) { try { yield* CBZ.stepped(CBZ.buildInterchanges, CBZ, [city]); } catch (e) { console.error("[interchange]", e); } }
       _sf = _sf.slice(0, _sfN * SF);                          // (every deck is laid: no room kept for more, surfTri makes its own)
+      _sfGrid.forEach(function (v, k) { _sfGrid.set(k, v.slice()); });
       yield;
       try { causewayMouthGantries(city); } catch (e) { console.error("[highways] gantries", e); }
       try { CBZ.highwayBendSigns = bendChevrons(); } catch (e) { console.error("[highways] bend signs", e); }

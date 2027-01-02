@@ -1506,7 +1506,7 @@
     yield; const w = function (a, b, k, share) { if (L[a] && L[b]) BK.weld(L[a], L[b], k * K, share == null ? 1 : share); };
     w("torso", "neck", 0.085); w("neck", "head", 0.05, 0.6); w("torso", "tail", 0.035); yield;
     w("torso", "leg0", 0.085, 0.55); w("torso", "leg1", 0.085, 0.55); w("torso", "leg2", 0.09, 0.8); w("torso", "leg3", 0.09, 0.8); yield;
-    const gone = new Set(), both = G.sewn = new Map(), skin = both.skin = [], at = new Map(); both.r = 0.045 * K;
+    const gone = new Set(), both = G.sewn = new Array(G.n), skin = both.skin = [], at = new Map(); both.r = 0.045 * K;
     for (const k in L) {
       BK.normals(L[k]);
       for (const v of L[k].V) if (v.h) { const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; v.nx = nx / l; v.ny = ny / l; v.nz = nz / l; }
@@ -1524,7 +1524,7 @@
           if (G.fu) { G.fu[n * 4] = v.fx; G.fu[n * 4 + 1] = v.fy; G.fu[n * 4 + 2] = v.fz; }
           for (let j = 0; j < 4; j++) { G.si[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2] : 0; G.sw[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0; }
         }
-        if (v.on && v.h > 0.02) both.set(n, [v.on[0].part, v.on[1], v.on[2], v.on[3], v.h]);      // (and each other's coat)
+        if (v.on && v.h > 0.02) both[n] = [v.on[0].part, v.on[1], v.on[2], v.on[3], v.h];      // (and each other's coat)
         if (v.in) gone.add(n);
       }
     }
@@ -1912,7 +1912,7 @@
       const fn = coatFn(D, C, (D.row.id.length * 977) ^ (coat.length * 131), collarHex);
       const both = sh.sewn;
       g = CBZ.loftKit.variant(sh.shape, both ? function (part, x, y, z, ca, sa, tag, t, aux, i) {
-        const c = fn(part, x, y, z, ca, sa, tag, t, aux), b = aux || tag ? null : both.get(i);
+        const c = fn(part, x, y, z, ca, sa, tag, t, aux), b = aux || tag ? null : both[i];
         return b ? mixHex(c, fn(b[0], x, y, z, b[1], b[2], "", b[3], 0), b[4]) : c;
       } : fn, sh.bs);
       const col = g.attributes.color.array;

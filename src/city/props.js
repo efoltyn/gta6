@@ -152,7 +152,7 @@
         a.push(r);
       }
     }
-    AIDX = { rects: rects, grid: grid, cell: CELL, claims: new Map() };
+    AIDX = { rects: rects, grid: CBZ.packMap ? CBZ.packMap(grid) : grid, cell: CELL, claims: new Map() };
   }
   CBZ.alleyIndex = alleyIndex;
 

@@ -213,7 +213,7 @@
         side: side, col: st.col, row: st.row,
         x: st.x, y: st.cushionY, z: st.z, yaw: 0,
         cushionH: Math.max(0.10, st.cushionY - ci.floorY), floorBelow: 0,
-        doorId: st.doorId || null,
+        doorId: st.doorId || null, gang: ci.gang || null,
         doorX: side * halfW, doorZ: zc,
         outX: side * (halfW + 0.92), outZ: zc + 0.02,
         hinge: { x: side * (halfW - 0.03), z: door ? door.z1 : zc + len * 0.5, len: len, y0: y0, y1: y1, belt: belt },
@@ -376,7 +376,7 @@
     return null;
   }
   function leafFor(veh, seat) {
-    if (!seat) return null;
+    if (!seat || seat.gang) return null;              // (a bus opens its own doors: city/buses.js)
     const f = frameOf(veh); if (!f) return null;
     const bag = f.userData._cbzDoorLeaves || (f.userData._cbzDoorLeaves = Object.create(null));
     const key = seat.doorId || seat.id;             // two seats, one door: one leaf
@@ -1370,6 +1370,48 @@
     const yw = ch.group.rotation.y, bp = by.pos; _chA.set(_chP.x - bp.x, 0, _chP.z - bp.z); if (_chA.lengthSq() < 1e-4) _chA.set(Math.sin(yw), 0, Math.cos(yw)); _chA.normalize();
     V.touch(by, { point: _chP, normal: _chN, along: _chA, kind: "palm", sustain: true, key: "car-head", step: false });
   }
+  /* THE WALK THROUGH A BUS, for whoever gets on or off one (moves_posture.js
+     V.way). The body says where its gangway is, how high its floor lies along
+     it (rises: [behind this z, this high]), which doors it has and the steps down from each (buses.js cabinInfo.gang). */
+  const SPREAD = [0.15, 1.25, -1.15, 2.1, -2.0, 0.7];
+  function gangWay(veh, seat, V, actor, opts) {
+    const G = seat.gang, floor = (z) => { let y = G.floor; for (const [r, up] of G.rises) if (z < r) y = up; return y; }, me = actor === CBZ.player, D = G.doors, kit = CBZ.busKit;
+    let di = 0; if (!seat.isDriver && seat.kind !== "driver" && D.length > 1 && !(me && !opts.alight)) for (let i = 1; i < D.length; i++) if (Math.abs(D[i].z - seat.z) < Math.abs(D[di].z - seat.z)) di = i;
+    const d = D[di], s = d.side, zc = d.z, hw = Math.abs(V.doorX), wheel = seat.kind === "driver";
+    const stand = wheel ? { x: seat.x - 0.32, z: seat.z } : { x: seat.x, z: seat.z + 0.36 }; stand.y = floor(stand.z);
+    const P = [{ x: V.S.x, y: V.S.y, z: V.S.z }, stand], put = (x, z) => { const a = P[P.length - 1]; for (const [r] of G.rises) if ((a.z - r) * (z - r) < 0) { const up = a.z < z ? 1 : -1; P.push({ x: G.x, y: floor(r - 0.16 * up), z: r - 0.16 * up }, { x: G.x, y: floor(r + 0.16 * up), z: r + 0.16 * up }); } P.push({ x: x, y: floor(z), z: z }); };
+    if (Math.abs(stand.x - G.x) > 0.12) put(G.x, stand.z);
+    const aisle = P.length - 1; if (Math.abs(stand.z - zc) > 0.15) put(G.x, zc);
+    for (const q of d.steps) P.push({ x: q[0], y: q[1], z: zc });
+    const sill = P.length - 1; P.push({ x: s * (hw + 0.42), y: 0, z: zc, g: true });
+    const lanes = veh._lanes || (veh._lanes = []), speed = () => (CBZ.pullOut ? CBZ.pullOut.speedOf(veh) : Math.abs(veh.v || 0)), L = lanes[di] || (lanes[di] = []);
+    const W = { pts: P, stand: 1, aisle: aisle, sill: sill, lane: L, row: seat.row, side: seat.x < 0 ? -1 : 1, off: Math.abs(seat.x - G.x),
+      pace: opts.alight ? (opts.victim || opts.fast || opts.hurry ? 2.5 : me ? 1.7 : 1.3) : opts.jack ? 2.3 : 1.6,
+      wait: wheel || me ? 0 : 0.25 + ((seat.row * 7 + Math.round(seat.x * 10) * 3 + 60) % 9) * 0.1,
+      moving: () => speed() > 1.2,
+      may: function () {
+        if (speed() > 1.2) return false; if (wheel || me) return true;
+        // (whoever wants the wheel has the front steps first)
+        return !(di === 0 && (pArc && pArc.car === veh && pArc.phase === "seq" || CBZ.pullOut && CBZ.pullOut.busy(veh)));
+      },
+      open: function () { return speed() <= 1.2 && (!kit || !kit.doorHold || kit.doorHold(veh, di, 0.9)); },
+      // where he stands when he is out: not on the one before him, and not in a wall
+      clear: function (pts) {
+        const q = pts[pts.length - 1], k = SPREAD[(L.n = (L.n || 0) + 1) % SPREAD.length];
+        q.x = s * (hw + (me ? 1.15 : 1.75)); q.z = zc + (me ? 0 : wheel ? 1.3 : k);
+        const a = V.toWorld(s * (hw + 0.42), 0, zc, {}), b = V.toWorld(q.x, 0, q.z, {}), y = ground(a.x, a.z), hit = {};
+        if (CBZ.sweepCircle && CBZ.sweepCircle(a, b, 0.3, y, y + 1.7, hit, { cars: true, skipCar: veh }) && hit.x != null) { const f = frameOf(veh).worldToLocal(_v.set(hit.x, y, hit.z)); q.x = s * Math.max(hw + 0.5, s * f.x); q.z = f.z; }
+        V.C = { x: q.x, z: q.z }; return ground(a.x, a.z);
+      } };
+    function ground(x, z) { const y = (veh.group && veh.group.position.y) || 0; return CBZ.floorAt ? (+CBZ.floorAt(x, z, y + 0.5) || 0) : y; }
+    V.C = { x: s * (hw + 1.5), z: zc }; P.push({ x: V.C.x, y: 0, z: V.C.z, g: true });
+    V.H = opts.jack ? { x: s * (hw + 0.55), z: zc - 1.05 } : { x: s * (hw + 0.62), z: zc }; V.yawH = -s * Math.PI / 2;
+    if (!opts.alight) {
+      P.pop(); P.push({ x: V.H.x, y: 0, z: V.H.z, g: true }); P.reverse(); W.stand = P.length - 2; W.aisle = P.length - 1 - aisle; W.sill = P.length - 1 - sill;
+    }
+    if (opts.waitMax) V.waitMax = opts.waitMax + 5;
+    V.way = W; V.beat = null; V.shut = null;
+  }
   function carSpec(veh, seat, actor, opts) {
     // A fallback cabin record can include a door hinge even on a kayak.
     // The road alighting animation would drag the player off the pontoon
@@ -1435,6 +1477,7 @@
     V.tied = !opts.alight && !!(ch.cuffed || actor.restraint);
     if (V.tied) { V.helper = HELPER.get(actor) || null; HELPV.set(actor, V); if (V.helper) V.H = { x: s * (halfW + 1.12), z: z0 - 0.05 }; }      // (he waits a step out from it: the man who opens it is at the handle)
     V.beat = doorBeat(actor, veh, seat, V);
+    if (seat.gang) gangWay(veh, seat, V, actor, opts);
     return V;
   }
 
@@ -1758,7 +1801,7 @@
       const r = alighting[i];
       const nm = MV && MV.carBeat ? MV.carBeat(r.ped) : null;
       if (!nm || r.ped.dead) { alighting.splice(i, 1); continue; }
-      if (r.car === car && r.doorId === doorId && (nm === "aopen" || nm === "aout" || (r.victim && nm === "astep"))) return true;
+      if (r.car === car && r.doorId === doorId && (nm === "wrise" && r.victim || nm === "wgo" && r.victim || nm === "aopen" || nm === "aout" || (r.victim && nm === "astep"))) return true;
     }
     return false;
   }
@@ -1776,7 +1819,7 @@
     releaseKeptDoor(car, doorId);
     const leaveOpen = !!opts.leaveOpen;
     const V = carSpec(car, seat, p, {
-      fast: !!opts.fast,
+      fast: !!opts.fast, hurry: !!opts.hurry,
       victim: !!opts.victim,
       leaveOpen: leaveOpen,
       // The armored cab floor sits more than a metre above the road.
@@ -1863,6 +1906,9 @@
     return false;
   }
   CBZ.boardingChooseSeat = choosePlayerSeat;
+  /* A PASSENGER GETS ON: to that seat, through the door, on his legs. commit() is
+     asked when he is in it. False: he did not set off. */
+  CBZ.boardingRide = function (car, seatId, commit) { return !pArc && !CBZ.player._pulledOut && beginPlayerArc(car, commit, seatId, false); };
 
   // ---- THE VERB ON THE DOOR ------------------------------------------------
   // One pinned label over the door you are at, in the words a person uses

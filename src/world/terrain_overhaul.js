@@ -1682,6 +1682,9 @@
       terrainTiles.push(tile);
     }
     const terrain = terrainTiles[0];
+    // Computed here (no bake): the bed asked one or two corners in each of thousands
+    // of coast tiles, ~5 MB that nobody asks again. Play fills what it needs.
+    if (!TB && CBZ.waterField && CBZ.waterField.forgetCoast) CBZ.waterField.forgetCoast();
     if (!TB && TSIG && CBZ.bakePut && TY.length === terrainTiles.length) {
       let ny = 0, nc = 0; for (const a of TY) ny += a.length; for (const a of TC) nc += a.length;
       const Y = new Float32Array(ny), C = new Float32Array(nc);

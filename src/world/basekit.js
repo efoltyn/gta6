@@ -794,17 +794,17 @@
       c.fillStyle = col || SURF.white; c.font = "bold " + Math.round(hm * sc) + "px sans-serif";
       c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(s, 0, 0); c.restore();
     };
-    // the land: dirt, with the cantonment and the airfield infield grassed
-    c.fillStyle = opt.dirt || SURF.dirt; c.fillRect(0, 0, cv.width, cv.height);
+    // the land: dirt, with the cantonment and the airfield infield grassed (wild: the country it stands in goes on up to its paving)
+    if (!opt.wild) { c.fillStyle = opt.dirt || SURF.dirt; c.fillRect(0, 0, cv.width, cv.height); }
     let seed = 7;
     const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     c.globalAlpha = 0.07;
-    for (let i = 0; i < 900; i++) { c.fillStyle = rnd() < 0.5 ? "#8a7754" : "#4f4532"; c.beginPath(); c.arc(rnd() * cv.width, rnd() * cv.height, (2 + rnd() * 9) * sc, 0, 7); c.fill(); }
+    if (!opt.wild) for (let i = 0; i < 900; i++) { c.fillStyle = rnd() < 0.5 ? "#8a7754" : "#4f4532"; c.beginPath(); c.arc(rnd() * cv.width, rnd() * cv.height, (2 + rnd() * 9) * sc, 0, 7); c.fill(); }
     c.globalAlpha = 1;
-    R(rect(-P.hx + 6, P.taxiway.z + 9, P.hx - 6, P.hz - 6), opt.grass || SURF.grass);                 // infield + overrun
-    R(rect(-P.hx + 52, -P.hz + 6, P.hx - 6, -7), opt.grass || SURF.grass);                             // cantonment lawns
+    if (!opt.wild) R(rect(-P.hx + 6, P.taxiway.z + 9, P.hx - 6, P.hz - 6), opt.grass || SURF.grass);                 // infield + overrun
+    if (!opt.wild) R(rect(-P.hx + 52, -P.hz + 6, P.hx - 6, -7), opt.grass || SURF.grass);                             // cantonment lawns
     c.globalAlpha = 0.25;
-    for (let z = -P.hz; z < P.hz; z += 12) R(rect(-P.hx, z, P.hx, z + 6), opt.grassL || SURF.grassL);
+    if (!opt.wild) for (let z = -P.hz; z < P.hz; z += 12) R(rect(-P.hx, z, P.hx, z + 6), opt.grassL || SURF.grassL);
     c.globalAlpha = 1;
     // pavements, in painting order
     const grass = opt.grass || SURF.grass, grassL = opt.grassL || SURF.grassL;
@@ -812,7 +812,7 @@
     ORDER.forEach(function (k) {
       P.pave.forEach(function (p) {
         if (p.kind !== k) return;
-        if (k === "grass") { R(p, grassL); c.globalAlpha = 0.35; for (let x = p.x0; x < p.x1; x += 8) R(rect(x, p.z0, x + 4, p.z1), grass); c.globalAlpha = 1; return; }
+        if (k === "grass") { if (opt.wild) return; R(p, grassL); c.globalAlpha = 0.35; for (let x = p.x0; x < p.x1; x += 8) R(rect(x, p.z0, x + 4, p.z1), grass); c.globalAlpha = 1; return; }
         R(p, p.tone || SURF[k] || SURF.concrete);
       });
     });
@@ -1547,13 +1547,14 @@
     const THREE = T();
     const K = { root: host.root, plan: P, out: { hangars: [], towers: [], tower: null, buildings: {} } };
     if (host.ground !== false && typeof document !== "undefined") {
-      const cv = paintGround(P, host.res || 2048, { dirt: host.dirt, grass: host.grass, grassL: host.grassL });
+      const cv = paintGround(P, host.res || 2048, { dirt: host.dirt, grass: host.grass, grassL: host.grassL, wild: host.wild });
       const tex = new THREE.CanvasTexture(cv);
       if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
       tex.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
       if (THREE.SRGBColorSpace && host.srgb) tex.colorSpace = THREE.SRGBColorSpace;
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * P.hx, 2 * P.hz), new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex }));
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * P.hx, 2 * P.hz), new THREE.MeshLambertMaterial(host.wild ? { color: 0xffffff, map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 } : { color: 0xffffff, map: tex }));
+      if (host.wild) plane.renderOrder = -20;             // (laid on the land, before all else that is see-through)
       plane.rotation.x = -Math.PI / 2;
       plane.position.y = (host.y || 0) + (host.groundLift || 0);
       plane.receiveShadow = true; plane.castShadow = false;

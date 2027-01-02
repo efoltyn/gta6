@@ -774,7 +774,7 @@
     L.plan = plan;
     yield* rest();
     // ---- graded strip + shoulders + blast pads + runway
-    PA.rect(0, 0, 2 * H + 2 * L.blast + 40, RW + L.strip, C.STRIP, 0.7);
+    if (!L.wild) PA.rect(0, 0, 2 * H + 2 * L.blast + 40, RW + L.strip, C.STRIP, 0.7);
     PA.rect(0, 0, 2 * H + 2 * L.blast, RW + 2 * REAL.shoulder, C.SHOULDER);
     PA.rect(0, 0, 2 * H, RW, C.RUNWAY);
     yield* rest();
@@ -4819,7 +4819,7 @@
     const L = {
       H: H0, RW: RW, taxiW: TW, taxiZ: spec.taxiZ,
       taxiX0: spec.taxiX0 != null ? spec.taxiX0 : -H0 + 20, taxiX1: spec.taxiX1 != null ? spec.taxiX1 : H0 - 20,
-      conns: spec.conns, holdZ: holdZ, blast: spec.blast != null ? spec.blast : 60, strip: spec.strip != null ? spec.strip : 70,
+      conns: spec.conns, holdZ: holdZ, wild: !!spec.wild, blast: spec.blast != null ? spec.blast : 60, strip: spec.strip != null ? spec.strip : 70,
       aprons: spec.aprons || [], paved: spec.paved || [], stands: stands, span: E.span,
       stand: SP, terminal: tplan,
       hsRoad: { x0: T.x0 - 20, x1: T.x1 + 20, z: SP.noseTipZ + 4, w: 6.4 },
@@ -4832,10 +4832,11 @@
     { yield* rest();
       const own = !(axis && spec.bounds);                // its own (turned) rectangle, which its fence encloses; or the bounds it was given
       const x0 = own ? X.x0 : B.minX - ap.x, x1 = own ? X.x1 : B.maxX - ap.x, z0 = own ? X.z0 : B.minZ - ap.z, z1 = own ? X.z1 : B.maxZ - ap.z;
-      // (ground: its lawns, where its land is not one rectangle)
-      for (const [a, b, c, d] of spec.ground || [[x0, z0, x1, z1]]) { yield* rest();
-        PA.box(a, b, c, d, spec.grass || C.GRASS);
-        if (!spec.grass) for (let z = Math.ceil(b / 28) * 28; z < d - 14; z += 28) PA.box(a, z, c, z + 14, C.GRASS_MOW, 0.07);      // (sand is not mown)
+      // (wild: no lawn is laid. It stands on the open land, and that land goes up to its concrete: whatever was painted over it
+      //  was another colour than the country round it, and ended in a straight line)
+      if (!spec.wild) {
+        PA.box(x0, z0, x1, z1, C.GRASS);
+        for (let z = Math.ceil(z0 / 28) * 28; z < z1 - 14; z += 28) PA.box(x0, z, x1, z + 14, C.GRASS_MOW, 0.07);
       }
       yield* P.paintField.steps(PA, ap, L); yield* rest();
       if (spec.paint) { try { spec.paint(PA, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }

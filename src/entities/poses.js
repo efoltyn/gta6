@@ -320,18 +320,19 @@
         elbow(J.la, -0.25, dt, 10);
       }
     },
-    // both arms up in a V, pumping
+    // both arms up in a V and down to the shoulders again
     pubCheer(ch, dt) {
       ch._pubT = (ch._pubT || 0) + dt;
-      const p = Math.sin(ch._pubT * 8 + (ch._pubPh || 0)) * 0.25;
-      crowdArms(ch, dt, -2.55 + p, 0.45, -2.55 - p, -0.45, -0.25, -0.25);
+      const w = ch._pubT * 5.5 + (ch._pubPh || 0), a = 0.5 + 0.5 * Math.sin(w), b = 0.5 + 0.5 * Math.sin(w - 0.5);
+      crowdArms(ch, dt, -1.45 - a * 1.2, 0.30 + a * 0.15, -1.45 - b * 1.2, -0.30 - b * 0.15, -1.45 + a * 1.25, -1.45 + b * 1.25);
     },
     // the chant: one fist punched up on the beat, the other arm at the side
     pubFist(ch, dt) {
       ch._pubT = (ch._pubT || 0) + dt;
       const b0 = Math.max(0, Math.sin(ch._pubT * 5 + (ch._pubPh || 0)));
       const beat = b0 * b0 * (3 - 2 * b0);              // eased, no kink at the bottom of the beat
-      crowdArms(ch, dt, -0.15, ch.armOutZ || 0.08, -2.25 - beat * 0.6, -0.12, -0.35, -1.1 + beat * 0.9);
+      // (and down to the chest between two: it used to rest over his head, and a crowd stood with one hand up)
+      crowdArms(ch, dt, -0.15, ch.armOutZ || 0.08, -0.95 - beat * 1.8, -0.12, -0.35, -1.95 + beat * 1.75);
     },
     // THE BULLHORN (a protest's leaders, city/mob.js), at his mouth in the right hand (entities/carry.js horn);
     // the free arm punches the beat of the chant
@@ -504,7 +505,9 @@
       if (speed > 0.2) crowdLean(ch, dt, 0.7, -0.2); else crowdWeight(ch, dt, -0.12, 0, 0.62, 0, -0.1);
     },
     pubDuck(ch, dt, speed) {
-      armsTo(ch, dt, 14, -2.3, 0.2, -0.8, -1.3, -2.3, -0.2, 0.8, -1.3);
+      // (bent low, the fists before the chin and going with the stride: nobody runs for his life with both hands on his head)
+      const s = speed > 0.2 ? Math.sin(ch.phase || 0) * 0.42 : 0;
+      armsTo(ch, dt, 14, -0.95 - s, 0.15, 0.16, -1.85 + s * 0.3, -0.95 + s, -0.15, -0.16, -1.85 - s * 0.3);
       if (speed > 0.2) crowdLean(ch, dt, 0.5, 0.15); else crowdWeight(ch, dt, -0.08, 0, 0.46, 0, 0.2);
     },
     // explicit neutral (defensive no-op; setCharPose maps "stand" -> null so the

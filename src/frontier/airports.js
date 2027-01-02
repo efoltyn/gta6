@@ -15,19 +15,18 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.reserved||!F.routes)return;
-  // grass: what grows on the land round it (without it: the green of the other world's lawns, a square of it in the sage)
   // yaw: the terminal looks to local +z. PI north, PI/2 east, -PI/2 west. link: where along the kerb the road comes in; road: to where
   const Q=[
-    {id:"air-juniper",name:"Juniper International",city:"Juniper",code:"JNP",x:-600,z:-230,yaw:Math.PI,link:-100,road:-700,hub:true,grass:0x4a4c33},
-    {id:"air-copper",name:"Copper Bend Airport",city:"Copper Bend",code:"CPB",x:1550,z:2445,yaw:Math.PI,link:0,road:1900,grass:0xa8875a,wind:1},
-    {id:"air-southport",name:"Southport Airport",city:"Southport",code:"SPT",x:-1870,z:1338,yaw:-Math.PI/2,link:-48,road:-2400,wind:1,grass:0x4a4c33},
+    {id:"air-juniper",name:"Juniper International",city:"Juniper",code:"JNP",x:-600,z:-230,yaw:Math.PI,link:-100,road:-700,hub:true},
+    {id:"air-copper",name:"Copper Bend Airport",city:"Copper Bend",code:"CPB",x:1550,z:2445,yaw:Math.PI,link:0,road:1900,wind:1},
+    {id:"air-southport",name:"Southport Airport",city:"Southport",code:"SPT",x:-1870,z:1338,yaw:-Math.PI/2,link:-48,road:-2400,wind:1},
   ];
   const EX={x0:-535,x1:535,z0:-92,z1:322},LIVERY=[0x2d5fb0,0xb33636,0x1f7a4d,0xc78a1f],L=F.airports=[],COUNT=8;
   if(F.places[16])Q.push({id:"air-dawn",name:"Port Dawn Airport",city:"Port Dawn",code:"PDN",x:6075,z:-1385,yaw:0,link:-180,wind:0,short:true});
   const W=(q,lx,lz)=>{const c=Math.cos(q.yaw),s=Math.sin(q.yaw);return{x:q.x+lx*c+lz*s,z:q.z-lx*s+lz*c};};
   // ---------------------------------------------------------------- a field, in its own metres: the runway along x, the terminal at +z
   const spec=q=>({
-    id:q.id,name:q.name,subtitle:"Airport",code:q.code,city:q.city,hub:!!q.hub,biome:"airport",x:q.x,z:q.z,yaw:q.yaw,grass:q.grass,
+    id:q.id,name:q.name,subtitle:"Airport",code:q.code,city:q.city,hub:!!q.hub,biome:"airport",x:q.x,z:q.z,yaw:q.yaw,wild:true,
     runway:{len:900,w:45},taxiZ:95,taxiX0:-430,taxiX1:430,conns:[-420,0,420],extent:EX,kerbZ:262,kerbRoad:false,
     terminal:{x0:-90,x1:90,z0:210,z1:250,levels:1,islands:3,canopy:8,name:q.name,gateDoors:[19.6,31.6,43.6,55.6]},
     stands:[-72,-24,24,72].map((lx,i)=>({id:q.code+"-"+(i+1),num:String(i+1),lx})),parked:[],
@@ -56,7 +55,7 @@
      aeroplanes that come, and the terminal west of the President's garden, at the end of the town's Airport Road. */
   const SHORT={x0:-372,x1:372,z0:-32,z1:216},LAWN=[[-372,-32,372,139],[-305,139,-70,216]];
   const shortSpec=q=>({
-    id:q.id,name:q.name,subtitle:"Airport",code:q.code,city:q.city,biome:"airport",x:q.x,z:q.z,yaw:q.yaw,size:"narrowbody",ground:LAWN,
+    id:q.id,name:q.name,subtitle:"Airport",code:q.code,city:q.city,biome:"airport",x:q.x,z:q.z,yaw:q.yaw,size:"narrowbody",wild:true,
     runway:{len:700,w:30},blast:0,strip:30,papi:-1,taxiZ:54,taxiX0:-340,taxiX1:340,conns:[-325,0,325],extent:SHORT,kerbZ:184,kerbRoad:false,
     terminal:{x0:-270,x1:-90,z0:132,z1:172,levels:1,islands:3,canopy:8,name:q.name,gateDoors:[-160.4,-148.4,-136.4,-124.4]},
     stands:[-252,-204,-156,-108].map((lx,i)=>({id:q.code+"-"+(i+1),num:String(i+1),lx})),parked:[],
@@ -75,7 +74,7 @@
     R("runway",-350,-15,350,15);R("taxi",-340,42.5,340,65.5);for(const c of [-325,0,325])R("taxi",c-11.5,15,c+11.5,42.5);R("apron",-306,65.5,48,132);R("apron",66,65.5,120,98);R("road",150,65.5,186,98);R("concrete",-272,172,-88,178);R("lot",-300,178,-72,214);
     for(let x=-255;x<240;x+=50)R("mark",x,-.45,x+30,.45);for(const s of [-1,1])for(let i=-3;i<=3;i++)if(i){const a=s*344,c=s*314;R("mark",Math.min(a,c),i*3.8-.9,Math.max(a,c),i*3.8+.9);}
     b.push({kind:"terminal",x:-180,z:152-o,w:186,d:52},{kind:"tower",x:-60,z:126-o,h:20},{kind:"hangarside",x:93,z:117-o,w:44,d:36,h:14},{kind:"flat",x:168,z:110-o,w:26,d:20,h:6});
-    return{hx:372,hz:124,taxiway:{z:-124},pave:p,build:b,within:LAWN.map(([x0,z0,x1,z1])=>({x0,z0:z0-o,x1,z1:z1-o}))};
+    return{hx:372,hz:124,taxiway:{z:-124},pave:p,build:b};
   };
   // which way the lines go round, and where each stands (tools/airline-timetable.mjs: SOLVED)
   const AB=()=>L.map(a=>a.id);
@@ -88,13 +87,13 @@
       // (two pieces of level ground: the field, and what lies about the terminal. The road in is the town's own)
       const c=W(q,0,92);for(const [x0,z0,x1,z1] of LAWN){const m=W(q,(x0+x1)/2,(z0+z1)/2),hx=(x1-x0)/2,hz=(z1-z0)/2;F.reserved.push({id:q.id,kind:"airport",name:q.name,x:m.x,z:m.z,r:Math.hypot(hx,hz),hx,hz,flat:1});}
       L.push({id:q.id,q,spec:shortSpec(q),ap:null,rect:{minX:c.x-372,maxX:c.x+372,minZ:c.z-124,maxZ:c.z+124}});
-      (F.farPlans||(F.farPlans=[])).push({id:q.id,X:c.x,Z:c.z,yaw:q.yaw,ex:372,ez:124,P:farShort(q),dirt:0x5e6b3a});return;
+      (F.farPlans||(F.farPlans=[])).push({id:q.id,X:c.x,Z:c.z,yaw:q.yaw,ex:372,ez:124,P:farShort(q),light:true});return;
     }
     const s=spec(q),c=W(q,0,115),turned=Math.abs(Math.sin(q.yaw))>.5,hx=turned?207:535,hz=turned?535:207,k=W(q,q.link,275);
     F.reserved.push({id:q.id,kind:"airport",name:q.name,x:c.x,z:c.z,r:Math.hypot(hx,hz),hx,hz,flat:1});
     F.routes.push(turned?[Math.min(k.x,q.road),k.z,Math.max(k.x,q.road),k.z]:[k.x,Math.min(k.z,q.road),k.x,Math.max(k.z,q.road)]);
     L.push({id:q.id,q,spec:s,ap:null,rect:{minX:c.x-hx,maxX:c.x+hx,minZ:c.z-hz,maxZ:c.z+hz}});
-    (F.farPlans||(F.farPlans=[])).push({id:q.id,X:c.x,Z:c.z,yaw:q.yaw,ex:hx,ez:hz,P:farPlan(q),dirt:q.grass||0x5e6b3a});
+    (F.farPlans||(F.farPlans=[])).push({id:q.id,X:c.x,Z:c.z,yaw:q.yaw,ex:hx,ez:hz,P:farPlan(q),light:true});
   };
   F.airportAdd=q=>{plan(q);};
   for(const q of Q)plan(q);

@@ -55,7 +55,7 @@ DW.def(function () {
   function enter() { gate.classList.add("off"); G.state = "play"; DW.title = false; HUD.show(); C.show && C.show(true); if (!touch && C.lock) C.lock(); }
   function dive() { fresh(null); enter(); G.first = 3; }
   function resume() { fresh(load()); enter(); }
-  function title() { G.state = "title"; DW.title = true; fresh(null); const s = load(); door("Dead<br>Water", (s ? [["Continue", resume], ["New", dive, true]] : [["Dive", dive]]).concat([["Main menu", () => { location.href = "../index.html"; }, true]])); }
+  function title() { G.state = "title"; DW.title = true; fresh(null); const s = load(); door("Dead<br>Water", (s ? [["Continue", resume], ["New", dive, true]] : [["Dive", dive]]).concat([["Main menu", () => { location.replace("../index.html"); }, true]])); }
   const ENDS = { eaten: "Taken", drowned: "Drowned", bent: "The bends", sunk: "Lost with<br>all hands", gold: "Paid out" };
   G.over = function (why) { if (G.ended || G.state !== "play") return; G.ended = true; G.why = why; G.outT = why === "gold" ? 4.5 : why === "sunk" ? 4 : 2.6; };
   function overStep(dt) { if (!G.ended || G.state !== "play") return; G.outT -= dt; if (G.why !== "gold" && G.why !== "sunk") { me.wake = 1; } if (G.outT > 0) return; G.state = "over"; const s = load(); if (G.why === "gold") door(ENDS.gold, [["Keep diving", () => { G.ended = false; enter(); }], ["New", dive, true]]); else door(ENDS[G.why] || "Lost", [[s ? "Back to the dock" : "Dive again", s ? resume : dive]].concat(s ? [["New", dive, true]] : [])); }

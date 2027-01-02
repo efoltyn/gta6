@@ -465,6 +465,13 @@
     S.opened++; S.openMs += performance.now() - t0;
     return a;
   }
+  /* WHOEVER ONLY ASKS A QUESTION OF IT reads a copy of his own and leaves it packed (opened, it stayed open for seconds or
+     minutes, longer each time). For reading, here and now: nothing written into it is kept, and it is not to be held on to
+     past the next yield. Not packed: null, read `array` as ever. */
+  function peek(h) {
+    const s = h && h._cbzZ; if (!s || h._cbzCuts) return null;
+    return inHand(s) || decode(s, new Uint8Array(new ArrayBuffer(readBytes(s))));
+  }
   // Read-only inputs for a one-shot table upload. Each slot lasts until
   // the next shape. Never attach scratch to a mesh or expose it to gameplay.
   // Dynamic land cuts still take the normal mutable path.
@@ -1368,7 +1375,7 @@
   }
   // the pictures of morph targets on the card (tools/three/morph-texture.js): how many, and their bytes
   function morphs() { const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); return K && K.cbz && K.cbz.morphs ? K.cbz.morphs() : null; }
-  CBZ.held = { stats: S, store: shelf, size: size, drop: drop, morphs: morphs, probe: probe, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { packed: packedN, pieces: shelf.stats.pieces, gaps: shelf.stats.dead / 1048576, moved: shelf.stats.moved / 1048576, decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  CBZ.held = { stats: S, store: shelf, size: size, drop: drop, morphs: morphs, probe: probe, open: open, peek: peek, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { packed: packedN, pieces: shelf.stats.pieces, gaps: shelf.stats.dead / 1048576, moved: shelf.stats.moved / 1048576, decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };

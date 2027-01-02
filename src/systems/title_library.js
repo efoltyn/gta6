@@ -173,7 +173,7 @@
     if (start && LS) { LS.go(scene(), to); return; }
     busy(true); clearTimeout(leaving); clearTimeout(jump);
     leaving = setTimeout(stay, 9000);                      // (no line: the button comes back)
-    jump = setTimeout(function () { location.href = to; }, 30);   // (its picture is on the screen before the page goes)
+    jump = setTimeout(function () { CBZ.goPage(to); }, 30);   // (its picture is on the screen before the page goes)
   }
   function stay() { clearTimeout(leaving); leaving = 0; busy(false); }
   function press() { play.click(); }

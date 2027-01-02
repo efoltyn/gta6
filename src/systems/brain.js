@@ -492,11 +492,12 @@
     }
     hashFrame = frame; hashDirty = false;
   }
-  const _near = [];
-  // every registered brain within r of (x,z), into out (a reused buffer)
+  const _near = [], lent = [];
+  // every registered brain within r of (x,z), into out (a reused buffer: good until the next tick, clear() below)
   function near(x, z, r, out) {
     out = out || _near;
     out.length = 0;
+    if (lent.indexOf(out) < 0) lent.push(out);
     rebuild();
     const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL);
     const z0 = Math.floor((z - r) / CELL), z1 = Math.floor((z + r) / CELL);
@@ -511,6 +512,11 @@
       }
     }
     return out;
+  }
+  // nobody is kept by a list that was only borrowed: the last crowd anybody had looked round in stood whole in these
+  function clear() {
+    for (const L of lent) L.length = 0;
+    if (hashDirty) for (const L of bucketList) L.length = 0;
   }
 
   /* ================================================================ PERCEPTION
@@ -2705,13 +2711,13 @@
   /* ================================================================ LIFECYCLE */
   function clock(t) {
     if (typeof t === "number") { T = t; clockSet = true; clockWall = wallNow(); }
-    frame++;
+    frame++; clear();
     pumpReports();
     return T;
   }
   function update(dt) {
     if (!clockSet) T += dt || 0;
-    frame++;
+    frame++; clear();
     pumpReports();
     moraleTick(dt || 0);
   }
