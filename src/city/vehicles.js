@@ -4272,7 +4272,7 @@
     this._morgueScene = this._fow = this._fowX = this._fowZ = this._isMarineHull = this._wiWet = this._wiY = this._midWait = this._seatHeld =
     this._builds = this._nextJ = this._nextJDir = this._nextJR = this._offJ = this._offJR = this._threadBuf = this._route = this._parkFarHold =
     this._thinks = this._axle = this._foe = this._cabD = this._cabWas = this._fleetId = this._lawOrigin = this._mcHp = this._motorcade =
-    this._shutIn = undefined;
+    this._shutIn = this._goJob = undefined; this._born = CBZ._matrixOwnStamp;
     if (!SAFARI) {
       this.mods = this.style = this._smoking = this._rrDrive = this._drivebyInRange = this._driveby = this._smkT = this._occRigged = this._crewIn =
       this._roll = this._tankHp = this._playerCarFeel = this._fluid = this._fuel = this._isFuelTanker = this._tankLeaks = this._tankExploded =
@@ -4739,7 +4739,28 @@
     if (n) { try { rebuildCarGrid(); } catch (e) {} }
     return n;
   };
-  CBZ.cityScrapCar = function (car) {
+  /* A CAR SOMEBODY SEES DOES NOT GO BEFORE HIS EYES. Whoever was done with one (a delivery, a convoy that was over, a car just
+     sold) took it out by a clock or a distance, and it blinked out at the kerb. It stands there, or drives on as it did, until
+     nobody sees it; taken or bought by him meanwhile, it is his. (made in this very step, or drawn nowhere: gone at once) */
+  function seenCar(car, anywhere) {
+    if (!anywhere && g.mode !== "city" || g.state !== "playing" || CBZ.cardUp || !CBZ.unseen || !car.pos || car._born === CBZ._matrixOwnStamp) return false;
+    let o = car.group;
+    if (car._deferred || car._shed) { if (!(CBZ.farForms && CBZ.farForms.has(car))) return false; }
+    else if (!car._proxy) for (; !o || !o.isScene; o = o.parent) if (!o || !o.visible) return false;
+    return !CBZ.unseen({ x: car.pos.x, y: car.pos.y || 0, z: car.pos.z, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 });
+  }
+  CBZ.cityCarGone = function (car, out) {
+    if (!car || car._goJob) return !!car;
+    if (car.player || !seenCar(car)) { out(car); return true; }
+    const owned = car.owned, stolen = car.stolen;
+    car._goJob = CBZ.unseen({ get x() { return car.pos.x; }, get y() { return car.pos.y || 0; }, get z() { return car.pos.z; }, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 }, function () {
+      car._goJob = null;
+      if (!car.player && !(car.owned && !owned) && !(car.stolen && !stolen)) out(car);
+    });
+    return true;
+  };
+  CBZ.cityScrapCar = function (car) { return !!car && !car._scrapped && CBZ.cityCarGone(car, scrapCar); };
+  function scrapCar(car) {
     // (one that has no body gets none now, only to lose it: a tenth of a second)
     if (car && (car._deferred || car._shed)) { if (car._proxy && CBZ.carInstances) CBZ.carInstances.release(car); leaveSleep(car); } else wakeCar(car);
     if (!car || car._scrapped) return false;
@@ -4773,7 +4794,7 @@
       });
     }
     return true;
-  };
+  }
 
   // ---- CUSTOM-VISUAL VEHICLE REGISTRATION ---------------------------------
   // Turn an already-built THREE.Group (emergency truck, farm tractor) into a
@@ -7036,24 +7057,25 @@
      of its own — it seats the wreck on the ground, asks crashdeform for the
      look, and turns the record into scenery.
 
-     BUDGET: hard cap on live husks (oldest goes first, and it goes by the
-     ordinary disposal path), plus a lifetime, plus a "not while you are
-     watching" gate on the despawn. The cap is also what protects the ambient
+     BUDGET: a cap on live husks (the oldest nobody sees goes first; only at
+     twice the cap the farthest goes whoever looks), plus a lifetime, and it
+     goes only once nobody sees it. The cap is also what protects the ambient
      TRAFFIC POOL — traffic.js recycles far cars to keep the streets busy, and
      a husk is a car it can never recycle, so an uncapped graveyard would
      quietly empty the city.
      ============================================================ */
   const HUSK_MAX = 10;                       // live burnt-out wrecks
   const HUSK_LIFE = 165;                     // seconds before it is allowed to go
-  const HUSK_HARD = 420;                     // ...and the age at which it goes regardless
   const husks = [];
   function makeHusk(car) {
     if (!car || !car.group || !car.group.parent) return false;
     if (car._husk) return true;
-    // oldest first — reuses the ordinary teardown, so a retired husk is
-    // disposed exactly the way an exploded car always was
+    // the oldest nobody sees, by the ordinary teardown. (It was the oldest, seen or not: the eleventh car to burn
+    // in a street took the first out of it before your eyes.)
     while (husks.length >= HUSK_MAX) {
-      const old = husks.shift();
+      let i = husks.findIndex((h) => !h || h._reap || !seenCar(h, true));
+      if (i < 0) { if (husks.length < 2 * HUSK_MAX) break; i = 0; for (let k = 1; k < husks.length; k++) if (camD2(husks[k]) > camD2(husks[i])) i = k; }
+      const old = husks.splice(i, 1)[0];
       if (old && !old._reap) disposeCar(old);
     }
     car._husk = true;
@@ -7086,9 +7108,7 @@
     return true;
   }
   // Ticked from the SAME order-38 pass that already owns the reaper, so this
-  // adds no updater. A husk only leaves when it is old, out of sight and far
-  // enough away that its disappearance cannot be witnessed — with a hard
-  // ceiling so a wreck parked in the player's driveway still eventually goes.
+  // adds no updater. A husk only leaves when it is old and nobody sees it.
   // one that burnt out in somebody else's hands
   CBZ.cityCarHusk = function (car) { if (!car || car._husk) return; wakeCar(car); car.dead = car._exploded = true; car._onFire = car._smoking = false; if (!makeHusk(car)) disposeCar(car); };
   const HUSK_SMOULDER = 34;                  // seconds a fresh hulk keeps seeping
@@ -7106,11 +7126,7 @@
       }
     }
     if (car._huskT < HUSK_LIFE) return;
-    // 160 u is deliberately PAST the 150 u group-visibility cull the traffic
-    // loop applies, so a husk that retires here was provably not being drawn.
-    // Cheaper and quieter than CBZ.npcTransitionSafe, which would also pump
-    // the shared crowd-spawn guard counters that another audit is pinned on.
-    if (car._huskT < HUSK_HARD && nearCam(car, 160)) return;
+    if (seenCar(car, true)) { car._huskT = HUSK_LIFE - 1; return; }      // (asked again in a second)
     const i = husks.indexOf(car);
     if (i >= 0) husks.splice(i, 1);
     disposeCar(car);
@@ -7181,6 +7197,7 @@
       for (let i = all.length - 1; i >= 0; i--) if (all[i]._reap) all.splice(i, 1);
     }
   });
+  function camD2(car) { const cm = CBZ.camera.position, dx = car.pos.x - cm.x, dz = car.pos.z - cm.z; return dx * dx + dz * dz; }
   function nearCam(car, r) {
     const cm = CBZ.camera.position, dx = car.pos.x - cm.x, dz = car.pos.z - cm.z;
     return dx * dx + dz * dz < r * r;

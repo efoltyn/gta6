@@ -320,6 +320,7 @@
     // car, in the back of one. city/custody.js lets him out of the world (when
     // the car that took him leaves draw range) by opening this door itself.
     if (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(ped)) { if (CBZ.custody.blocked) CBZ.custody.blocked(ped, "unpost"); return false; }
+    if (CBZ.leave && CBZ.leave.later && CBZ.leave.later(ped, CBZ.cityUnpostNpc)) return true;      // (he is in view: he walks off first)
     try {
       if (ped._npcAttached && CBZ.npcLife && CBZ.npcLife.detach) CBZ.npcLife.detach(ped, { parent: arenaRoot() });
       unlift(ped);

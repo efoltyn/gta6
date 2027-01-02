@@ -376,6 +376,8 @@
       removeAttached(actor);
       return false;
     }
+    // (on his feet and in view: he walks off first. In a seat he goes with what he sits in)
+    if (!actor._npcAttached && !(opts && opts.force) && CBZ.leave && CBZ.leave.later && CBZ.leave.later(actor, function (a) { destroyCity(a); })) return true;
     removeAttached(actor);
     actor._npcAttached = null;
     if (actor._unit && CBZ.cityHomeRelease) {

@@ -1655,7 +1655,7 @@
       // business fit), so outfits.js redressPed knows to strip cast paint when
       // the body later reverts to an ordinary civilian. null = plain civilian.
       _castFit: _castFit, _fitSeed: fitSeed,
-      _spawnHidden: !!spawnHidden,
+      _spawnHidden: !!spawnHidden, _born: CBZ._matrixOwnStamp || 0,
       _rigSeed: _rigSeed,
     });
     if (ped._spawnHidden) ped.group.visible = false;
@@ -3109,7 +3109,12 @@
       if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach((x) => x && !x._shared && !x._cbzClothKey && x.dispose && x.dispose()); else if (!m._shared && !m._cbzClothKey && m.dispose) m.dispose(); }
     });
   };
-  CBZ.cityDespawnPed = removeVendor;
+  // (for everybody else: one in view walks off first, and a body in view lies where it lies until the corpse law takes it)
+  CBZ.cityDespawnPed = function (ped) {
+    if (!ped || CBZ.leave && CBZ.leave.later(ped, CBZ.cityDespawnPed)) return;
+    if (ped.dead && !ped.culled && !ped.collected && g.state === "playing" && !CBZ.cardUp && CBZ.cityPeds.indexOf(ped) >= 0 && CBZ.corpseMayReap && !CBZ.corpseMayReap(ped)) return;
+    removeVendor(ped);
+  };
   CBZ.cityPostVendor = postVendor;      // (city/shopnight.js: the keeper who comes in at his door, the one who comes down the stairs)
 
   /* ---- THE PHONE POPULATION BUDGET: the crowd nobody can see sleeps ------
