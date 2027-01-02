@@ -297,7 +297,7 @@
         // is correct for a hand-set sphere and a real prototype alike.
         const a = o.instanceMatrix && (CBZ.held && CBZ.held.peek(o.instanceMatrix) || o.instanceMatrix.array);
         const n = o.count | 0;
-        if (!a || !n) { b.dynamic = true; cacheable = false; }
+        if (!a || !n) { b.dynamic = true; cacheable = false; b.later = true; }      // (later: it cannot be told now)
         else {
           let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, maxY = -1e9, maxS = 0;
           for (let i = 0; i < n; i++) {
@@ -448,7 +448,7 @@
         if (!cheapC) { if (budgetObj.left <= 0) continue; budgetObj.left--; }
       }
       const cb = boundsFor(ch);
-      if (cb.dynamic) continue;
+      if (cb.dynamic) { if (!cb.later) giveBack(ch); continue; }
       judge(ch, cb, P, covers, RV, RB, parentKeepFar);
     }
   }
@@ -599,7 +599,7 @@
         }
       }
       const b = boundsFor(o);
-      if (b.dynamic) continue;
+      if (b.dynamic) { if (!b.later) giveBack(o); continue; }
       if (o.userData && o.userData.part && (o.position.x !== b.px || o.position.z !== b.pz)) {
         // a gate that slides along its wall is where it is now, and as far away as the wall (core/slice.js userData.part)
         b.x += o.position.x - b.px; b.z += o.position.z - b.pz; b.px = o.position.x; b.pz = o.position.z;
@@ -654,6 +654,14 @@
   function pointsAt() {
     const t = performance.now(); if (_pts && t - _ptsAt < 500) return _pts; _ptsAt = t;
     return _pts = (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360));
+  }
+  /* NO LONGER OURS TO JUDGE, SO NOT LEFT HIDDEN EITHER. A pool that was put away while it stood in one town and then got places in
+     another is measured anew, is too wide to cull, and nobody asked for it again: it was gone for good (the lids of the roof huts). */
+  function giveBack(o) {
+    if (!hidByUs.has(o)) return;
+    hidByUs.delete(o); o._cbzFarcullHid = false;
+    if (isCullDown(o)) return;
+    unpack(o); o.visible = true; shownAt.set(o, performance.now());
   }
   function judge(o, b, P, covers, RV, RB, parentKeepFar) {
     if (isCullDown(o)) {

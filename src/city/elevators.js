@@ -2427,9 +2427,13 @@
     return _rm.multiplyMatrices(b.group.matrixWorld, _rl.compose(_rp.set(x, y, z), _rq.setFromAxisAngle(_rY, Math.atan2(nx, nz)), _rs.set(sx || 1, 1, sz || 1)));
   }
   // the colour of its wall and what it is made of: the facade's own (the face next to the point, or the most of it)
+  const light = function (h) { return 0.3 * (h >> 16 & 255) + 0.59 * (h >> 8 & 255) + 0.11 * (h & 255); };
   function roofSkin(b, x, z) {
     const s = b.skin, K = CBZ.wallSkin && CBZ.wallSkin.KIND; let hex = s ? s.hex : null;
     if (s && x != null) { const e = [Math.abs(z + b.d / 2), Math.abs(z - b.d / 2), Math.abs(x + b.w / 2), Math.abs(x - b.w / 2)]; hex = s.faces[e.indexOf(Math.min(e[0], e[1], e[2], e[3]))]; }
+    // (a front of glass: most of it is the dark frame and the panels between the floors. Nobody builds the hut behind it in those: it
+    // stood black on a cream roof)
+    if (hex != null && !(s && s.pattern) && b.wallColor != null && light(hex) < 0.6 * light(b.wallColor)) hex = b.wallColor;
     return { hex: hex != null ? hex : b.wallColor != null ? b.wallColor : PH_RENDER, kind: !K ? 0 : hex != null && s.pattern === "brick" ? K.brick : hex != null && s.pattern === "ashlar" ? K.ashlar : K.render };
   }
   function hutUp(R, P, y0, shut) {
