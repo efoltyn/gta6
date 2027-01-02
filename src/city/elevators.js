@@ -212,6 +212,7 @@
     if (lf) leafs.forEach((L, i) => { L.im = lf; L.ii = i; });
     el.leafIM = lf;
     const rf = pool(roofLeafs.map((L) => L.m), "lift-roof-leafs");
+    el.roofIM = rf;
     if (rf) { rf.userData.liftRoof = true; roofLeafs.forEach((L, i) => { L.im = rf; L.ii = i; }); }
     el.btnIM = pool(btns.map((s) => s.btn), "lift-buttons");
     if (el.btnIM) btns.forEach((s) => { s.btnIn = true; });
@@ -745,13 +746,12 @@
            lift draws, its merged still meshes, its live pools and any live
            piece still drawing itself (a floor's own landing). Never an
            original a pool stands in for: those stay hidden, or the gate would
-           draw them over their own instances. Never the roof end's doors
-           (liftRoof): they are seen from every roof round it and from the
-           air, and stay drawn with the penthouse. */
+           draw them over their own instances. The roof end's doors go too:
+           the penthouse has its painted ones then (penthouseShut). */
         const gate = [];
-        for (const m of merged) if (m && !(m.userData && m.userData.liftRoof)) gate.push(m);
-        for (const im of [el.leafIM, el.btnIM, el.lampIM].concat(el.look || [])) if (im) gate.push(im);
-        live.forEach(function (m) { if (m.visible !== false && !(m.userData && m.userData.liftRoof)) gate.push(m); });
+        for (const m of merged) if (m) gate.push(m);
+        for (const im of [el.leafIM, el.roofIM, el.btnIM, el.lampIM].concat(el.look || [])) if (im) gate.push(im);
+        live.forEach(function (m) { if (m.visible !== false) gate.push(m); });
         el._liftMeshes = gate;
         el._liftVis = true;
       }
@@ -2040,6 +2040,7 @@
       if (want !== el._liftVis) {
         el._liftVis = want;
         for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = want;
+        penthouseShut(b, !want);
       }
     }
   }
@@ -2290,8 +2291,8 @@
      way to its far copy. Every one of a kind is a place in a pool (about 250
      bytes a house): the walls in the house's own colour and stuff, which
      core/wallskin.js draws as it draws the facade below, near and far alike;
-     what is fixed to them; and the shut door, which goes when the stair or the
-     lift hangs the one that opens. */
+     what is fixed to them; and the shut door, which goes when the stair hangs
+     the one that opens, and while the lift's own are drawn. */
   const ROOF_CAP = 96, ROOF_MS = 1.5;
   let roofRoot = null, roofPools = [], roofUp = [], roofOf = new WeakMap(), roofT = 0;
   // the penthouse's measures in the lift's own frame: lateral, inward from the wall's inner face, over the roof
@@ -2445,11 +2446,17 @@
     const m = roofAt(b, f.px - f.nx * wt + f.tx * spot.lat, b.h, f.pz - f.nz * wt + f.tz * spot.lat, -f.nx, -f.nz);
     // (a shade darker than the facade for the weathering a roof structure takes)
     A[0] = roofPut("penWall", S.kind, V, wt, m, _rc.setHex(S.hex).multiplyScalar(0.86).getHex()); A[1] = roofPut("penTrim", 0, V, wt, m, 0xffffff);
-    if (shut) A[2] = roofPut("penDoor", 0, V, wt, m, 0xffffff);
+    R.V = V; R.wt = wt; if (shut) A[2] = roofPut("penDoor", 0, V, wt, m, 0xffffff);
   }
   // the stair (the lift) of this house is built: its own door hangs there now, and the house stands where the real one came
   function hutBuilt(b, P, y0) { const R = roofRec(b); if (R) { R.askedHut = true; hutUp(R, P, y0, false); } }
   function penthouseBuilt(b, spot, wt) { const R = roofRec(b); if (R) { R.askedPen = true; penUp(R, spot, wt, false); } }
+  // the painted door where the lift's own is not drawn (liftsSeen: forty metres and more from the house), in the same place, shut as that one is
+  function penthouseShut(b, on) {
+    const R = b && b.group && roofOf.get(b.group), A = R && R.pen; if (!A || A[0] < 0 || on === A[2] >= 0) return;
+    if (!on) { roofOff(A[2]); A[2] = -1; return; }
+    const m = new THREE.Matrix4(); roofPools[Math.floor(A[0] / ROOF_CAP)].im.getMatrixAt(A[0] % ROOF_CAP, m); A[2] = roofPut("penDoor", 0, R.V, R.wt, m, 0xffffff);
+  }
   function roofRec(b) {
     const A = CBZ.city && CBZ.city.arena, root = A && A.root;
     if (!root || !b.group) return null;
