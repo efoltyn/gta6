@@ -231,6 +231,22 @@
     }
     return t;
   };
+  /* The tallest building standing within r of a point, by its own footprint
+     (topNear answers for whole 100 m squares: right for a route, wrong for a
+     place to come down, where one tower used to close every car park of its square) */
+  AS.roofNear = function (x, z, r) {
+    const W = off(); if (W) { x -= W.x; z -= W.z; } fresh();
+    const ix0 = Math.floor((x - r) / CELL), ix1 = Math.floor((x + r) / CELL), iz0 = Math.floor((z - r) / CELL), iz1 = Math.floor((z + r) / CELL); let t = 0;
+    for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+      const c = cells.get(key(ix, iz)); if (!c || c.top <= t) continue;
+      for (const q of c.list) {
+        if (q.top <= t) continue;
+        const dx = x - q.cx, dz = z - q.cz, a = Math.max(0, Math.abs(dx * q.co - dz * q.si) - q.hw), b = Math.max(0, Math.abs(dx * q.si + dz * q.co) - q.hd);
+        if (a * a + b * b < r * r) t = q.top;
+      }
+    }
+    return t;
+  };
   // tallest roof under an orbit ring of radius R, `pad` either side
   AS.ringTop = function (cx, cz, R, pad) {
     fresh();
