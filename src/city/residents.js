@@ -164,8 +164,9 @@
 
   // ---------------------------------------------------------------- the people
   /* WHO HAS TAKEN THE FLAT (city/housing.js leases the city's named people a storey and a door): he is the one who lives there */
+  // (his name is the flat's for good; he himself only as long as he is anywhere: clerks and guards who had long been let go stood here, body and all)
   const LEASE = new Map();
-  function lease(id, p) { if (p && p.name) LEASE.set(id, p); else LEASE.delete(id); }
+  function lease(id, p) { if (p && p.name) LEASE.set(id, { name: p.name, gender: p.gender, him: new WeakRef(p) }); else LEASE.delete(id); }
   /* WHOSE NAMES THEY HAVE. The towns of the Frontier have each their own share of skins (src/frontier/locals.js), so there the
      name is one of that people; anywhere else null, the whole country's mix. Skin, hair and face then follow the name (face). */
   function kin(h, p) {
@@ -179,7 +180,7 @@
     if (i >= 10) { const g = H(h.s, i, 0x551) < 0.5 ? "f" : "m"; return { id: h.id, name: of1(h.id + ":kid" + i, g, who(h, 0).name), gender: g, age: 6 + Math.floor(5 * H(h.s, i, 0x552)) }; }
     const pairNo = i >> 1, her = kin(h, pairNo);
     if (h.kind === "room") h = { id: h.id + ":" + Math.floor(today() / 3), bx: h.bx, bz: h.bz, u: h.u, floor: 0 };      // (three nights, and somebody else has it)
-    const L = i ? null : LEASE.get(h.id); if (L && L.name) return { id: h.id, name: L.name, gender: L.gender || "m", ped: L };
+    const L = i ? null : LEASE.get(h.id); if (L) { const p = L.him.deref(); if (p) { L.name = p.name; L.gender = p.gender; } if (L.name) return { id: h.id, name: L.name, gender: L.gender || "m", ped: p }; }
     const id = pairNo ? h.id + "#" + pairNo : h.id, U = { id: id, n: h.u | 0, floor: (h.floor | 0) + pairNo, her: her };
     const NB = CBZ.cityNeighbours, a = NB ? NB.who(h.bx, h.bz, U, once) : { name: null, gender: "m" }; if (!(i & 1)) return { id: h.id, name: a.name, gender: a.gender };
     const g = a.gender === "f" ? "m" : "f"; return { id: h.id, name: of1(id + ":other", g, a.name), gender: g };      // (the same as city/neighbours.js couple())
@@ -416,7 +417,7 @@
   const of_ = function (x, z, r) { return around(x, z).filter(function (h) { return Math.hypot(h.x - x, h.z - z) < r; }); };
   let setT = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(41.98, function (dt) {
-    if ((setT += dt || 0) < 2.5 || work || CBZ.game.mode !== "city") return; setT = 0; const P = CBZ.player && CBZ.player.pos, A = CBZ.city && CBZ.city.arena; if (!P || !A || !HOMES.length) return;
+    if ((setT += dt || 0) < 2.5 || work || CBZ.game.mode !== "city") return; setT = 0; for (const k of BODY.keys()) body(k); const P = CBZ.player && CBZ.player.pos, A = CBZ.city && CBZ.city.arena; if (!P || !A || !HOMES.length) return;
     const near = function (x, z) { return Math.abs(x - P.x) < 200 && Math.abs(z - P.z) < 200; };
     for (const l of A.shopLots || []) { const b = l && l.building, v = b && b.vendor; if (v && v.pos && near(l.cx, l.cz)) settle(v, "shop:" + cell(l.cx, l.cz), l.cx, l.cz); }
     for (const p of CBZ.cityStaffPosts ? CBZ.cityStaffPosts() : []) if (p.ped && !p.res && p.venue !== "fitout" && near(p.x, p.z)) settle(p.ped, "post:" + cell(p.x, p.z), p.x, p.z);
