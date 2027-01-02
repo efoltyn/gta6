@@ -3759,7 +3759,7 @@
       cop = st.ped;
       if (CBZ.carSeats && CBZ.carSeats.release) { try { CBZ.carSeats.release(car, item.slot); } catch (e) {} }
       if (cop._npcAttached && CBZ.cityUnseat) {
-        try { CBZ.cityUnseat(cop, { x: x, z: z, y: gy, state: "walk" }); } catch (e) {}
+        try { CBZ.cityUnseat(cop, { x: x, z: z, y: gy, door: true, state: "walk" }); } catch (e) {}
       }
       cop._inUnitSeat = null; CBZ.carSeatLeft(car, st, cop);
     } else {

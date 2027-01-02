@@ -5619,7 +5619,7 @@
     const wasSeated = !!(p.group && (p._npcAttached || p._occCar === c));
     const exitAt = { x: spot.x, z: spot.z, y: gy };
     if (p._npcAttached && CBZ.cityUnseat) {
-      try { CBZ.cityUnseat(p, { x: spot.x, z: spot.z, y: gy, state: p.dead ? "dead" : (opts.state || "walk") }); } catch (e) {}
+      try { CBZ.cityUnseat(p, { x: spot.x, z: spot.z, y: gy, door: true, state: p.dead ? "dead" : (opts.state || "walk") }); } catch (e) {}
     } else if (p.pos && p.pos.set) {
       p.pos.set(spot.x, gy, spot.z);
       if (p.group) { p.group.position.copy(p.pos); p.group.visible = !p._spawnHidden; }
@@ -6034,7 +6034,7 @@
     const spot = occDoorSpot(car, S && S.side < 0 ? -1 : 1, S ? S.row : 0, null, id);
     const gy = doorGround(car, spot.x, spot.z), attached = !!ped._npcAttached;
     if (attached && CBZ.cityUnseat) {
-      try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
+      try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, door: true, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
     } else {
       ped.pos.set(spot.x, gy, spot.z);
       if (ped.group) { ped.group.position.copy(ped.pos); ped.group.visible = !ped._spawnHidden; }

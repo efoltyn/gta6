@@ -454,6 +454,11 @@
         if (foot) { opts.x = foot.x; opts.z = foot.z; if (opts.ground == null) opts.ground = true; }
       }
     }
+    /* OUT OF A CAR SOMEBODY LOOKS AT, he opens his door and gets out (city/boarding.js), whoever put him out: he stood on the
+       pavement in one frame. opts.door: the caller sees to the door himself. */
+    const rc = a._npcAttached, id = rc && rc.anchor && rc.anchor.carSeat;
+    const car = id && !a.dead && !(a.ko > 0) && !opts.door && !opts.keepPose && opts.x != null && a.pos && Math.hypot(opts.x - a.pos.x, opts.z - a.pos.z) > 0.6 && CBZ.boardingAlight && CBZ.unseen && !CBZ.unseen({ x: a.pos.x, y: a.pos.y || 0, z: a.pos.z, r: 1.5, h: 1.8 })
+      ? (CBZ.cityCars || []).find(function (c) { return c && c.group && !c.dead && (c.group === rc.parent || c.group.userData.carVisual === rc.parent); }) : null;
     let left = false;
     const NL = CBZ.npcLife;
     try { if (NL && NL.detach) left = !!NL.detach(a, { state: opts.state || (a.dead ? "dead" : "walk") }); } catch (e) {}
@@ -465,6 +470,7 @@
       if (a.target && a.target.set) a.target.set(opts.x, 0, opts.z);
     }
     if (!a.dead) { a.speed = 0; a.pause = Math.max(a.pause || 0, 0.3); }
+    if (car) { try { CBZ.boardingAlight(a, car, id, { hurry: a.state === "flee" || a.state === "fight", exit: { x: a.pos.x, y: a.pos.y, z: a.pos.z } }); } catch (e) {} }
     return left;
   }
   CBZ.cityUnseat = cityUnseat;
