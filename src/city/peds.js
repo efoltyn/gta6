@@ -5857,6 +5857,7 @@
         // strict <, plus the roster-order tie-break the linear scan got for free
         if (dd < bd || (dd === bd && best && (p._gi | 0) < (best._gi | 0))) { bd = dd; best = p; }
       }
+      _scanBuf.length = 0;            // (nobody is kept by it who has left since)
     } else {
       _audit.linearFallbackCalls++;
       const peds = CBZ.cityPeds;
@@ -8480,6 +8481,7 @@
         const dx = p.pos.x - x, dz = p.pos.z - z;
         if (!p.dead && dx * dx + dz * dz < r2) out.push(p);
       }
+      _vNearBuf.length = 0;
       return out;
     }
     for (let i = 0; i < peds.length; i++) {
