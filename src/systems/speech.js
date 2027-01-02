@@ -325,6 +325,21 @@
     for (let k = 0; k < 8; k++) { let hit = null; for (const r of R) if (x + bw / 2 > r.left - 6 && x - bw / 2 < r.right + 6 && y > r.top - 6 && y - bh < r.bottom + 6 && (!hit || r.top < hit.top)) hit = r; if (!hit) return y; y = hit.top - 8; if (y - bh < 6) break; }
     return y - bh < 6 ? y0 : y;
   }
+  /* NO LINE LIES ON ANOTHER. Two who stand side by side and speak at once were read through each other (the crowd at the White
+     House gate). Whoever spoke first keeps his place, the next one's words stand above his, and come down again as he walks off. */
+  const taken = [];
+  function clearOf(s, x, y, bw, bh, dt, alpha, h) {
+    if (!bw || alpha < 0.05) return y;
+    const hit = (py) => taken.find((q) => q.s !== s && x + bw / 2 > q.l - 4 && x - bw / 2 < q.r + 4 && py > q.t - 3 && py - bh < q.b + 3);
+    let to = y, q;
+    for (let k = 0; k < MAX && (q = hit(to)); k++) to = q.t - 4;
+    if (to - bh < 4) { to = y; for (let k = 0; k < MAX && (q = hit(to)); k++) to = q.b + 4 + bh; if (to > h - 4) to = y; }      // (no room above: under it)
+    const lift = to - y;
+    s.lift = s.lift == null || !dt ? lift : s.lift + (lift - s.lift) * Math.min(1, dt * 14);
+    y += s.lift;
+    taken.push({ s, l: x - bw / 2, r: x + bw / 2, t: y - bh, b: y });
+    return y;
+  }
   function place(s, dt) {
     const cam = CBZ.camera;
     if (!cam) { s.el.style.visibility = "hidden"; return; }
@@ -422,6 +437,7 @@
       const hw = bw * scale / 2 + 8; x = hw * 2 < w ? Math.max(hw, Math.min(w - hw, x)) : w / 2;
       y = above(x, y, bw * scale, (s.el.offsetHeight || 0) * scale);
     }
+    y = clearOf(s, x, y, (s.el.offsetWidth || 0) * scale, (s.el.offsetHeight || 0) * scale, dt, alpha, h);
     s.el.style.visibility = "";
     s.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-100%) scale(" + scale.toFixed(2) + ")";
     s.el.style.setProperty("--a", alpha.toFixed(2));
@@ -444,8 +460,9 @@
       if (s.t >= s.life || (!s.phone && downed(s.spk))) { drop(i); continue; }
       if (s.t > s.life - 0.3 && !s.el.classList.contains("out")) s.el.classList.add("out");
       if (!s.phone) { const p = spot(s.spk); if (p) s.d = playerDist(p); }
-      place(s, dt);
     }
+    taken.length = 0;
+    for (let i = 0; i < live.length; i++) place(live[i], dt);
   }
 
   /* LONG AUTHORED LINES, SAID IN BREATHS. say() goes on by itself; a story

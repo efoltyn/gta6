@@ -1782,7 +1782,8 @@
       const lo = c.y0 != null ? c.y0 : -1e9, hi = c.y1 != null ? c.y1 : 1e9;
       if (hi < y + 0.3 || lo > y + 1.6) continue;
       // (a leaf is a few centimetres thick: it still has to land on a cell)
-      const door = c._bd || front.has(c) ? 2 : 1, R = door === 2 ? cell * 0.56 : PR;
+      // (and one that is swinging has a box of its own, systems/doorleaf.js: read as a wall, a half open door was no door)
+      const door = c._bd || c.doorLeaf || front.has(c) ? 2 : 1, R = door === 2 ? cell * 0.56 : PR;
       const ax = Math.max(0, Math.floor((c.minX - R - x0) / cell)), bx = Math.min(nx - 1, Math.ceil((c.maxX + R - x0) / cell));
       const az = Math.max(0, Math.floor((c.minZ - R - z0) / cell)), bz = Math.min(nz - 1, Math.ceil((c.maxZ + R - z0) / cell));
       for (let j = az; j <= bz; j++) for (let k = ax; k <= bx; k++) {
@@ -1904,9 +1905,15 @@
   function houseRoute(a, b, deep) {
     const ay = a.y || 0, by = b.y || 0;
     const leg = function (p, q, y) {
-      const L = planFloor(p, q, y, 7, 0.46) || planFloor(p, q, y, 7, 0.34) || planFloor(p, q, y, 22, 0.4) || planFloor(p, q, y, 45, 0.34) ||
+      const long = function (W) { let d = 0, c = p; for (const w of W) { d += Math.hypot(w.x - c.x, w.z - c.z); c = w; } return d; };
+      // (with his elbows out he found no gap between the sofa and the table, and went out into the corridor, round the
+      // room and in again by the other door: a long way round is looked at once more with the elbows in)
+      let thin = false, L0 = planFloor(p, q, y, 7, 0.46); const l0 = L0 ? long(L0) : 0, straight = Math.hypot(p.x - q.x, p.z - q.z);
+      if (L0 && l0 > straight * 1.5 + 3) { const L1 = planFloor(p, q, y, 7, 0.34); if (L1 && long(L1) < l0 * 0.75) { L0 = L1; thin = true; } }
+      if (!L0) { L0 = planFloor(p, q, y, 7, 0.34); thin = !!L0; }
+      const L = L0 || planFloor(p, q, y, 22, 0.4) || planFloor(p, q, y, 45, 0.34) ||
         (Math.hypot(p.x - q.x, p.z - q.z) < 2.5 ? [{ x: q.x, z: q.z }] : null);
-      return L ? L.map(function (w) { return { x: w.x, z: w.z, y: y, door: !!w.door }; }) : null;
+      return L ? L.map(function (w) { return { x: w.x, z: w.z, y: y, door: !!w.door, thin: thin }; }) : null;
     };
     // FROM ONE BUILDING TO ANOTHER (his office to your balcony, the Oval to
     // the Situation Room, the gate to the wing): out by its front door, over
@@ -1990,8 +1997,9 @@
       const q = w.pts[w.i];
       if (!q) { end(true); continue; }
       const last = w.i >= w.pts.length - 1, d = Math.hypot(p.pos.x - q.x, p.pos.z - q.z);
+      if (q.thin) { p._cr = 0.3; p._crT = CBZ.now || 0; }                   // (he goes through there as thin as he was planned: peds.js bodyR)
       if (q.door || (w.pts[w.i + 1] && w.pts[w.i + 1].door)) { const e = q.door ? q : w.pts[w.i + 1]; if (Math.hypot(p.pos.x - e.x, p.pos.z - e.z) < 3) { openDoorAt(e.x, e.z, q.y || 0, 1.3); pushFront(e.x, e.z, q.y || 0, 1.6); } }
-      if (w.best - d > 0.3) { w.best = d; w.stuck = 0; }
+      if (w.best - d > 0.3) { w.best = d; w.stuck = 0; } else if (w.stuck > 0.8 && CBZ.makeWay) CBZ.makeWay(p, q, dt);     // (whoever stands there steps aside)
       if (d < (q.stair ? 0.45 : last ? 0.55 : 0.6) && (!q.stair || Math.abs(p.pos.y - q.y) < 1.1)) {
         w.i++; w.best = Infinity; w.stuck = 0;
         const n = w.pts[w.i];
@@ -3155,7 +3163,31 @@
     });
     return pickOf(out, d, 3);
   }
+  /* THE PILE HE LEFT IS THE PILE HE COMES BACK TO. A folder is a thing with two answers in it and cannot be written down; which
+     ones lay there unsigned can, and whoever made them makes the same again (the day's own here, the politics' in politics.js).
+     Without it a Continue dealt him a new pile, and a bill that had been on the desk was gone and held up Congress for good. */
+  const openIdsNow = function () { return M.folders.filter(function (f) { return f.state === "closed" || f.state === "open"; }).map(function (f) { return String(f.m.id); }); };
+  let BACK = null;
+  const kept = CBZ.cityKeep ? CBZ.cityKeep("desk", function () {
+    return BACK || { v: 1, round: M.folderDay, open: openIdsNow(), counts: M.counts, base: M.base, flags: M.flags, morning: [M.morningDay, M.chiefDay, M.approvalMorning], decisions: M.decisions };
+  }) : function () {};
+  function deskIn() {
+    const v = kept(); if (v === undefined) return;
+    for (const f of M.folders) dropFolder(f);
+    M.folders = []; M.folderDay = -1; M.counts = { attacks: 0, protests: 0 }; M.missed.length = 0; M.decisions = 0;
+    BACK = v && v.v === 1 ? v : null; if (!BACK) return;
+    M.later.length = 0;                               // (nobody is sworn in again, or welcomed)
+    M.counts = v.counts; M.flags = v.flags || {}; M.base = v.base; M.morningDay = v.morning[0]; M.chiefDay = v.morning[1]; M.approvalMorning = v.morning[2]; M.decisions = v.decisions | 0;
+  }
+  function pileIn() {
+    const v = BACK, d = day();
+    if (v.round === round()) M.folderDay = v.round;
+    if (v.round === round()) for (const gen of [crisisFolder, secFolder, ecoFolder, peopleFolder]) { let m = null; try { m = gen(+((v.open.find(function (q) { return /^f:\w+:\d+$/.test(q); }) || "").split(":")[2] || d)); } catch (e) {} if (m && v.open.indexOf(String(m.id)) >= 0) { m.via = "folder"; m.expires = 1e9; offer(m); } }
+    BACK = null;
+    if (CBZ.politics && CBZ.politics.again) CBZ.politics.again(v.open);
+  }
   function pickOf(list, d, salt) {
+    if (BACK) return list.find(function (m) { return BACK.open.indexOf(String(m.id)) >= 0; }) || null;
     if (!list.length) return null;
     return list[Math.floor(h01(d * 7.13, salt, 5501) * list.length) % list.length];
   }
@@ -3189,6 +3221,7 @@
     };
   }
   function issueFolders() {
+    if (BACK && seated()) pileIn();
     const rd = round(), d = day();
     if (M.folderDay === rd) return;
     closeFolderDay();
@@ -3781,6 +3814,7 @@
     }
     wasCity = true;
     if (g.state !== "playing") return;
+    deskIn();
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !seated() && !WALKERS.length && !CARS.length && !ROOM.root) return;
     dt = Math.min(0.1, dt || 0);
     CLOCK += dt;
@@ -3805,7 +3839,8 @@
       if (!ROOM.root || ROOM.root.parent !== root || ROOM.builtFor !== CBZ.govComplexes || ROOM.key !== roomKey(rec)) buildRoom(rec);
       else ROOM.rec = rec;
     } else if (ROOM.root && (!rec || !root)) teardownRoom();
-    if (!ROOM.root) return;
+    // (whoever is shown a way is walked, and not only where there is an Oval Office: city/rescue.js runs to you through any house)
+    if (!ROOM.root) { if (WALKERS.length) tickWalkers(dt); return; }
 
     tickSpawn(dt);
     const hush = tickHush(dt);
@@ -3939,7 +3974,7 @@
     deskPoint: deskPoint,
     // the office's door and the walk through it (president_staff.js sends
     // its people in and out by these; systems/leave.js removes them unseen)
-    doorway: doorway, entryRoute: entryRoute, exitRoute: exitRoute, aisle: aisle, walkOut: walkOut, openDoorAt: openDoorAt,
+    doorway: doorway, entryRoute: entryRoute, exitRoute: exitRoute, aisle: aisle, walkOut: walkOut, openDoorAt: openDoorAt, pushFront: pushFront,
     // a spot a body can stand on this floor of the office (nothing within R, 0.45 m)
     standable: function (x, z, R) { const r = ROOM.rec || office(); return r ? clearLine({ x: x, z: z }, { x: x, z: z }, r.floorY, R || 0.45) : true; },
     // nobody gets through the gate just now (president_meet.js: they say so on the phone)

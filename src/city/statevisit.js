@@ -506,10 +506,10 @@
     }
     const H = HS(), h = V.head; if (CBZ.stateTrouble && !h?.role) CBZ.stateTrouble.look(V, s);
     if (V.phase === "ready") {
-      if (!h || !p || !seat() || atWar(V.cid) || HS().of(V.cid)?.sid !== p.sid) { dropGuard(true); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
+      if (!h || !p || !seat() || atWar(V.cid) || HS().of(V.cid)?.sid !== p.sid) { dropGuard(); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
       if (!V.told.soon) { V.told.soon = 1; tell(h.display + " of " + h.country + " is on the way from the airport, sir. You are expected at the foot of the steps."); }
       const there = left > 45 || made(k);
-      if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(true); end("shut"); } return; }
+      if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(); end("shut"); } return; }
       if (!there && (V.madeT = (V.madeT || 0) + s) < 20) return;
       V.hold = 0; V.madeT = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { tell(h.display + " has turned back at the airport, sir. There was no way through to us."); const G = V.guard; dropGuard(); end("road"); V.guard = G.filter(Boolean); } return;
     }

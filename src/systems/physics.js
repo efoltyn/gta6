@@ -4299,6 +4299,7 @@
     // ---- physical reactions: thrown / knocked down by a disaster, throw,
     //      push or blast. Reads the shared body state (grapple.js / body). ----
     const ph = player._phys;
+    if (ph && !player.dead && (ph.air || ph.down > 0) && CBZ.cityJump) CBZ.cityJump.shoved(ph.air ? ph : null);
     if (ph && !player.dead) {
       if (ph.fl > 0) ph.fl = Math.max(0, ph.fl - dt);
       if (ph.air) {
@@ -4451,7 +4452,8 @@
     // HANDS ON YOU (CBZ.verbs: a grab, the cuffs, an escort): the verb places
     // your body and your keys are the struggle (systems/arrest.js), not a walk
     const heldNow = !!(CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld());
-    if (heldNow) mx = mz = 0;
+    // (and he bears your weight: a minute on his shoulder was a minute's fall, and being set down killed you)
+    if (heldNow) { mx = mz = 0; player.vy = 0; player._fallPeak = 0; }
     // OFF HIS FEET (the rig's fall: tased, tackled, knocked down, and the
     // get-up after it): the body goes nowhere until the legs are under it.
     // The stun clock used to run out mid get-up and the stick walked a man

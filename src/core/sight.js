@@ -314,17 +314,96 @@
     return _sv.z >= -1.05 && _sv.z <= 1.05 && Math.abs(_sv.x) <= 1.3 && Math.abs(_sv.y) <= 1.4;
   };
 
-  /* ---- may a THING (a car, a plane) be set down or taken away there now? --
-     Off the picture, or where the haze has closed. Not CBZ.npcMintSafe: that
-     one is about people, who are drawn to some seventy metres, and calls
-     every place past that safe; a car at two hundred metres is fifteen
-     pixels long. `waited` (seconds): somebody who stands and stares for
-     that long gets the people's rule after all. */
-  CBZ.sightMayStand = function (x, z, r, waited) {
+  /* ---- CAN NOBODY SEE THIS SPOT? ------------------------------------------
+     A thing that comes into the world, goes out of it or is changed for another
+     while somebody plays (an event, a timer, a distance) asks here, and only then.
+
+       CBZ.unseen(what)        true | false, now
+       CBZ.unseen(what, fn)    fn() at once if so, else as soon as it is so.
+                               -> a job { done, t: seconds waited, off() }
+         in    CBZ.unseen(grp, () => root.add(grp));
+         out   CBZ.unseen(grp, () => root.remove(grp));
+       what: the thing itself (its box is taken; it need not hang in the world yet,
+       its own place is where it will stand), or a spot { x, z, y, r: half its
+       width (1), h: its height (2), waited }. A row of things is asked one by one.
+
+     Seen is: in the picture of this player or of a guest (net/networld.js), or close
+     enough to him that he only has to turn round (20 m and five times its size, 60 at
+     the most). Not seen is: behind the loading card; past the haze; smaller than a
+     point of the screen, through a scope too; or every part of it behind something an
+     eye does not go through (core/losgrid.js: no fence, no glass), from the lens and
+     from his head. While one waits "close" shrinks, in twenty seconds, to a few metres:
+     then he need only look the other way.
+
+     IT CAN TAKE FOR EVER: he stands there and looks at it. What the play needs comes
+     another way as well, carried in by somebody (city/president_public.js, the gate),
+     and whoever throws his world away calls off(). */
+  const UJ = [], _ub = THREE ? new THREE.Box3() : null, _uc = THREE ? new THREE.Box3() : null, _uv = THREE ? new THREE.Vector3() : null, _ud = THREE ? new THREE.Vector3() : null;
+  let _ur = null, _ut = 0;
+  function spotOf(w) {
+    if (w.isObject3D) {
+      // (a pool by where its copies stand: three's own box of an object, as this game builds it, measures the one shape at the pool's origin)
+      _ub.makeEmpty(); w.updateWorldMatrix(true, true);
+      w.traverse(function (m) {
+        const g = m.geometry; if (!g || !g.attributes || !g.attributes.position) return;
+        if (m.isInstancedMesh) { m.computeBoundingBox(); _uc.copy(m.boundingBox); } else { if (!g.boundingBox) g.computeBoundingBox(); _uc.copy(g.boundingBox); }
+        if (!_uc.isEmpty()) _ub.union(_uc.applyMatrix4(m.matrixWorld));
+      });
+      const a = _ub.min, b = _ub.max;
+      if (b.x >= a.x && isFinite(a.x + b.x + a.y + b.y + a.z + b.z)) return { x: (a.x + b.x) / 2, y: a.y, z: (a.z + b.z) / 2, r: Math.hypot(b.x - a.x, b.z - a.z) / 2, h: b.y - a.y };
+      w = w.getWorldPosition(_uv);
+    }
+    return { x: w.x, y: w.y != null ? w.y : CBZ.floorAt ? +CBZ.floorAt(w.x, w.z) || 0 : 0, z: w.z, r: w.r == null ? 1 : w.r, h: w.h == null ? 2 : w.h };
+  }
+  // all of it behind walls, for an eye there: its foot and its top, every two metres across
+  function walled(ex, ey, ez, q) {
+    const L = CBZ.losBlockers, dx = q.x - ex, dz = q.z - ez, d = Math.hypot(dx, dz);
+    if (!L || !L.length || !CBZ.losRaycast || d < q.r + 0.5) return false;
+    const n = Math.max(1, Math.min(6, Math.ceil(q.r / 2))), R = _ur || (_ur = new THREE.Raycaster());
+    for (let i = -n; i <= n; i++) for (let k = 0; k < 2; k++) {
+      const a = q.r * i / n; _uv.set(ex, ey, ez); _ud.set(q.x - dz / d * a - ex, q.y + q.h * (k ? 0.08 : 1) - ey, q.z + dx / d * a - ez);
+      const l = _ud.length(); R.set(_uv, _ud.multiplyScalar(1 / l)); R.near = 0; R.far = l - 0.05;
+      let cut = false; for (const h of CBZ.losRaycast(R, L)) { const m = h.object && h.object.material; if (!(m && (m.transparent || m.opacity < 1))) { cut = true; break; } }
+      if (!cut) return false;
+    }
+    return true;
+  }
+  function nobodySees(q, waited) {
+    const size = Math.max(2 * q.r, q.h), near = Math.max(q.r + 5, Math.min(60, 20 + 5 * size) * (1 - waited / 20));
     CBZ.sight();
-    if (eyeDist(x, z, 0) > S.far - 8 || !CBZ.sightCanSee(x, 1, z, r || 3)) return true;
-    return waited > 15 && !!CBZ.npcMintSafe && CBZ.npcMintSafe(x, z, 24);
+    if (CBZ.netSees && CBZ.netSees(q.x, q.z, near, q.y, S.reach, function (x, y, z) { return walled(x, y, z, q); })) return false;
+    const G = CBZ.game, cam = CBZ.camera, st = G && G.state, p = CBZ.player && CBZ.player.pos;
+    if (!cam || !_uv || !st || st === "title" || CBZ.cardUp || (st === "playing" && CBZ.openingShot)) return true;
+    const d = eyeDist(q.x, q.z, q.r), dp = p ? Math.hypot(q.x - p.x, q.z - p.z) - q.r : d;
+    if (d > S.reach || d > CBZ.sightPixelRange(size)) return true;
+    // in the lens's own frame: how far ahead, how far off its middle (a scope comes down in a moment: never narrower than the naked eye)
+    _uv.set(q.x, q.y + q.h / 2, q.z).applyMatrix4(cam.matrixWorldInverse);
+    const z = -_uv.z, R = Math.hypot(q.r, q.h / 2), tv = Math.tan(Math.max(70, cam.fov || 60) * Math.PI / 360) * 1.1;
+    if (z - q.r > S.far + 2 * Math.max(0, S.y)) return true;
+    const there = z > -R && Math.abs(_uv.x) < z * tv * (cam.aspect || 1.5) + R * 1.3 && Math.abs(_uv.y) < z * tv + R * 1.3;
+    if (!there && Math.min(d, dp) > near) return true;
+    return walled(S.x, S.y, S.z, q) && (!p || walled(p.x, (p.y || 0) + 1.6, p.z, q));
+  }
+  function runJob(J) {
+    if (!J.fn) return true;
+    if (!nobodySees(spotOf(J.what), J.t)) return false;
+    const fn = J.fn; J.fn = null; J.done = true;
+    try { fn(); } catch (e) { console.error("[unseen]", e); }
+    return true;
+  }
+  CBZ.unseen = function (what, fn) {
+    if (!fn) return nobodySees(spotOf(what), what.waited || 0);
+    const J = { what: what, fn: fn, t: 0, done: false, off: function () { J.fn = null; } };
+    if (!runJob(J)) UJ.push(J);
+    return J;
   };
+  // who waits is asked five times a second, three of them at a time; behind the card all of them
+  if (CBZ.onAlways) CBZ.onAlways(94.6, function (dt) {
+    if (!UJ.length || (_ut += dt) < 0.2) return;
+    if (CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp) for (const J of UJ) J.t += _ut;
+    _ut = 0;
+    for (let n = CBZ.cardUp ? UJ.length : Math.min(3, UJ.length); n > 0; n--) { const J = UJ.shift(); if (!runJob(J)) UJ.push(J); }
+  });
 
   /* ---- THE CROSSFADE: every near/far hand-over is a dithered fade ------
      Owner + research (2026-10-12): "every near/far switch is a CROSSFADE,

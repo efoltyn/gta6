@@ -2119,7 +2119,7 @@
       for (const z of [-0.43, 0.35]) box("fabric", 0.602, 0.14, 0.091, 0.375, -0.15, z);
       for (const x of [0.06, 0.69]) R.put("metal", KT.tube([[x, -0.2, -0.63], [x, -0.02, -0.52], [x, -0.02, 0.53], [x, -0.2, 0.62]], 0.017, 10, 6));
       box("panel", 0.455, 0.3, 0.118, 0.25, 0.52, zWall + 0.058);
-      R.put("screen", KT.xf(shows("match", new THREE.PlaneGeometry(0.335, 0.222)), 0.22, 0.52, zWall + 0.125));
+      R.put("off", KT.xf(new THREE.PlaneGeometry(0.335, 0.222), 0.22, 0.52, zWall + 0.125));      // (dark until somebody lies here: city/rescue.js draws his heart on it)
       for (let i = 0; i < 3; i++) box("clight", 0.024, 0.017, 0.01, 0.429, 0.46 + i * 0.048, zWall + 0.12);
     } else if (variant === "police" || variant === "news") {
       // Operator displays on the backs of the front seats.
@@ -2457,7 +2457,7 @@
     const out = yield* C.finishSteps();
     out.meta.body = H;
     out.meta.heli = { hubY: HUBY, R: Rr, vip: vip, wheels: wheels };
-    out.meta.cabin = { floorY: -0.5, seats: paxSeats, pilots: [{ x: -0.42, z: 1.55, id: "seat-captain", job: "pilot" }, { x: 0.42, z: 1.55, id: "seat-firstofficer", job: "co-pilot" }], cushion: 0.42, pilotCushion: 0.42 };
+    out.meta.cabin = { floorY: -0.5, seats: paxSeats, litter: variant === "medical" ? { x: 0.375, top: -0.087, z: -0.05, monitor: { x: 0.22, y: 0.52, z: zc1 + 0.143, w: 0.335, h: 0.222 } } : null, pilots: [{ x: -0.42, z: 1.55, id: "seat-captain", job: "pilot" }, { x: 0.42, z: 1.55, id: "seat-firstofficer", job: "co-pilot" }], cushion: 0.42, pilotCushion: 0.42 };
     out.meta.dims = { family: "light twin helicopter", length: 10.14 + 0.45, span: Rr * 2, height: 3.0, fuselage: 2.2 };
     return out;
   }

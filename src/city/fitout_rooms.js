@@ -381,7 +381,8 @@
   }
   /* THE SECOND PAGE: what a public hall and an office have written up. The departures are to the towns this map has. */
   const HCELL = { bail: [0, 384, 512, 192], terms: [512, 384, 192, 256], danger: [704, 384, 320, 192], eyes: [704, 576, 128, 192], lineup: [832, 576, 192, 128], docket: [0, 576, 256, 192], reception: [256, 576, 256, 64], triage: [256, 640, 256, 64], waiting: [256, 704, 256, 64],
-    keep: [512, 640, 192, 128], size: [832, 704, 192, 64], ward: [0, 768, 384, 256], refl: [384, 768, 256, 256], recall: [640, 768, 192, 256], hand: [832, 768, 192, 256] };
+    keep: [512, 640, 192, 128], size: [832, 704, 192, 64], ward: [0, 768, 384, 256], refl: [384, 768, 256, 256], recall: [640, 768, 192, 256], hand: [832, 768, 192, 256],
+    assembly: [0, 0, 192, 256], badge: [192, 0, 192, 256], memo: [384, 0, 192, 256], rota: [576, 0, 256, 192], spill: [832, 0, 192, 256], canteen: [576, 192, 256, 192] };
   const HUV = {}; for (const k in HCELL) { const c = HCELL[k]; HUV[k] = [(c[0] + 1.5) / 1024, 1 - (c[1] + c[3] - 1.5) / 1024, (c[0] + c[2] - 1.5) / 1024, 1 - (c[1] + 1.5) / 1024]; }
   function hallPage() {
     if (CBZ.fitoutDecalTex("hallpage")) return true;
@@ -404,6 +405,13 @@
     cell("refl", "#f2ecdc", function (W) { T("CLASSES", W / 2, 34, "bold 34px sans-serif", "#a83a2a"); ["MON  Boxing  6", "TUE  Lift  7", "WED  Spin  6", "THU  Boxing  6", "FRI  Lift  7", "SAT  Open  9"].forEach(function (t, i) { T(t, 22, 78 + i * 28, "21px monospace", "#2a2622", "left", W - 40); }); });
     cell("recall", "#eef4f2", function (W) { T("KEEP YOUR", W / 2, 34, "bold 24px sans-serif", "#1f6a5a"); T("SHOTS UP", W / 2, 62, "bold 28px sans-serif", "#1f6a5a"); x.fillStyle = "#1f6a5a"; x.save(); x.translate(W / 2, 140); x.rotate(-0.6); x.fillRect(-44, -9, 70, 18); x.fillRect(26, -2, 34, 4); x.fillRect(-60, -3, 16, 6); x.fillRect(-64, -13, 5, 26); x.restore(); rows(24, 200, W - 48, 3, 13, "#7a948c"); });
     cell("hand", "#e4f0f6", function (W) { T("WASH", W / 2, 38, "bold 40px sans-serif", "#1f4f7a"); T("YOUR HANDS", W / 2, 72, "bold 24px sans-serif", "#1f4f7a"); x.fillStyle = "#f0c8a4"; x.beginPath(); x.ellipse(W / 2 - 16, 146, 40, 18, 0.3, 0, 7); x.fill(); x.fillStyle = "#e0b088"; x.beginPath(); x.ellipse(W / 2 + 16, 152, 40, 18, -0.3, 0, 7); x.fill(); x.fillStyle = "#5aa4d8"; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(56 + i * 20, 112 - (i % 2) * 10, 5, 0, 7); x.fill(); } rows(24, 204, W - 48, 3, 13, "#7a94a8"); });
+    // an office's own board: where to gather, the badge, a memorandum, who is on leave, a wet floor, the canteen
+    cell("assembly", "#1f6a3a", function (W) { T("FIRE", W / 2, 32, "bold 40px sans-serif", "#fff"); T("ASSEMBLY POINT", W / 2, 66, "bold 20px sans-serif", "#fff"); x.fillStyle = "#fff"; for (const q of [[78, 142], [114, 142], [96, 136]]) { x.beginPath(); x.arc(q[0], q[1] - 20, 8, 0, 7); x.fill(); x.fillRect(q[0] - 8, q[1] - 10, 16, 34); } for (const e of [-1, 1]) for (const f of [-1, 1]) { const X = 96 + e * 72, Y = 142 + f * 42; x.beginPath(); x.moveTo(X - e * 32, Y - f * 20); x.lineTo(X - e * 30, Y - f * 2); x.lineTo(X - e * 12, Y - f * 20); x.fill(); } T("FRONT LAWN", W / 2, 222, "bold 24px sans-serif", "#fff"); });
+    cell("badge", "#f6f4ee", function (W) { x.fillStyle = "#1f3a6a"; x.fillRect(0, 0, W, 62); T("WEAR YOUR", W / 2, 22, "bold 22px sans-serif", "#fff"); T("BADGE", W / 2, 46, "bold 24px sans-serif", "#fff"); x.fillStyle = "#c9d2dc"; x.fillRect(56, 92, 80, 104); x.fillStyle = "#1f3a6a"; x.fillRect(56, 92, 80, 18); x.fillStyle = "#5a6a7a"; x.beginPath(); x.arc(96, 136, 13, 0, 7); x.fill(); x.fillRect(76, 151, 40, 18); x.fillRect(66, 178, 60, 5); x.fillRect(92, 76, 8, 16); rows(24, 214, W - 48, 3, 12, "#5a6470"); });
+    cell("memo", "#fdfcf6", function (W) { T("MEMORANDUM", W / 2, 26, "bold 21px serif", "#222"); x.fillStyle = "#222"; x.fillRect(16, 42, W - 32, 2); T("TO:  ALL STAFF", 18, 60, "14px serif", "#222", "left"); T("RE:  PARKING", 18, 80, "14px serif", "#222", "left"); rows(18, 104, W - 36, 10, 12, "#6a6a6a"); T("The Director", W - 18, 238, "italic 15px serif", "#1f3a6a", "right"); });
+    cell("rota", "#ffffff", function (W) { x.fillStyle = "#2a5a6a"; x.fillRect(0, 0, W, 34); T("ANNUAL LEAVE", W / 2, 18, "bold 22px sans-serif", "#fff"); for (let r = 0; r < 7; r++) { const y = 42 + r * 21; rows(8, y + 5, 52, 1, 10, "#4a4a4a"); x.strokeStyle = "#c2cace"; x.lineWidth = 1; for (let c = 0; c < 12; c++) x.strokeRect(68 + c * 15, y, 15, 18); x.fillStyle = ["#d88a3a", "#5a9a5a", "#4a7ab0"][r % 3]; x.fillRect(69 + ((r * 5) % 9) * 15, y + 2, 15 * (2 + r % 2) - 2, 14); } });
+    cell("spill", "#f2c832", function (W) { T("CAUTION", W / 2, 34, "bold 34px sans-serif", "#1c1a16"); x.fillStyle = "#1c1a16"; x.beginPath(); x.moveTo(96, 62); x.lineTo(160, 168); x.lineTo(32, 168); x.fill(); x.fillStyle = "#f2c832"; x.fillRect(90, 98, 12, 36); x.fillRect(90, 142, 12, 12); T("REPORT SPILLS", W / 2, 194, "bold 19px sans-serif", "#1c1a16"); T("AT ONCE", W / 2, 222, "bold 24px sans-serif", "#1c1a16"); });
+    cell("canteen", "#f4ecd8", function (W) { T("CANTEEN", W / 2, 24, "bold 25px serif", "#7a2a22"); ["MON  Meat loaf", "TUE  Chicken pie", "WED  Chili", "THU  Pot roast", "FRI  Fish"].forEach(function (t, i) { T(t, 24, 60 + i * 25, "18px serif", "#2a2622", "left", W - 40); }); });
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); CBZ.fitoutDecalTex("hallpage", t); return true;
   }
   /* THE LETTERED SIGNS of a public building: a cell to each, [the words, the ground, the letters]. A sign with nothing on it is
@@ -424,6 +432,8 @@
     const X = (i % 4) * 256, Y = (i >> 2) * 85; return [(X + 2) / 1024, 1 - (Y + 83) / 1024, (X + 254) / 1024, 1 - (Y + 2) / 1024];
   };
   // a sheet of it in a thin frame, its middle at height y
+  // a cork board in its frame, for whatever is pinned to it
+  const cork = function (P) { P.box(0, 1.15, 0.015, 1.3, 0.92, 0.02, 0xb08850); for (const e of [-1, 1]) { P.box(e * 0.66, 1.13, 0.02, 0.035, 0.96, 0.03, 0x6a4a30); P.box(0, e > 0 ? 2.07 : 1.13, 0.02, 1.35, 0.035, 0.03, 0x6a4a30); } };
   const hung = function (cellName, y, w, h, frame) { return function (P) { if (!hallPage()) return; if (frame != null) P.box(0, y - h / 2 - 0.02, 0.009, w + 0.05, h + 0.04, 0.016, frame); P.sheet(0, y, frame != null ? 0.017 : 0.003, w, h, "hallpage", HUV[cellName]); }; };
   const MENU = {
     cafe: ["COFFEE", [["Espresso", "2.50"], ["Flat white", "3.75"], ["Cappuccino", "3.75"], ["Filter", "2.00"], ["Mocha", "4.25"], ["Tea", "2.00"]], "FROM THE CASE", [["Croissant", "3.00"], ["Cinnamon bun", "3.50"], ["Banana bread", "3.00"], ["Toastie", "6.50"], ["Soup, bread", "6.00"]]],
@@ -721,7 +731,7 @@
     gilt: function (P) { P.box(0, 1.22, 0.02, 1.3, 1.0, 0.03, 0xa8843c); P.box(0, 1.26, 0.036, 1.22, 0.92, 0.012, 0xc8a452); P.box(0, 1.3, 0.044, 1.12, 0.84, 0.006, 0x9fb0b4); P.box(0, 2.2, 0.03, 0.34, 0.12, 0.04, 0xb8944a, { shape: "oct" }); },
     sconce: function (P) { P.box(0, 1.62, 0.02, 0.07, 0.24, 0.03, BRASS); P.bar(0, 1.68, 0.03, 0, 1.72, 0.13, 0.016, BRASS); P.cyl(0, 1.72, 0.14, 0.05, 0.14, 0xffe2ac, { glow: true, seg: 10, taper: 1.5 }); },
     slats: function (P, h) { P.box(0, 1.24, 0.02, 1.2, 0.98, 0.03, 0x2a1c14); const C = [0xd8b48c, 0xc89a62]; for (let i = 0; i < 6; i++) { P.box(-0.48 + i * 0.192, 1.3, 0.045, 0.16, 0.86, 0.016, C[i % 2], { mat: "wood" }); for (let k = 0; k < 4; k++) P.box(-0.48 + i * 0.192, 1.42 + k * 0.17, 0.0545, 0.05 + 0.04 * ((i * 3 + k) % 3) / 2, 0.02 + 0.06 * ((i + k) % 2), 0.002, k === 3 ? 0xa02a20 : 0x1c1612); } void h; },
-    notice: function (P) { P.box(0, 1.15, 0.015, 1.3, 0.92, 0.02, 0xb08850); for (const e of [-1, 1]) { P.box(e * 0.66, 1.13, 0.02, 0.035, 0.96, 0.03, 0x6a4a30); P.box(0, e > 0 ? 2.07 : 1.13, 0.02, 1.35, 0.035, 0.03, 0x6a4a30); } if (!page()) return; const N = ["note1", "note2", "lost", "note3", "poster3", "note2", "note1"]; for (let i = 0; i < 7; i++) { const x = -0.5 + (i % 4) * 0.33 + (i > 3 ? 0.12 : 0), y = i < 4 ? 1.83 : 1.42, w = 0.23 + (i % 3) * 0.02; P.sheet(x, y + (i % 2) * 0.03, 0.0262 + i * 0.0004, w, w * 1.3, "shoppage", UVR[N[i]]); P.box(x, y + (i % 2) * 0.03 + w * 0.58, 0.03, 0.016, 0.016, 0.01, i % 2 ? 0xc03028 : 0x2f6ab0); } },
+    notice: function (P) { cork(P); if (!page()) return; const N = ["note1", "note2", "lost", "note3", "poster3", "note2", "note1"]; for (let i = 0; i < 7; i++) { const x = -0.5 + (i % 4) * 0.33 + (i > 3 ? 0.12 : 0), y = i < 4 ? 1.83 : 1.42, w = 0.23 + (i % 3) * 0.02; P.sheet(x, y + (i % 2) * 0.03, 0.0262 + i * 0.0004, w, w * 1.3, "shoppage", UVR[N[i]]); P.box(x, y + (i % 2) * 0.03 + w * 0.58, 0.03, 0.016, 0.016, 0.01, i % 2 ? 0xc03028 : 0x2f6ab0); } },
     shelfpots: function (P) { P.box(0, 1.55, 0.11, 1.1, 0.03, 0.2, OAK, { mat: "wood" }); for (const e of [-1, 1]) P.box(e * 0.4, 1.43, 0.08, 0.02, 0.12, 0.15, IRON); for (let i = 0; i < 5; i++) { const x = -0.44 + i * 0.22; if (i % 2) { P.cyl(x, 1.58, 0.11, 0.055, 0.1, [0xc87a50, 0xe8e2d4][i % 4 === 1 ? 0 : 1], { seg: 9, taper: 0.75 }); for (let k = 0; k < 7; k++) { const a = k * 0.9; P.bar(x, 1.67, 0.11, x + Math.cos(a) * 0.1, 1.76 + 0.03 * (k % 3), 0.11 + Math.sin(a) * 0.07, 0.03, k % 2 ? 0x3a6a34 : 0x4f8040, { w: 0.012 }); } } else for (let k = 0; k < 3; k++) P.box(x + k * 0.03 - 0.03, 1.58, 0.11, 0.026, 0.18 + 0.02 * k, 0.14, [0x7a2a24, 0x35506a, 0xd8c89a][k]); } },
     trophies: function (P) { P.box(0, 1.6, 0.12, 1.0, 0.03, 0.22, WALNUT, { mat: "wood" }); for (const e of [-1, 1]) P.box(e * 0.38, 1.48, 0.08, 0.02, 0.12, 0.15, 0x3a2618); for (let i = 0; i < 4; i++) { const x = -0.36 + i * 0.24, k = 0.8 + (i % 3) * 0.16; P.box(x, 1.63, 0.12, 0.1, 0.05, 0.1, 0x2a1e18); P.cyl(x, 1.68, 0.12, 0.012, 0.08 * k, 0xd0a83c); P.cyl(x, 1.68 + 0.08 * k, 0.12, 0.05, 0.12 * k, 0xd0a83c, { seg: 10, taper: 0.45 }); for (const e of [-1, 1]) P.box(x + e * 0.055, 1.71 + 0.08 * k, 0.12, 0.012, 0.07, 0.012, 0xd0a83c); } },
   };
@@ -1328,10 +1338,11 @@
     const L = CIVIC[kind]; if (!L) return false; const W = R.x1 - R.x0, D = R.z1 - R.z0, small = W * D < 16, lamp = o && (o.color != null || o.i != null) && !small ? Object.assign({}, L.lamp, { color: o.color == null ? L.lamp.color : o.color, i: o.i == null ? L.lamp.i : o.i }) : L.lamp;
     ceiling(B, R, { ceil: small && L.ceil[0] === "open" ? ["plaster", 0xf0eee6] : L.ceil, lamp: small ? { kind: L.ceil[0] === "tbar" ? "panel" : "dome", module: 3.2, r: 4.0, i: 0.55, color: lamp.color } : lamp }, []); return true;
   }
-  // the partitions of this storey that stood before it was fitted out (interior_programs.js CBZ.stoodWall) are among its walls
-  function stood(B) {
-    for (const r of CBZ.stoodWalls ? CBZ.stoodWalls(B.b) : []) if (r.top > B.fy + 1.8 && r.top < B.ceil + 0.3 && B.runs.indexOf(r) < 0) { r.cased = true; B.runs.push(r); }
-  }
+  // walls of this storey that stood before it was fitted out are among its walls: those of its tenant's own rooms (games/government.js the council's)...
+  function joinRuns(B, list) { for (const r of list) if (r && r.top > B.fy + 1.8 && r.top < B.ceil + 0.3 && B.runs.indexOf(r) < 0) { r.cased = true; B.runs.push(r); } }
+  function tenantWalls(B) { if (B.k === 0 && B.lot && CBZ.councilWall) joinRuns(B, [CBZ.councilWall(B.lot)]); }
+  // ...and every partition written down with the house (interior_programs.js CBZ.stoodWall)
+  function stood(B) { if (CBZ.stoodWalls) joinRuns(B, CBZ.stoodWalls(B.b)); tenantWalls(B); }
   // ...and its walls: the shell's from inside, and both faces of every partition that goes up to the ceiling
   function civicWalls(B, kind) {
     const L = CIVIC[kind]; if (!L || !B.lining) return; stood(B); B.lining(L.wall);
@@ -1493,11 +1504,18 @@
     sign: function (P, m) { const U = signUV(m.n); if (!U) return; P.box(0, 1.56, 0.007, 0.36, 0.125, 0.014, 0x9a9ea2, { faces: P.sides(31) }); P.sheet(0, 1.6225, 0.0155, 0.34, 0.105, "signpage", U); },
     fire: function (P) { P.box(0, 1.1, 0.008, 0.34, 0.66, 0.014, 0xe9e6de, { faces: P.sides(31) }); fireBottle(P, 0); if (page()) P.sheet(0, 1.55, 0.0165, 0.24, 0.24, "shoppage", UVR.pull); },
     wanted: function (P) { if (page()) for (const e of [-1, 1]) { P.box(e * 0.26, 1.4, 0.01, 0.42, 0.56, 0.02, 0x2a2622, { faces: P.sides(31) }); P.sheet(e * 0.26, 1.68, 0.0215, 0.37, 0.5, "shoppage", e < 0 ? UVR.wanted : UVR.wanted2); } },
+    // an office's board: its own notices, not the corner shop's (ART.notice)
+    notice: function (P) {
+      cork(P); if (!hallPage()) return;
+      [["memo", -0.49, 1.8, 0.24], ["rota", -0.13, 1.84, 0.4], ["assembly", 0.27, 1.78, 0.25], ["badge", 0.52, 1.72, 0.2], ["canteen", -0.44, 1.38, 0.34], ["memo", -0.08, 1.44, 0.21], ["spill", 0.2, 1.39, 0.23]].forEach(function (q, i) {
+        const c = HCELL[q[0]], h = q[3] * c[3] / c[2]; P.sheet(q[1], q[2], 0.0262 + i * 0.0004, q[3], h, "hallpage", HUV[q[0]]); P.box(q[1], q[2] + h / 2 - 0.02, 0.03, 0.016, 0.016, 0.01, i % 2 ? 0xc03028 : 0x2f6ab0);
+      });
+    },
     // a bronze seal on a stone wall: two rings, a field, a star standing on it
     seal: function (P, m, B, yaw) {
       const FP = CBZ.fitoutProps, FK = CBZ.forms, R = m.r, f = FP.pen(B, m.x, m.z, yaw, { free: true }), y = m.y, n = phone() ? 28 : 44, BZ = 0x8a6a35, disc = function (z, dia, d, c) { f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: n }, dia, d, dia), Math.PI / 2, 0, 0) }, 0, y, z, 1, 1, 1, c, { mat: "paint" }); };
       disc(0.02, 2 * R, 0.04, BZ); disc(0.032, 1.84 * R, 0.04, 0x1f2c48); disc(0.038, 1.36 * R, 0.04, BZ); disc(0.046, 1.28 * R, 0.04, 0x2a3a5c);
-      f.form(FK.sheet("star5", 10, 1, function (u, v) { const i = Math.round(u * 10), a = Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.2 : 0.52) * v; return [Math.cos(a) * q, Math.sin(a) * q, 0.05 * (1 - v)]; }), 0, y, 0.068, 0xd0a24a, { mat: "paint" });
+      f.form(FK.sheet("star5", 10, 1, function (u, v) { const i = Math.round(u * 10), a = Math.PI / 2 - i * Math.PI / 5, q = (i % 2 ? 0.2 : 0.52) * v; return [Math.cos(a) * q, Math.sin(a) * q, 0.05 * (1 - v)]; }), 0, y, 0.068, 0xd0a24a, { mat: "paint" });
       for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6; f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: 5 }, 0.07 * R, 0.014, 0.07 * R), Math.PI / 2, 0, 0) }, Math.cos(a) * 0.8 * R, y + Math.sin(a) * 0.8 * R, 0.056, 1, 1, 1, 0xd0a24a, { mat: "paint" }); }
     },
   };
@@ -1622,6 +1640,6 @@
   for (const k of ["bistro", "chowder", "tavern", "noodle", "taqueria", "grill"]) GOODS[k] = { walls: [1], wallStart: 7.0, lanes: 0, cooler: 2, coffee: false, maxBays: 2, fromBack: true, warmer: false };
   const RETAIL = { lumber: 1, corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
-  CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
+  CBZ.fitoutRooms = { formOf: formOf, tenantWalls: tenantWalls, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
     goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, rug: carpetOf, hallOf: hallOf, stood: stood, hexesOf: hexesOf, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();

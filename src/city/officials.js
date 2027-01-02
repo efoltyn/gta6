@@ -1006,4 +1006,5 @@
       hydrateFromLedger();
     });
   }
+  (CBZ.cityLedgerKeepers = CBZ.cityLedgerKeepers || []).push(function () { return [].concat.apply([], Object.values((g.officials && g.officials.council) || {})); });
 })();

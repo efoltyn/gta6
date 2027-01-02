@@ -237,15 +237,17 @@
     const b = book(), back = renew(); if (S.tanks) back.fuel.forEach(function (i) { S.tanks.t[i].destroyed = false; S.tanks.t[i].detonateQueued = false; S.tanks.t[i].hp = 260; S.tanks.t[i].holes = 0; tank(i, true); });
     for (let i = 0; i < b.bunk.length; i++) { const k = S.bunk[i], q = b.bunk[i]; if (back.bunk.indexOf(i) >= 0 && k) { k.t.destroyed = k.t.detonateQueued = false; k.a = 0; k.open = false; ruin(k, false); leaves(k); } else if (k && !q.gone) { if (q.open) { openUp(k, false); k.a = 0; leaves(k); } k.told = false; q.broke = 0; if (KEEP[i]) for (let p = 0; p < q.left.length; p++) if (q.left[p] < 4) { q.left[p]++; break; } empty(k); } }
   }
+  // a new day mends ruins and tanks: none of them may be in view when it does
+  function restUnseen() { const K = S.tanks; return S.bunk.every(function (k) { return CBZ.unseen({ x: k.x, z: k.z, r: 13, h: 5 }); }) && (!K || CBZ.unseen({ x: K.o.cx + K.o.x, z: K.o.cz + K.o.z, r: 18, h: 8 })); }
   function tick(dt) {
     if (g().mode !== "city") return; const parts = CBZ.fortStoreParts, P = CBZ.player; if (!parts || !parts.length || !CBZ._militaryBase || !P || !P.pos) return; if (parts !== S.parts) { if (!parts.ready) return; take(parts); S.day = today(); }
     if (S.stood > 0 && (S.stood -= dt) <= 0 && CBZ.cityBaseStandTo) { try { CBZ.cityBaseStandTo(false); } catch (e) {} }
     popTick(dt);
     for (let i = 0; i < S.bunk.length; i++) { const k = S.bunk[i], to = k.open ? 1 : 0; if (k.a !== to && !k.t.destroyed) { k.a = to ? Math.min(1, k.a + dt / 1.6) : Math.max(0, k.a - dt / 1.2); leaves(k); } }
     if ((S.t -= dt) > 0) return; S.t = 0.5; wire();
-    for (let i = 0; i < S.bunk.length; i++) { const k = S.bunk[i], d = Math.hypot(P.pos.x - k.x, P.pos.z - k.z); if (!k.t.destroyed && k.open && !k.inside && d < 110) stock(k); else if (k.inside && (d > 160 || !k.open && k.a === 0)) empty(k); }
+    for (let i = 0; i < S.bunk.length; i++) { const k = S.bunk[i], d = Math.hypot(P.pos.x - k.x, P.pos.z - k.z); /* filled while its door is still shut on him, or the crates come into being behind the opening door */ if (!k.t.destroyed && !k.inside && (d < 30 || k.open && d < 110)) stock(k); else if (k.inside && (d > 160 || !k.open && k.a === 0 && d > 40)) empty(k); }
     openSeen(); for (let i = 0; i < S.lorries.length; i++) { const c = S.lorries[i]; if (c && c.dead && c._load && c._load.length) lorryLost(c); }
-    if (today() !== S.day && S.bunk.length && hidden(S.bunk[1].x, S.bunk[1].z) && Math.hypot(P.pos.x - S.bunk[1].x, P.pos.z - S.bunk[1].z) > 130) { S.day = today(); newDay(); }
+    if (today() !== S.day && S.bunk.length && hidden(S.bunk[1].x, S.bunk[1].z) && Math.hypot(P.pos.x - S.bunk[1].x, P.pos.z - S.bunk[1].z) > 130 && restUnseen()) { S.day = today(); newDay(); }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, tick);
   CBZ.fortStores = { rules: rules, ammo: ammo, fuel: fuel, book: book, lorry: lorry, LOAD: LOAD, open: function (i, on) { if (S.bunk[i]) openUp(S.bunk[i], on !== false); }, blow: function (i, you) { const k = S.bunk[i]; if (k && !k.t.destroyed && CBZ.fuelHazards && CBZ.fuelHazards.detonateTank) return CBZ.fuelHazards.detonateTank(k.t, { byPlayer: you !== false }); return false; },

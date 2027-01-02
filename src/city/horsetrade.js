@@ -71,7 +71,12 @@
     note(h.name + " is yours, by the gate." + (wild ? " Feed " + (h.sex === "mare" ? "her" : "him") + " first, ride later." : ""), 5); if (!name && CBZ.horsePapers) CBZ.horsePapers.open(h.id, { fresh: true }); return h;
   }
   // out of the pen and onto the road: whoever stood in the pen is the one who stands at the gate
-  function lead(d, h, key) { const s = d.shows.find((q) => q.key === key), at = d.gate; if (s) drop(d, s); const a = S.bringOut(h.id, at.x, at.z); if (a) { a.stay = true; if (a.group) a.group.rotation.y = 0; } h.where = "out"; h.at = { x: at.x, z: at.z }; }
+  function lead(d, h, key) { const s = d.shows.find((q) => q.key === key), at = d.gate, left = takeLeft(d, key); if (s) drop(d, s);
+    if (left) {                                       // (the one you rode is standing right there: that one is yours. The dealer's saddle comes off when nobody looks: stable.js dresses him)
+      left._stableTrial = false; left.stay = true; S.adoptActor(h, left); h.where = "out"; h.at = { x: left.pos.x, z: left.pos.z };
+      left._tackRig = CBZ.tack && CBZ.tack.horseOf(left.group) || null; if (left._tackRig && CBZ.unseen) CBZ.unseen(left.group, () => { if (S.actor(h.id) === left) left._tackRig = 0; }); return;
+    }
+    const a = S.bringOut(h.id, at.x, at.z); if (a) { a.stay = true; if (a.group) a.group.rotation.y = 0; } h.where = "out"; h.at = { x: at.x, z: at.z }; }
   const offer = (h, d) => S.round(S.worth(h) * (.74 + .16 * S.dice(S.mix(text(d.id), h.id * 7 + today()))()));
   function sell(d, id) { const h = S.get(id); if (!h) return 0; const v = S.sell(id, offer(h, d)); if (CBZ.sfx) CBZ.sfx("coin"); note(h.name + " sold for " + usd(v) + ".", 4); return v; }
   // yours that stand here or are in the yard's own boxes
@@ -83,20 +88,39 @@
   function tryOut(d, key) {
     const e = find(d, key), s = d.shows.find((q) => q.key === key); if (!e || trial || !CBZ.cityWildlifeSpawnAt) return false;
     const h = Object.assign({}, e.rec, { tack: { saddle: "saddle_trail", pad: "pad_red", bridle: "bridle_work" } });
-    const a = CBZ.cityWildlifeSpawnAt("horse", d.gate.x, d.gate.z, { horse: S.bodySpec(h) }); if (!a) return false;
+    const a = takeLeft(d, key) || CBZ.cityWildlifeSpawnAt("horse", d.gate.x, d.gate.z, { horse: S.bodySpec(h) }); if (!a) return false;
     Object.assign(a, { tamed: true, petName: h.name, _stableTrial: true, stay: true, horse: S.real(h, true), home: { x: d.gate.x, z: d.gate.z } });
     if (s) { s.H.group.visible = false; s.away = true; }
     trial = { d, key, a, rec: e.rec, t: 0, far: 0, up: false };
-    const P = CBZ.player.pos; P.x = d.gate.x + 1.3; P.z = d.gate.z; if (CBZ.cityMountAnimal) CBZ.cityMountAnimal(a);
+    const P = CBZ.player.pos; P.x = (a.pos ? a.pos.x : d.gate.x) + 1.3; P.z = a.pos ? a.pos.z : d.gate.z; if (CBZ.cityMountAnimal) CBZ.cityMountAnimal(a);
     say(d, "Bring " + (h.sex === "mare" ? "her" : "him") + " back here."); return true;
   }
   function trialEnd(back) {
     const T = trial; trial = null; if (!T) return;
     T.rec.seen.rode = 1; if (CBZ.cityMountedAnimal && CBZ.cityMountedAnimal() === T.a) CBZ.cityDismount();
-    T.a.tamed = false; if (!T.a._despawned && CBZ.cityWildlifeFree) CBZ.cityWildlifeFree(T.a);
-    const s = T.d.shows.find((q) => q.key === T.key); if (s) { s.away = false; s.H.group.visible = true; }
+    T.a.stay = true; LEFT.push({ d: T.d, key: T.key, rec: T.rec, a: T.a, t: 0 });      // (tame, as on the ride: a wild one walks off or bolts from you)
     if (back) { const r = S.lookOver(T.rec); if (r) note(cap(r.line) + ".", 3.4); }
   }
+  /* The one you handed back stands where you left him (still to be bought or ridden again) until nobody looks:
+     only then is he gone, and back in his pen when nobody looks there either. */
+  const LEFT = [];
+  function takeLeft(d, key) { const i = LEFT.findIndex((o) => o.d === d && o.key === key); if (i < 0) return null; const a = LEFT.splice(i, 1)[0].a; return a && !a._despawned && !a.dead ? a : null; }
+  function leftTick() {
+    for (let i = LEFT.length - 1; i >= 0; i--) {
+      const o = LEFT[i], s = o.d.shows.find((q) => q.key === o.key), a = o.a; o.t += .6;
+      // (up on him again: that is the ride round again, theft rule and all)
+      if (a && a.ridden && !trial) { LEFT.splice(i, 1); trial = { d: o.d, key: o.key, a, rec: o.rec, t: 0, far: 0, up: true }; continue; }
+      if (a && a.dead && !a._despawned) { LEFT.splice(i, 1); S.book().sold[o.key] = today(); if (s) drop(o.d, s); continue; }          // (he lies there: none like him in the pen)
+      if (a) {
+        if (!a._despawned) { a.stay = true; a.goTo = null; if (s) { s.x = a.pos.x; s.z = a.pos.z; } if (!CBZ.unseen({ x: a.pos.x, z: a.pos.z, y: a.pos.y || 0, r: 1.4, h: 2, waited: o.t }) || !free(a)) continue; }          // (the words are where he stands)
+        o.a = null; o.t = 0; if (s) { s.x = s.H.group.position.x; s.z = s.H.group.position.z; }
+      }
+      if (s) { if (!CBZ.unseen({ x: s.x, z: s.z, y: o.d.y || 0, r: 1.4, h: 2, waited: o.t })) continue; s.away = false; s.H.group.visible = true; }
+      LEFT.splice(i, 1);
+    }
+  }
+  function free(a) { a.tamed = false; const ok = !!CBZ.cityWildlifeFree && CBZ.cityWildlifeFree(a); if (!ok) a.tamed = true; return ok; }
+  const missing = (d, s) => s.gone || s.away && !LEFT.some((o) => o.a && o.d === d && o.key === s.key);          // (nobody stands where his words would be)
   function rideOff(T) {                               // horse theft
     trial = null; S.book().sold[T.key] = today(); const h = S.add(T.rec, "stolen"), at = T.a.pos; h.tack = { saddle: "saddle_trail", pad: "pad_red", bridle: "bridle_work" }; h.at = { x: at.x, z: at.z }; h.where = "out"; T.a._stableTrial = false; S.adoptActor(h, T.a);
     const s = T.d.shows.find((q) => q.key === T.key); if (s) drop(T.d, s);
@@ -182,7 +206,7 @@
 
   /* ---- A DEALER ------------------------------------------------------------ */
   function open(d) { close(d.id); d.shows = []; d.kept = new Map(); d.kind = d.kind || "sale"; d.cx = d.cells.reduce((s, c) => s + c.minX + c.maxX, 0) / d.cells.length / 2; d.cz = d.cells.reduce((s, c) => s + c.minZ + c.maxZ, 0) / d.cells.length / 2; DEALERS.set(d.id, d); return d; }
-  function shut(d) { if (trial && trial.d === d) trialEnd(false); for (const s of d.shows.slice()) drop(d, s); if (d.sheet) { d.root.remove(d.sheet.mesh); d.sheet.mesh.geometry.dispose(); d.sheet.mesh.material.dispose(); d.sheet.tx.dispose(); d.sheet = null; } d.on = false; }
+  function shut(d) { if (trial && trial.d === d) trialEnd(false); for (const s of d.shows.slice()) drop(d, s); d.filled = false; if (d.sheet) { d.root.remove(d.sheet.mesh); d.sheet.mesh.geometry.dispose(); d.sheet.mesh.material.dispose(); d.sheet.tx.dispose(); d.sheet = null; } d.on = false; }
   function close(id) { const d = DEALERS.get(id); if (d) { shut(d); DEALERS.delete(id); } }
 
   let slow = 0;
@@ -194,21 +218,24 @@
         if (d.on ? q > FAR : q > NEAR) { if (d.on) shut(d); continue; }
         if (!d.on) { d.on = true; cards(d); sweep(); }
         const L = stock(d); write(d, L);
-        for (const s of d.shows.slice()) if (!L.some((e) => e.key === s.key) && !(trial && trial.key === s.key)) drop(d, s);
-        const miss = L.find((e) => !d.shows.some((s) => s.key === e.key)); if (miss) { show(d, miss); slow = .12; }
+        // (a horse off the books is led away, and a new one led in, only while nobody looks; the first filling is done from afar)
+        for (const s of d.shows.slice()) { s.gone = !L.some((e) => e.key === s.key) && !(trial && trial.key === s.key); if (s.gone && (s.away || CBZ.unseen({ x: s.x, z: s.z, y: d.y || 0, r: 1.4, h: 2, waited: s.wait = (s.wait || 0) + .6 }))) drop(d, s); }
+        const miss = L.find((e) => { if (d.shows.some((s) => s.key === e.key)) return false; if (!d.filled) return true; const c = d.cells[e.slot % d.cells.length]; return !!c && !d.shows.some((s) => s.gone && s.c === c) && CBZ.unseen({ x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, y: d.y || 0, r: 1.4, h: 2, waited: e.wait = (e.wait || 0) + .6 }); });
+        if (miss) { show(d, miss); slow = .12; } else d.filled = true;
       }
       if (d.on) for (const s of d.shows) if (!s.away) live(s, dt, P);
     }
     trialTick(dt);
+    if (now) leftTick();
   });
-  if (CBZ.onReset) CBZ.onReset(() => { trial = null; for (const d of DEALERS.values()) shut(d); });
+  if (CBZ.onReset) CBZ.onReset(() => { const T = trial; trial = null; for (const a of [T && T.a].concat(LEFT.splice(0).map((o) => o.a))) if (a && !a._despawned && !a.dead) free(a); for (const d of DEALERS.values()) shut(d); });
 
   /* ---- AT THE RAIL ---------------------------------------------------------- */
   function wire() {
     const I = CBZ.interactions; if (!I || !I.registerFixtures || wire.done) return; wire.done = true; const L = [];
     const asIs = (s) => { const W = CBZ.cityVerbWord; if (W && W.keep) W.keep(s); return s; };
     I.registerFixtures({ id: "horse-sale", kind: "horse-sale", prio: 9, thumb: true,
-      list: (c, x, z) => { L.length = 0; for (const d of DEALERS.values()) if (d.on && !trial) for (const s of d.shows) if (Math.hypot(s.x - x, s.z - z) < 7) L.push(s); return L.length ? L : null; },
+      list: (c, x, z) => { L.length = 0; for (const d of DEALERS.values()) if (d.on && !trial) for (const s of d.shows) if (!missing(d, s) && Math.hypot(s.x - x, s.z - z) < 7) L.push(s); return L.length ? L : null; },
       reach: () => 5.4, dot: () => .8,
       verbs: [
         { id: "horse-buy", slot: "e", prio: 7, label: (s) => asIs((s.d.kind === "adopt" ? "Adopt " : "Buy ") + usd(s.e.ask)), onSelect: (s) => buy(s.d, s.key) },

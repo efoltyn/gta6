@@ -201,10 +201,14 @@
     const L = lieAt(S, kind, up ? M.s.y : M.t), q1 = layQuat(M, S.bay.yaw, up), q0 = o.quaternion.clone(), heavy = kind === "motor", m = heavy ? null : manOf(S);
     const c0 = _v.copy(M.c).multiply(o.scale).applyQuaternion(q0).add(o.position).clone(); let from = c0;
     if (heavy) {
-      const top = S.bay.y + Math.max(S.h + 1.75, 2.35), C = hoist(S); const hang = (x, y, z) => { place(o, M, x, y, z, q0); if (C) { const y1 = S.bay.y + S.bay.H; C.visible = true; C.position.set(x, (y + M.s.y / 2 + y1) / 2, z); C.scale.y = Math.max(0.05, y1 - y - M.s.y / 2); } };
+      const top = S.bay.y + Math.max(S.h + 1.75, 2.35), C = hoist(S); const hang = (x, y, z) => { place(o, M, x, y, z, q0); chain(x, y + M.s.y / 2, z); };
+      // (the chain is run down to it from the beam and back up after: it is never just there, or gone)
+      const chain = (x, y, z) => { if (!C) return; const y1 = S.bay.y + S.bay.H; if (S.chainJ) S.chainJ.off(); C.visible = true; C.position.set(x, (y + y1) / 2, z); C.scale.y = Math.max(0.05, y1 - y); };
+      const run = (x, z, a, b) => wait(S, 1, (t) => chain(x, a + (b - a) * ease(t), z)), roof = S.bay.y + S.bay.H;
+      yield* run(c0.x, c0.z, roof, c0.y + M.s.y / 2);
       yield* wait(S, 2.6, (t) => hang(c0.x, c0.y + (top - c0.y) * ease(t), c0.z));
       const d = Math.hypot(L.x - c0.x, L.z - c0.z); yield* wait(S, d / 0.8, (t) => hang(c0.x + (L.x - c0.x) * ease(t), top, c0.z + (L.z - c0.z) * ease(t)));
-      yield* wait(S, 2.2, (t) => hang(L.x, top + (L.y - top) * ease(t), L.z)); if (C) C.visible = false;
+      yield* wait(S, 2.2, (t) => hang(L.x, top + (L.y - top) * ease(t), L.z)); yield* run(L.x, L.z, L.y + M.s.y / 2, roof); if (C) C.visible = false;
     } else if (m && !far(S) && within(m, c0, 3.4)) {                      // (you came back halfway: he takes hold only of what he stands at)
       const away = 0.75; take(S, m, o, M, kind);
       const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; yield* walk(S, tx, tz); face(m, L.x, L.z); setDown(S); pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
@@ -223,6 +227,10 @@
   // out of his arms, lying in the air where they had it
   function setDown(S) { const c = S.carry; S.carry = null; if (c && CBZ.carry.has(c.m.char, c.o)) { CBZ.carry.drop(c.m.char, c.o); if (c.o.parent !== world()) world().attach(c.o); } }
   let chainG = null, chainM = null;
+  // what a broken-off job leaves falls to the floor (he let go of it), and goes with the chain once nobody looks
+  const FALL = [];
+  function unchain(S) { const c = S.chain; if (!c || !c.visible) return; if (S.chainJ) S.chainJ.off(); S.chainJ = CBZ.unseen(c, () => { c.visible = false; }); }
+  function fall(S, o) { if (!o || !o.parent || FALL.some((f) => f.o === o)) return; o.updateMatrixWorld(true); FALL.push({ o: o, y: o.position.y - (_b.setFromObject(o).min.y - S.bay.y), v: 0 }); }
   function hoist(S) {
     if (S.chain && S.chain.parent) return S.chain;
     if (!chainG) { chainG = new THREE.CylinderGeometry(0.014, 0.014, 1, 5); chainM = new THREE.MeshLambertMaterial({ color: 0x55595e }); chainG._shared = chainM._shared = true; }
@@ -390,8 +398,12 @@
   }
   function stop(S) { if (S.job) S.halt = true; }
   // the piece that was on its way when a job was broken off: it does not hang in the air
-  function litter(S) { const o = S.loose; S.loose = null; setDown(S); if (o && o.parent && !S.floor.some((p) => p.obj === o)) o.parent.remove(o); if (S.chain) S.chain.visible = false; }
-  function endJob(S) { const m = manOf(S); litter(S); if (S.chain) S.chain.visible = false; S.run = null; S.job = null; S.halt = false; pose(m); if (m && CBZ.cityErrand && m.controlled) homeward(S, m); if (S.car && S.h <= 0.05) S.car._cineLocked = false; }
+  function litter(S) {
+    const o = S.loose; S.loose = null; setDown(S); unchain(S);
+    if (!o || !o.parent || S.floor.some((p) => p.obj === o)) return;
+    fall(S, o); CBZ.unseen(o, () => { if (o.parent) o.parent.remove(o); });
+  }
+  function endJob(S) { const m = manOf(S); litter(S); S.run = null; S.job = null; S.halt = false; pose(m); if (m && CBZ.cityErrand && m.controlled) homeward(S, m); if (S.car && S.h <= 0.05) S.car._cineLocked = false; }
   // back behind his counter, and then he is the keeper again
   function homeward(S, m) { const v = S.lot.building.vendorSpot; if (!v) { atPost(m, null); return; } S.home = { m: m, x: v.x, z: v.z, t: 0, face: v.face, way: round(S, m.pos, v.x, v.z) }; const q = S.home.way[0]; send(m, q.x, q.z); }
   // the keeper again (from where he got to, if something was in his way: city/keepers.js walks him the rest)
@@ -425,8 +437,8 @@
   function tick(S, dt) {
     S.dt = dt; const m = manOf(S), P = CBZ.player;
     if (S.home) { const H = S.home, q = H.way[0], d = Math.hypot(H.m.pos.x - q.x, H.m.pos.z - q.z); H.t += dt; if (!H.m.dead && H.way.length > 1 && d < 0.6) { H.way.shift(); send(H.m, H.way[0].x, H.way[0].z); } else if (H.m.dead || H.t > 26 || (q.last && d < 0.5) || S.job) { if (!H.m.dead && !S.job && CBZ.cityErrand) atPost(H.m, H); S.home = null; } }
-    // somebody is shooting at him: he puts it down and runs like anybody
-    if (S.job && m && m.controlled && ((S.hp != null && m.hp < S.hp - 1) || m.alarmed > 0)) { S.scared = 14; pose(m); litter(S); if (CBZ.cityErrand) CBZ.cityErrand.free(m); }
+    // somebody is shooting at him: he lets it fall and runs like anybody (he takes the job up again after: what hangs on the hoist hangs there till then)
+    if (S.job && m && m.controlled && ((S.hp != null && m.hp < S.hp - 1) || m.alarmed > 0)) { S.scared = 14; pose(m); const c = S.carry; setDown(S); if (c) fall(S, c.o); if (CBZ.cityErrand) CBZ.cityErrand.free(m); }
     S.hp = m ? m.hp : null;
     shut(S, dt); if (!S.job) { S.sign = 0; S.coming = null; }
     if (S.scared > 0) S.scared -= dt;
@@ -444,6 +456,7 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(37.3, function (dt) {
     if (g.mode !== "city") return;
+    for (let i = FALL.length - 1; i >= 0; i--) { const f = FALL[i]; f.v += 9.8 * dt; f.o.position.y = Math.max(f.y, f.o.position.y - f.v * dt); if (f.o.position.y <= f.y || !f.o.parent) FALL.splice(i, 1); }
     shops.forEach(function (S) { if (S.car || S.job || S.home || S.door || S.his.length || S.floor.length) tick(S, dt); });
   });
 

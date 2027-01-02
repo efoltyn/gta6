@@ -290,10 +290,11 @@
     for (let i = 0; i < peds.length; i++) fn(peds[i]);
   }
   function whole(p) { if (p && p._dormant && CBZ.cityPersonWake) CBZ.cityPersonWake(p); return p; }
-  function draftPrincipal() {
+  function draftPrincipal(def) {
+    const was = known(def), sex = was && was.gender;
     let best = null, bw = -1;
     eachPerson(function (p) {
-      if (!draftableCiv(p)) return;
+      if (!draftableCiv(p) || sex && p.gender !== sex) return;
       const w = (p.wealth || 0) + rng() * 0.1;   // the well-dressed make believable principals
       if (w > bw) { bw = w; best = p; }
     });
@@ -351,13 +352,17 @@
   // already alive on the def we just reuse it (e.g. ensureDetail/recast paths
   // never mint twice for the same body); a dead/cleared def mints a fresh one,
   // which is exactly the "new individual" promotion onDeath produces below.
+  // (who it was when you put the game down, too: every Continue gave the city another Magnate beside the one it had)
+  function known(def) {
+    const R = CBZ.cityIdentities; if (!R || !R.register) return null; const rec = def._identityId ? R.get(def._identityId) : null;
+    return rec && rec.vipKind === def.kind && rec.status !== "dead" ? rec : R.byKind("vip").find((q) => q.vipKind === def.kind && q.status !== "dead") || null;
+  }
   function identityFor(def, p) {
     const R = CBZ.cityIdentities; if (!R || !R.register) return null;
-    let rec = def._identityId ? R.get(def._identityId) : null;
-    if (!rec || rec.status === "dead") {
-      rec = R.register("vip", p.name || def.title, { vipKind: def.kind, title: def.title });
-      def._identityId = rec.id;
-    }
+    let rec = known(def);
+    if (!rec) rec = R.register("vip", p.name || def.title, { vipKind: def.kind, title: def.title, gender: p.gender });
+    else p.name = rec.name;
+    def._identityId = rec.id;
     return rec;
   }
 
@@ -561,7 +566,7 @@
       gang = pickGang();
       if (!gang) { slot.castIdx = (slot.castIdx + 1) % CAST.length; slot.cd = 4; return; }   // no living set → next archetype
     }
-    let p = draftPrincipal();
+    let p = draftPrincipal(def);
     if (!p && S.fresh < 6 && CBZ.cityMakePed && A.root) {
       const sp = spawnPointFor(def, A, gang);
       try {
@@ -571,7 +576,7 @@
         // Only matters on this fallback path: the usual case (draftPrincipal
         // above) reuses an EXISTING body whose gender/build was already fixed
         // at its original spawn.
-        p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.9, gender: def.gender, affluent: !!def.affluent });
+        p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.9, gender: (known(def) || def).gender || def.gender, affluent: !!def.affluent });
         A.root.add(p.group); CBZ.cityPeds.push(p); S.fresh++;
       } catch (e) { p = null; }
     }

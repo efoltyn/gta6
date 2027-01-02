@@ -14,7 +14,7 @@
 
    THE MOUNT HANGS ON THE CAR'S BODY (userData.carVisual), the part that rolls and
    dives on its springs, so it leans with the car. It is thrown off when the roof
-   under it caves in, when the car lies on it, and when the car burns out.
+   under it caves in or the car lies on it; on a car burnt out it stays, dead.
 
    THE GUNNER is a person: a real one, standing at the grips, attached to the
    turret so he turns with it. Shoot him and the gun is silent and he falls off
@@ -112,6 +112,7 @@
     o = o || {};
     const kind = GUNS[o.gun] ? o.gun : "dshk", G = GUNS[kind], at = o.y != null ? { x: o.x || 0, y: o.y, z: o.z || 0, on: o.on || "bed" } : place(car, o.on);
     if (!at) return null;
+    if (car._gunWreck) { if (car._gunWreck.parent) car._gunWreck.parent.remove(car._gunWreck); car._gunWreck = null; }     // (a new gun takes the burnt one's place)
     const m = { car: car, kind: kind, G: G, host: bodyOf(car), root: new THREE.Group(), on: at.on, high: G.high || (at.on === "roof" ? 0.42 : 1.195), turret: null, yaw: o.yaw || 0, pitch: 0.05, home: o.yaw || 0, arc: o.arc || PI,
       rounds: o.rounds != null ? o.rounds : 300, belt: G.belt, reload: 0, cool: 0, burst: 0, held: false, by: null, heat: 0, kick: 0, track: 0, last: null, lastT: -9, t: 0, gunner: null, shield: o.shield === false ? 0 : 60, shots: 0, hits: 0, dead: false };
     m.auto = o.y == null ? (o.on || "auto") : null;
@@ -136,6 +137,9 @@
       const h = car.heading || 0, y = CBZ.floorAt ? CBZ.floorAt(_a.x + Math.cos(h) * 1.9, _a.z - Math.sin(h) * 1.9, _a.y) : 0;
       w.position.set(_a.x + Math.cos(h) * 1.9, y + 0.2, _a.z - Math.sin(h) * 1.9); w.rotation.set(1.45, h + 0.7, 0.2);
       drops.push({ g: w, t: 90 });
+    } else if (o && o.why === "burnt") {                       // burnt out under somebody's eyes: the black gun stays on the wreck
+      const b = bodyOf(car); if (b && m.root.parent !== b) b.add(m.root);
+      car._gunWreck = m.root;
     } else if (m.root.parent) m.root.parent.remove(m.root);
     if (m.onOff) { try { m.onOff((o && o.why) || "off"); } catch (e) {} }
     return { gun: m.kind, rounds: m.rounds, shield: m.shield };

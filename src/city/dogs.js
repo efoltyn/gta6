@@ -193,19 +193,25 @@
     return d;
   }
   let _waking = null;
+  // a dog does not come into being where somebody looks (core/sight.js): it waits in the queue. A yard's own dog has to be
+  // there when he walks up to the gate looking at it: it is made while no dog is drawn yet (DRAWN, the tick below; a phone
+  // has no room for that many, there it waits like the others)
+  const unseenSpot = (x, z) => !CBZ.unseen || CBZ.unseen({ x: x, y: groundY(x, z), z: z, r: 0.8, h: 1 });
+  const DRAWN = 220, GUARD_WAKE_R = 245;
+  const mayStand = (s, P) => Math.hypot(s.x - P.x, s.z - P.z) > DRAWN + 12 || unseenSpot(s.x, s.z);
   function wakePendingDogs(P) {
     if (!(_pendingDogs.length || _waking) || !P) return;
-    const r2 = DOG_WAKE_R * DOG_WAKE_R;
     // One at a time, and his body is cut before he stands there (units/kit/canid.js ahead): nobody waits for it
     if (_waking) {
       if (!_waking.job.done) return;
-      const it = _waking; _waking = null; const d = makeDog(it.spec); if (d && it.onSpawn) it.onSpawn(d);
+      const it = _waking; _waking = null;
+      if (!mayStand(it.spec, P)) { _pendingDogs.push(it); return; }     // (he turned to look while it was cut)
+      const d = makeDog(it.spec); if (d && it.onSpawn) it.onSpawn(d);
       return;
     }
     for (let i = _pendingDogs.length - 1; i >= 0; i--) {
       const it = _pendingDogs[i], s = it.spec;
-      const dx = s.x - P.x, dz = s.z - P.z;
-      if (dx * dx + dz * dz < r2) {
+      if (Math.hypot(s.x - P.x, s.z - P.z) < (s.role === "guard" && !CBZ.isMobileDevice ? GUARD_WAKE_R : DOG_WAKE_R) && mayStand(s, P)) {
         _pendingDogs.splice(i, 1);
         const role = s.role || "stray"; if (!s.breed) s.breed = pickBreed(role); if (s.seed == null) s.seed = (rng() * 1e9) | 0;
         _waking = { spec: s, onSpawn: it.onSpawn, job: CBZ.inPieces ? CBZ.inPieces(DM.ahead(s.breed, s.seed, s.coat, role === "guard" ? 0x1b1a19 : null), { name: "a dog" }) : { done: true } };
@@ -1004,7 +1010,7 @@
     if ((_pendingDogs.length || _waking) && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
     // drawn to the eye's fog (core/sight.js), measured from the eye
     const SG = CBZ.sight ? CBZ.sight() : null;
-    const fe = Math.min(220, (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30);
+    const fe = Math.min(DRAWN, (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30);
     const EX = SG ? SG.x : (P ? P.x : 0), EY = SG ? (SG.y || 0) : (P ? P.y : 0), EZ = SG ? SG.z : (P ? P.z : 0);
     // Far-dog stagger (desktop + mobile): a dog past 90 m
     // and holding nobody runs 1 frame in 4 on the time it banked.
@@ -1037,7 +1043,8 @@
         }
         animateDog(d, dt, P, "dead");
         d.fadeT -= dt;
-        if (d.fadeT <= 0) { removeDog(d); i--; }
+        // the body lies until nobody sees it go; asked once a second
+        if (d.fadeT <= 0) { if (unseenSpot(grp.position.x, grp.position.z)) { removeDog(d); i--; } else d.fadeT = 1; }
         continue;
       }
       if (P) { const vdx = grp.position.x - EX, vdy = grp.position.y - EY, vdz = grp.position.z - EZ; grp.visible = vdx * vdx + vdy * vdy + vdz * vdz < fe * fe; }

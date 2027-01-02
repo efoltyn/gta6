@@ -265,7 +265,8 @@
   // ---- they take their folders and go; two of them stop in the lobby
   function* leave(all) {
     M.st = "leave"; const R = room(), sat = all.filter(function (A) { return A.st === "sit"; });
-    for (const A of sat) { fold(A); CC.stand(A); yield 0.18 + 0.3 * hash(A.name + "go"); }
+    // (the Vice President and the two of the wing leave theirs on the table: at their desks it would go out of their hands as you watched)
+    for (const A of sat) { if (!A.P.own && A.P.post !== "vp") fold(A); CC.stand(A); yield 0.18 + 0.3 * hash(A.name + "go"); }
     yield 1.4;
     const guests = all.filter(function (A) { return !A.P.own && CC.fit(A); }), two = [];
     const L = M.lost && guests.indexOf(M.lost) >= 0 ? M.lost : null;
@@ -314,7 +315,7 @@
   // however it ends: the table is cleared, nobody is left standing for ever, the borrowed are given back
   function over(why) {
     const m = M; if (!m) return; M = null;
-    for (const q of m.props) CC.free(q);
+    for (const q of m.props) if (CBZ.unseen) CBZ.unseen(q, function () { CC.free(q); }); else CC.free(q);      // (the table is cleared where nobody sees it)
     if (why && m.st === "talk") for (const I of m.items) if (I.done == null) I.done = "lost";
     for (const k in m.at) { const A = m.at[k]; if (!A || A.done || !A.p) continue; A.file = null; if (why) A.pace = 2.7; if (A.st === "sit") CC.stand(A); if (A.P.own) home(A); else out(A); }
     try { const L = Pz().sitRoom() ? Pz().sitRoom().stations : []; for (const r in m.lent) { const s = L.find(function (q) { return q.role === r; }); if (s) GIVEBACK[r] = { x: s.x, y: 0.1, z: s.z }; } } catch (e) {}

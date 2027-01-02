@@ -656,7 +656,7 @@
     const moved = Math.hypot(P.pos.x - lastSX, P.pos.z - lastSZ);
     if (!force && moved < 6) {
       // repaint only: prices breathe with the market
-      for (const s of signs) if (s.lot) paintSignFor(s, s.lot);
+      for (const s of signs) if (s.lot && !s.held) paintSignFor(s, s.lot);
       return;
     }
     lastSX = P.pos.x; lastSZ = P.pos.z;
@@ -672,13 +672,20 @@
     // a board stays at its lot for as long as the lot has one to show; the free ones go to the nearest lots without. Only one
     // nobody can see is taken from a farther lot for a nearer one
     const want = new Set(cands.map((c) => c.lot)), has = new Set(); let free = [];
-    for (const s of signs) if (s.lot && want.has(s.lot) && !has.has(s.lot)) has.add(s.lot); else free.push(s);
+    // (a board whose time is up stays, as it reads, while somebody looks at it; your own listing or unlisting is at once)
+    const held = new Set();
+    for (const s of signs) {
+      if (s.lot && want.has(s.lot) && !has.has(s.lot)) has.add(s.lot);
+      else if (!force && s.lot && CBZ.unseen && !CBZ.unseen(s.group)) held.add(s);
+      else free.push(s);
+    }
     const need = cands.filter((c) => !has.has(c.lot)), off = (s) => Math.hypot(s.x - P.pos.x, s.z - P.pos.z);
-    if (need.length > free.length) for (const s of signs.filter((s) => free.indexOf(s) < 0 && !(CBZ.sightCanSee && CBZ.sightCanSee(s.x, 1, s.z, 2))).sort((a, b) => off(b) - off(a))) {
+    if (need.length > free.length) for (const s of signs.filter((s) => free.indexOf(s) < 0 && !held.has(s) && !(CBZ.sightCanSee && CBZ.sightCanSee(s.x, 1, s.z, 2))).sort((a, b) => off(b) - off(a))) {
       const n = need[free.length]; if (!n || off(s) < Math.sqrt(n.d2) + 10) break; free.push(s);
     }
     const next = new Map(); free.forEach((s, i) => next.set(s, need[i] || null));
     for (let i = 0; i < signs.length; i++) {
+      if ((signs[i].held = held.has(signs[i]))) continue;
       const s = signs[i], c = next.has(s) ? next.get(s) : { lot: s.lot };
       if (!c) { if (s.lot) signSolid(s, null); s.group.visible = false; s.lot = null; continue; }
       const fresh = s.lot !== c.lot;
@@ -817,7 +824,7 @@
       find: function (px, pz) {
         let best = null, bd = RADIUS * RADIUS;
         for (const s of signs) {
-          if (!s.lot || !s.group.visible) continue;
+          if (!s.lot || s.held || !s.group.visible) continue;      // (held: nothing is for sale there any more)
           const dx = s.x - px, dz = s.z - pz, d2 = dx * dx + dz * dz;
           if (d2 < bd) { bd = d2; best = s; }
         }

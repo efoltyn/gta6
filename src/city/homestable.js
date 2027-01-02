@@ -223,8 +223,8 @@
   let slow = 0, of = null;
   function look(P) {
     if (rising) { if (!rising.done && rootOf() === of) return; settle(); }
-    const root = rootOf(); if (of !== root) { of = root; for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); }
-    for (const l of lots()) { const k = levelOf(l), id = keyOf(l), d = Math.hypot(l.cx - P.x, l.cz - P.z), H = LOTS.get(id); if (k && own(l)) listed(l, k); if (H && (H.k !== k || d > 540)) drop(id); else if (H) weed(H); else if (k && d < 480) { rise(l, k); return; } }
+    const root = rootOf(); if (of !== root) { of = root; forgetOrders(); for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); }
+    for (const l of lots()) { const k = levelOf(l), id = keyOf(l), d = Math.hypot(l.cx - P.x, l.cz - P.z), H = LOTS.get(id); if (k && own(l)) listed(l, k); if (ORDER.has(id)) { if (H) weed(H); } else if (H && (H.k !== k || d > 540)) { if (!CBZ.unseen || CBZ.unseen(H.grp)) drop(id); } else if (H) weed(H); else if (k && d < 480) { rise(l, k); return; } }
     // (a house you no longer own: his horses wait for him outside it)
     for (const h of S.owned()) if (String(h.where).startsWith("home:")) { const p = h.where.slice(5).split(",").map(Number); if (!S.places().some((q) => q.id === h.where) && Math.hypot(p[0] - P.x, p[1] - P.z) < 170 && ready > 8) { h.where = "out"; h.at = { x: p[0] + 4, z: p[1] + 4 }; const a = A(), l = a && a.lots && a.lots.find((q) => keyOf(q) === "home:" + p.join(",")), f = l && CBZ.cityLotFront && CBZ.cityLotFront(l); if (f) h.at = { x: f.x + f.ox * 6, z: f.z + f.oz * 6 }; S.keep(); } }
   }
@@ -233,17 +233,34 @@
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos || !CBZ.outskirts || !CBZ.horses) return; const P = CBZ.player.pos; ready += dt; slow -= dt; if (slow <= 0 && ready > 1) { slow = .6; look(P); }
     for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (d < 330) { fill(H); live(H, dt, P); } else if (d > 370 && H.horses.length) { empty(H); H.sig = ""; } }
   });
-  if (CBZ.onReset) CBZ.onReset(() => { settle(); for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); ready = 0; });
+  if (CBZ.onReset) CBZ.onReset(() => { settle(); forgetOrders(); for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); ready = 0; });
 
   /* ---- ASKED FOR AND PAID FOR ----------------------------------------------------- */
-  function build(lot, level) { const p = plotOf(lot); if (p && p.data) { p.data.stable = level; if (CBZ.cityPlots.save) CBZ.cityPlots.save(); } if (!level) { drop(keyOf(lot)); return null; } listed(lot, level); return stand(lot, level); }
+  // ordered or taken down: the deed and the money are settled at once, the building goes up or comes down while nobody
+  // is looking at the lot (it used to stand there, or be gone, as the button was pressed)
+  const ORDER = new Map();                                                     // place id -> the change still to be made
+  function forgetOrders() { for (const J of ORDER.values()) J.off(); ORDER.clear(); }
+  function build(lot, level) {
+    const p = plotOf(lot); if (p && p.data) { p.data.stable = level; if (CBZ.cityPlots.save) CBZ.cityPlots.save(); }
+    const k = keyOf(lot), was = ORDER.get(k); if (was) { was.off(); ORDER.delete(k); }
+    if (level) listed(lot, level);
+    settle();
+    const root = rootOf(); let made = null; const swap = () => { ORDER.delete(k); if (rootOf() !== root) return; if (level && !lot.demolished) made = stand(lot, level); else drop(k); };
+    const H = LOTS.get(k), at = level ? planFor(lot, level) : null;
+    if (!CBZ.unseen || (!H && !at)) { swap(); return made; }
+    // what stands there now and what is to stand there, asked as one
+    const span = (a) => Math.max(a.L, a.run + D) / 2 + 2, A0 = H ? H.at : at, A1 = at || A0;
+    const J = CBZ.unseen({ x: (A0.x + A1.x) / 2, z: (A0.z + A1.z) / 2, y: A1.y, r: Math.hypot(A0.x - A1.x, A0.z - A1.z) / 2 + Math.max(span(A0), span(A1)), h: 4.5 }, swap);
+    if (!J.done) ORDER.set(k, J);
+    return made;
+  }
   const priceOf = (lot, i) => { const k = levelOf(lot); return KINDS[i].cost - (k ? Math.round(KINDS[k].cost * .6) : 0); };
   function order(plot, level) {
     const lot = plot.lot, at = planFor(lot, level), c = priceOf(lot, level), no = (msg) => ({ ok: false, msg });
     if (!own(lot)) return no("It is not your land."); if (!at) return no("There is no room for it on this lot."); if (S.at(keyOf(lot)).length > at.n) return no("Move the horses first."); if (!S.pay(c)) return no("You need " + usd(c) + ".");
-    build(lot, level); if (CBZ.sfx) CBZ.sfx("coin"); return { ok: true, msg: KINDS[level].name + " built. Room for " + at.n + "." };
+    build(lot, level); if (CBZ.sfx) CBZ.sfx("coin"); return { ok: true, msg: KINDS[level].name + (ORDER.has(keyOf(lot)) ? " ordered" : " built") + ". Room for " + at.n + "." };
   }
-  function down(plot) { const lot = plot.lot; if (S.at(keyOf(lot)).length) return { ok: false, msg: "Move the horses first." }; build(lot, 0); return { ok: true, msg: "The stable is down." }; }
+  function down(plot) { const lot = plot.lot; if (S.at(keyOf(lot)).length) return { ok: false, msg: "Move the horses first." }; build(lot, 0); return { ok: true, msg: ORDER.has(keyOf(lot)) ? "The stable will be taken down." : "The stable is down." }; }
   // what can be ordered for this lot: a bigger one than stands, if it fits
   const choices = (lot) => { const L = []; if (!lot || lot.demolished || !(lot.isLandParcel || lot.survey || lot.outskirtsId || lot.metroHome || (lot.building && lot.building.home))) return L; for (let i = levelOf(lot) + 1; i <= 3; i++) { const at = planFor(lot, i); if (at && !L.some((q) => q.at.n === at.n && i < 3)) L.push({ i, at, cost: priceOf(lot, i) }); } return L; };
   // the address post's panel (city/plots.js), and the same on the deed in the phone (city/phone_apps.js)
@@ -262,7 +279,7 @@
     const beside = (s) => { const P = CBZ.player.pos; return S.owned().filter((h) => h.where === "out" && S.actor(h.id) && !S.actor(h.id).ridden).map((h) => [h, Math.hypot(S.actor(h.id).pos.x - P.x, S.actor(h.id).pos.z - P.z)]).filter((q) => q[1] < 14).sort((a, b) => a[1] - b[1]).map((q) => q[0])[0]; };
     const wearing = (h, slot) => { const have = Object.keys(S.room()).filter((k) => S.has(k) && T().ITEMS[k] && T().ITEMS[k].slot === slot).slice(0, h.tack[slot] ? 2 : 3).map((k) => ({ id: "stall-on-" + k, label: asIs(T().ITEMS[k].name), fn: () => S.equip(h.id, slot, k) })); if (h.tack[slot]) have.push({ id: "stall-off-" + slot, label: "Take off", fn: () => S.equip(h.id, slot, null) }); return have; };
     I.registerFixtures({ id: "home-stall", kind: "home-stall", prio: 9, thumb: true,
-      list: (c, x, z) => { L.length = 0; for (const H of LOTS.values()) if (Math.hypot(H.cx - x, H.cz - z) < 24 && own(H.lot)) for (const s of H.stalls) if (Math.hypot(s.x - x, s.z - z) < 4.6 && (his(s) || beside(s))) L.push(s); return L.length ? L : null; },
+      list: (c, x, z) => { L.length = 0; for (const H of LOTS.values()) if (Math.hypot(H.cx - x, H.cz - z) < 24 && own(H.lot) && levelOf(H.lot)) for (const s of H.stalls) if (Math.hypot(s.x - x, s.z - z) < 4.6 && (his(s) || beside(s))) L.push(s); return L.length ? L : null; },
       reach: () => 3.4, dot: () => .72, name: (s) => (his(s) ? s.h.name : "Empty stall"),
       verbs: [
         { id: "stall-out", slot: "e", prio: 7, label: "Lead out", canShow: his, onSelect: (s) => { S.saddleUp(s.h.id); const h = s.h; if (S.bringOut(h.id, s.out.x, s.out.z)) s.H.sig = ""; } },

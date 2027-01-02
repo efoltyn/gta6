@@ -2004,11 +2004,11 @@
     }
   }
 
-  function despawnDriveby(db, idx) {
+  function despawnDriveby(db, idx, hidden) {
     if (db.real) {
       const car = db.car;
       const cam = CBZ.camera && CBZ.camera.position;
-      const far = !car || !cam ||
+      const far = hidden || !car || !cam ||
         ((car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z)) > 150 * 150;
       const anyDead = db.crew.some(function (p) { return p && p.dead; });
       if (far && !anyDead && car && !car.player && !car.dead && !car._onFire && !car._smoking && car.road) {
@@ -2248,7 +2248,11 @@
     if (!db.stoodDown && (db.life <= 0 || db.passes > db.maxPasses || !dbShooter(db))) dbStandDown(db);
     if (db.stoodDown) {
       const away = (!P || !P.pos) ? 999 : Math.hypot(car.pos.x - P.pos.x, car.pos.z - P.pos.z);
-      if (away > 130 || db.life < -28) despawnDriveby(db, idx);
+      // the crew and the car leave the books only where nobody sees it (asked now and then: it casts rays)
+      if ((away > 130 || db.life < -28) && (db.askT = (db.askT || 0) - dt) <= 0) {
+        db.askT = 0.4;
+        if (CBZ.unseen(car.group)) despawnDriveby(db, idx, true);
+      }
     }
   }
 

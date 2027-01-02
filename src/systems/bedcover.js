@@ -382,8 +382,10 @@
       const bed = order[(oi + start) % order.length], cv = covers.get(bed);
       if (!cv) continue;
       const dx = bed.x - cam.position.x, dz = bed.z - cam.position.z;
+      // (a heap left on a bed is still plain at KEEP: it goes when nobody is looking, asked twice a second)
       if ((live && !live.has(bed)) || (game && game.mode !== cv.mode) ||
-          (!bed.occupant && dx * dx + dz * dz > KEEP * KEEP)) { dispose(bed, cv); continue; }
+          (!bed.occupant && dx * dx + dz * dz > KEEP * KEEP && frame % 30 === 0 &&
+           (!CBZ.unseen || CBZ.unseen({ x: bed.x, y: bed.top, z: bed.z, r: 1.2, h: 0.6 })))) { dispose(bed, cv); continue; }
       const a = bed.occupant || null;
       const s = sigOf(a);
       if (s !== cv.sig) { cv.sig = s; cv.asleep = false; cv.still = 0; cv.awakeT = 0; }

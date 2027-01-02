@@ -152,7 +152,7 @@
     const c = L.car, h = CBZ.cityHour ? CBZ.cityHour() : 12, trip = due(h);
     if (!c) {
       if ((L.checkT -= dt) > 0) return; L.checkT = 1; const F = CBZ.fortBrandtFleet; if (!F || F.state() !== "ready" || !CBZ.roadGraph || !kit()) return; const S = standOf(B.plan), x = B.center.x + S.x, z = B.center.z + S.z;
-      if (L.lost) { if ((CBZ.dayCount ? CBZ.dayCount() : 0) === L.lostDay || !hidden(x, z)) return; L.lost = false; }
+      if (L.lost && (CBZ.dayCount ? CBZ.dayCount() : 0) === L.lostDay) return; if (!CBZ.unseen({ x: x, z: z, r: 4, h: 3.5, waited: L.wait || 0 })) { L.wait = (L.wait || 0) + 1; return; } L.lost = false; L.wait = 0;      // (never made on its stand while somebody looks at it)
       L.car = build(B); if (!L.car) return; L.state = "parked"; if (trip >= 0) { L.trip = trip; L.man = pick(); if (L.man && !hidden(L.man.pos.x, L.man.pos.z)) L.man = null; if (L.man) { L.man._squad.drive = true; L.trip = trip; away(true); L.state = "away"; } } return;
     }
     const P = CBZ.player; if (c.dead || c.player || c.stolen || !c.group || (!c.group.parent)) { if (L.state !== "away") { lose(); return; } }
@@ -161,7 +161,7 @@
     if (L.state === "stray") return;              // its driver is dead or out of it: it stands where it stopped, for whoever wants it
     if (L.state === "parked") {
       // unloaded in working hours, a crate at a time; what comes in the evening stands on it all night
-      if (c._load && c._load.length && CBZ.baseDay && /^work/.test(CBZ.baseDay.phase()) && (L.unT = (L.unT || 0) - dt) <= 0) { L.unT = 7; c._load.pop(); CBZ.fortStores.lorry(c); }
+      if (c._load && c._load.length && CBZ.baseDay && /^work/.test(CBZ.baseDay.phase()) && (L.unT = (L.unT || 0) - dt) <= 0) { L.unT = 7; if (CBZ.unseen({ x: c.pos.x, z: c.pos.z, y: c.pos.y || 0, r: 3.5, h: 3.1, waited: L.unW || 0 })) { L.unW = 0; c._load.pop(); CBZ.fortStores.lorry(c); } else L.unW = (L.unW || 0) + 7; }      // (no man carries them off: not before his eyes)
       if (CBZ.fortStores && CBZ.fortStores.fuel() === 0) return;            // (nothing to drive on)
       if (trip < 0) L.skip = false; else if (!L.skip && L.trip !== trip) { L.trip = trip; if (CBZ.cityGarrisonAlert || CBZ.cityBaseStandTo && CBZ.cityBaseStandTo.on && CBZ.cityBaseStandTo.on()) return; L.man = pick(); if (L.man) { L.man._squad.drive = true; L.state = "board"; L.boardT = 0; } } if (trip < 0) L.trip = -1; return; }
     if (L.state === "board") return;

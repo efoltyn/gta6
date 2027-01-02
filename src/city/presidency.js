@@ -373,6 +373,7 @@
     _hydrated = null;
     hydrate();
     ballotPending = false; _einfo = null; _einfoKey = "";
+    dropRaidCar();
     RAID.phase = null; RAID.agents = []; RAID.car = null; RAID.target = null;
     ATT.armed = null; OCC.done = {}; OCC.arena = null; _safehouses = null;
     for (const k in OFF.peds) OFF.peds[k] = null;   // the arena that held them is gone
@@ -3829,10 +3830,13 @@
   // drive by this file (ai:false + road:null = the vehicle sim leaves a car
   // alone, so the roll below is the only thing moving it). It is a normal
   // car afterwards: shootable, stealable, and it stays at your gate.
-  function spawnGateCar(t) {
+  function spawnGateCar(t, fuse) {
     if (!CBZ.cityMakeCar || !CBZ.city || !CBZ.city.arena || !CBZ.city.arena.root) return null;
     const o = t.out || { x: 0, z: 1 };
-    const sx = t.gx + o.x * GATE_APPROACH, sz = t.gz + o.z * GATE_APPROACH;
+    // where it would be by now, and only while nobody looks there (tickAttack asks again)
+    const out = Math.max(GATE_STOP, GATE_APPROACH - GATE_ROLL_SPEED * (fuse || 0));
+    const sx = t.gx + o.x * out, sz = t.gz + o.z * out;
+    if (CBZ.unseen && !CBZ.unseen({ x: sx, z: sz, r: 3, h: 1.8 })) return null;
     // heading faces back down the drive: forward is (sin h, cos h)
     const heading = Math.atan2(-o.x, -o.z);
     let car = null;
@@ -3933,7 +3937,7 @@
         // the HUD to say it and for the player to run to the gate.
         A.lit = true; A.fuse = 0;
         if (A.at.gate) {
-          A.car = spawnGateCar(A.at);
+          A.car = spawnGateCar(A.at, 0);
           orders("Mansion Detail", "There's a car coming up the access road, twenty seconds out! Get off the lawn or get behind the wall!", 2);
           feed("There's a car coming up the drive to your gate.", "#ff9a6a");
         } else {
@@ -3950,7 +3954,10 @@
       return;
     }
     A.fuse += dt;
-    if (A.at.gate) rollGateCar(A, dt);
+    if (A.at.gate) {
+      if (!A.car && (A.ask = (A.ask || 0) - dt) <= 0) { A.ask = 0.25; A.car = spawnGateCar(A.at, A.fuse); }
+      rollGateCar(A, dt);
+    }
     if (A.fuse >= ATTACK_WARN_SEC) {
       const t = A.at;
       const staged = t.gate ? stageGateAttack(A) : stageAttackReal(t);
@@ -3962,7 +3969,7 @@
   // ============================================================
   //  §5  THE BUREAU RAID — order real NPCs at real NPCs.
   // ============================================================
-  const RAID = { phase: null, t: 0, agents: [], car: null, target: null, engaged: false };
+  const RAID = { phase: null, t: 0, agents: [], car: null, carJob: null, target: null, engaged: false };
   function orderRaid(h) {
     const S = st();
     const site = raidBase();
@@ -3987,17 +3994,24 @@
     if (!RAID.agents.length) { RAID.phase = null; return { ok: false, why: "The Bureau couldn't put a team together." }; }
     // their car — a real vehicle beside them (checkpoints.js's cruiser rule:
     // never a prop). Black, unmarked, stealable.
+    // (set down when nobody looks at the kerb; the raid does not wait for it)
+    dropRaidCar();
     if (CBZ.cityMakeCar) {
-      try {
-        RAID.car = CBZ.cityMakeCar(gx + 6, gz + 4, 0, false, null, 0);
-        if (RAID.car) { RAID.car.ai = false; RAID.car.v = 0; RAID.car.parked = true; RAID.car.road = null; }
-      } catch (e) { RAID.car = null; }
+      const park = function () {
+        try {
+          RAID.car = CBZ.cityMakeCar(gx + 6, gz + 4, 0, false, null, 0);
+          if (RAID.car) { RAID.car.ai = false; RAID.car.v = 0; RAID.car.parked = true; RAID.car.road = null; }
+        } catch (e) { RAID.car = null; }
+      };
+      if (!CBZ.unseen) park(); else RAID.carJob = CBZ.unseen({ x: gx + 6, z: gz + 4, r: 3, h: 1.8 }, park);
     }
     orders("Bureau Director", "Team of " + RAID.agents.length + " rolling on " + cellPlace().den + " in " + RAID_MUSTER_SEC + "s. You can go with them or wait to hear.", 2);
     news("Bureau vehicles seen speeding out of headquarters.");
     emitEvent("raid", { phase: RAID.phase, agents: RAID.agents.length });
     return { ok: true, why: "" };
   }
+  // a car still waiting to be set down is not wanted any more
+  function dropRaidCar() { if (RAID.carJob) RAID.carJob.off(); RAID.carJob = null; }
   function raidCasualties() {
     let dead = 0;
     for (let i = 0; i < RAID.agents.length; i++) if (!RAID.agents[i] || RAID.agents[i].dead) dead++;
@@ -4040,6 +4054,7 @@
       if (a && !a.dead) { a.guard = null; a._presRaid = false; if (a.staffPost) a.staffPost = null; }
     }
     ballotPending = false; _einfo = null; _einfoKey = "";
+    dropRaidCar();
     RAID.phase = null; RAID.agents = []; RAID.car = null; RAID.target = null;
     emitEvent("raid", { phase: null, won: !!won, embodied: !!embodied });
     paintBoard();
@@ -5052,6 +5067,7 @@
       S.intelKnown = false;
       if (RAID.phase === "muster") {
         for (let i = 0; i < RAID.agents.length; i++) { const a = RAID.agents[i]; if (a && !a.dead) { a._presRaid = false; a.guard = null; } }
+        dropRaidCar();
         RAID.phase = null; RAID.agents = []; RAID.car = null; RAID.target = null;
         emitEvent("raid", { phase: null, cancelled: true });
       }

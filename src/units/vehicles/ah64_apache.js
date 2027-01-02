@@ -782,7 +782,7 @@
     root.userData.cockpit = { eye: { x: 0, y: eye[1], z: eye[2] } };
     root.userData.crewSeats = [
       { job: "Pilot", x: 0, y: back[1], z: back[2], yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
-      { job: "Copilot/Gunner", x: 0, y: front[1], z: front[2], yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
+      { job: "Copilot/Gunner", x: 0, y: front[1], z: front[2], yaw: 0, cushionH: 0.22, floorBelow: 0.20 },   // (the nose comes up under his boots)
     ];
     if (ctx && (ctx.nation || ctx.flag)) rig.setNation(ctx.nation || ctx.flagId, ctx.flag);
     tick(R, true, 0, null);

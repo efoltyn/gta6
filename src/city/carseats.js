@@ -314,46 +314,85 @@
   function seat(car, id) { const m = of(car); return (m && m.byId[id]) || null; }
   function door(car, id) { const m = of(car); return (m && m.byDoor[id]) || null; }
 
-  // ---- OCCUPANCY -----------------------------------------------------------
-  function occMap(car) { return car.seatOcc || (car.seatOcc = Object.create(null)); }
-  /* Is an occupant record still TRUE? A body that died, and an ambient
-     traffic seat whose car is not being driven any more (parked, taken), are
-     not in the chair. Cleaned lazily, so no caller has to remember to. */
-  function live(car, o) {
-    if (!o) return false;
-    if (o.kind === "player") {
-      const P = CBZ.player;
-      // `scene`: a seat a scene holds him in without him driving it (the
-      // arrest ride's back seat, city/wanted.js) is his until it lets go
-      if (o.scene) return !!(P && !P.dead);
-      // dead at the wheel you are still in the chair, like anybody who died in
-      // one: nobody sits down on you (vehicles.js cityDieAtWheel, until the hospital)
-      // (and between the shot and that call it is still yours: he asks here WHICH chair)
-      if (P && P.dead) return !!(P.driving && P._vehicle === car) || !!(CBZ.cityDeadAtWheel && CBZ.cityDeadAtWheel(car));
-      return !!(P && !P.dead && P.driving && P._vehicle === car);
-    }
-    if (o.ambient) {
-      const st = o.ambient;
-      if (st.gone) return false;
-      // a body that died in the seat is still IN it (vehicles.js keeps the
-      // corpse seated): somebody to drag out, never a chair to sit down on
-      if (st.ped) return !st.ped.dead || !!(st.ped._npcAttached && st.ped._occSeat === st);
-      return !!((car.ai || car.npcDriver) && !car.player && !car.dead);
-    }
-    if (o.ref && o.ref.dead) return false;
-    return true;
+  // ---- WHO IS IN THE SEAT ----------------------------------------------------
+  /* ONE ANSWER, AND THE BODIES GIVE IT. Who was DRAWN in a seat and who COUNTED as sitting there were two rules, and a policeman in
+     a standing car, a man who had died at the wheel and a driver some errand had left there were seen and did not count: the door
+     said "Drive" and you sat down on them. Now there is one, and the glass (vehicles.js syncOccupants), the door's words, the seat
+     a press means, the enter path and the pull-out all ask it here. In this order:
+       you        the seat you hold, at the wheel or beside it
+       a body     whoever is hung on this cabin at that seat (entities/npclife.js), alive, out cold or dead, WHOEVER put him
+                  there and whatever he wrote or forgot to write about it. A new system that seats somebody has nothing to do here.
+       a driver   npcDriver whose own rig is hidden while the painted one is shown for him (a SWAT officer)
+       painted    one of the traffic's painted people, by the rule that draws him
+       on his way a claim (car.seatOcc) of somebody who is walking to the door: the seat is taken, and nobody sits in it yet
+     car.seatOcc is no more than the note of it: it follows the bodies, and a stale one is thrown away when it is read. */
+  const occMap = (car) => car.seatOcc || (car.seatOcc = Object.create(null));
+  // the painted crew is in its car: it drives, somebody else steers it for them (_crewIn: a police unit, a convoy), or they have not got out yet
+  function crewed(car) { return !!(car && !car.player && !car.dead && (car.ai || car.npcDriver || car._crewIn || car._leaving)); }
+  // that seat's painted person is there. Burnt in it he stays, and so does one who died in it before anybody was near (vehicles.js seatHurt)
+  function there(car, st) { return !st.gone && (!!car._burntIn || !car.dead && (st.harm || 0) >= 100 || crewed(car)); }
+  function record(car, id) { const L = car.occ && car.occ.seats; if (L) for (let i = 0; i < L.length; i++) if (L[i].slot === id) return L[i]; return null; }
+  function painted(car, id) { const st = record(car, id); return st && !st.ped && there(car, st) ? st : null; }
+
+  // which of the car's seats a body hung on it sits in (scripts that typed their own place have no seat's name: the nearest)
+  function seatAt(car, a) {
+    const n = a._npcAttached.anchor || {}; if (a._inTrunk) return null; if (typeof n.carSeat === "string") return n.carSeat;
+    if (a === car.npcDriver) return "driver"; if (n.pose === "stand") return null;
+    const m = of(car); let id = null, bd = 0.45; if (!m || a.char && a.char.lying) return null;
+    for (let i = 0; i < m.seats.length; i++) { const s = m.seats[i], d = Math.hypot((n.x || 0) - s.x, (n.z || 0) - s.z); if (d < bd) { bd = d; id = s.id; } } return id;
+  }
+  // everybody whose own body is in this cabin: fn(body, seat id); the first answer that is not undefined ends it
+  function bodies(car, fn) {
+    const g = car && car.group, NL = CBZ.npcLife; if (!g || !NL || !NL.ridersOf) return undefined;
+    const v = g.userData && g.userData.carVisual; let r;
+    for (let k = 0; k < 2; k++) { const at = k ? v : g, L = at && (!k || at !== g) ? NL.ridersOf(at) : null; if (L) for (let i = 0; i < L.length; i++) { const a = L[i], id = NL.rides(a, at) ? seatAt(car, a) : null; if (id && (r = fn(a, id)) !== undefined) return r; } }
+    return undefined;
+  }
+  function bodyIn(car, id) { return bodies(car, function (a, at) { return at === id ? a : undefined; }) || null; }
+  // he drives it, and his own rig is hidden. (Standing in the street, or in the door, he does not sit in it)
+  function hidden(car, id) { const p = id === "driver" && car.npcDriver; return p && !p.dead && !p._npcAttached && !(p.group && p.group.visible && p.inCar !== car) && !(CBZ.moves && CBZ.moves.carBeat && CBZ.moves.carBeat(p)) ? p : null; }
+  function yours(car, o) {
+    const P = CBZ.player; if (!P) return false;
+    // `scene`: a seat a scene holds him in without him driving it (the arrest ride's back seat, city/wanted.js) is his until it lets go
+    if (o.scene) return !P.dead;
+    // dead at the wheel you are still in the chair, like anybody who died in one (vehicles.js cityDieAtWheel, until the hospital);
+    // and between the shot and that call it is still yours: he asks here WHICH chair
+    return !!(P.driving && P._vehicle === car) || !!(P.dead && CBZ.cityDeadAtWheel && CBZ.cityDeadAtWheel(car));
+  }
+  // a claim with nobody in the seat holds while whoever made it is alive and not sitting anywhere else. (Lying across it from the boot, he may be dead)
+  function onHisWay(car, o) {
+    const p = o.ref; if (o.kind === "remote") return true; if (!p) return false; if (p._inTrunk === car) return true;
+    return !p.dead && !p.culled && !p.collected && !p._npcAttached && (!p.inCar || p.inCar === true || p.inCar === car);
   }
   function occupant(car, id) {
-    if (!car || !car.seatOcc) return null;
-    const o = car.seatOcc[id];
-    if (!o) return null;
-    if (!live(car, o)) { delete car.seatOcc[id]; return null; }
-    return o;
+    if (!car || !id) return null; const map = car.seatOcc; let o = map && map[id];
+    if (o && o.kind === "player") { if (yours(car, o)) return o; delete map[id]; o = null; }
+    const p = bodyIn(car, id), st = p ? null : painted(car, id);
+    if (p) return o && (o.ref === p || o.ambient && o.ambient.ped === p) ? o : occMap(car)[id] = { kind: p.isPlayer && p.netId != null ? "remote" : "npc", ref: p };
+    const d = hidden(car, id); if (d) return o && o.ref === d ? o : occMap(car)[id] = { kind: "npc", ref: d, ambient: st };
+    if (st) return o && o.ambient === st ? o : occMap(car)[id] = { kind: "npc", ref: null, ambient: st };
+    if (o && !o.ambient && onHisWay(car, o)) return o;
+    if (o) delete map[id]; return null;
+  }
+  /* WHO SITS THERE, to be seen and to be pulled out: "player", his body (he may be dead), "ambient" (a painted one), or null: nobody
+     yet, or nobody at all. */
+  function sitter(car, id) {
+    const o = car && occupant(car, id || "driver"); if (!o) return null; if (o.kind === "player") return "player";
+    const p = bodyIn(car, id || "driver") || hidden(car, id || "driver"); return p || (o.ambient ? "ambient" : null);
+  }
+  // somebody living is at the wheel (dead or alive: wheel(car, true))
+  function wheel(car, any) { const p = sitter(car, "driver"); if (!p || p === "player") return null; return any || (p === "ambient" ? !((record(car, "driver") || 0).harm >= 100) : !p.dead) ? p : null; }
+  // how many living people are in it, you not counted
+  function aboard(car) {
+    if (!car) return 0; let n = 0, d = car.npcDriver && !car.npcDriver.dead ? car.npcDriver : null; const L = car.occ && car.occ.seats;
+    bodies(car, function (a) { if (!a.dead) n++; if (a === d) d = null; });
+    if (L) for (let i = 0; i < L.length; i++) { const st = L[i]; if (!st.ped && there(car, st) && !((st.harm || 0) >= 100) && !bodyIn(car, st.slot)) { n++; if (st.slot === "driver") d = null; } }
+    return n + (d ? 1 : 0);
   }
   function claim(car, id, occ) {
     if (!car || !id || !occ) return false;
     const cur = occupant(car, id);
-    if (cur && cur.ref !== occ.ref && !(cur.ambient && occ.ambient && cur.ambient === occ.ambient)) return false;
+    if (cur && cur.ref !== occ.ref && !(cur.ambient && cur.ambient === occ.ambient)) return false;
     occMap(car)[id] = occ;
     return true;
   }
@@ -373,11 +412,9 @@
     return n;
   }
   function seatOf(car, ref) {
-    if (!car || !car.seatOcc) return null;
-    for (const k in car.seatOcc) {
-      const o = car.seatOcc[k];
-      if (o && (o.ref === ref || o.ambient === ref) && live(car, o)) return k;
-    }
+    if (!car || !ref) return null;
+    const id = ref._npcAttached ? bodies(car, function (a, at) { return a === ref ? at : undefined; }) : null; if (id) return id;
+    for (const k in car.seatOcc) { const o = car.seatOcc[k]; if (o && (o.ref === ref || o.ambient === ref) && occupant(car, k) === o) return k; }
     return null;
   }
   function free(car, id) { return !!seat(car, id) && !occupant(car, id); }
@@ -453,6 +490,7 @@
     of: of, seat: seat, door: door, nearestDoor: nearestDoor, doorWorld: doorWorld,
     occupant: occupant, claim: claim, release: release, releaseRef: releaseRef,
     free: free, seatOf: seatOf, list: list, playerSeat: playerSeat,
+    sitter: sitter, wheel: wheel, aboard: aboard, bodies: bodies, bodyIn: bodyIn, crewed: crewed, there: there, record: record,
     playerOccupant: playerOccupant, remoteOccupant: remoteOccupant,
     invalidate: function (car) { if (car) car._seatModel = null; },
   };

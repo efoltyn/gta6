@@ -135,10 +135,17 @@
   }
   // his life is his own again
   function letGo(p) { if (!p) return; p.moveOrder = null; p.controlled = false; p._navOk = false; p._motelGuest = null; if (!p.dead && p.state === "idle") p.state = "walk"; }
+  // (closing time and midnight come while he may be looking in: each goes only once he is out of sight)
   function away(R) {
-    for (const p of R.peds) if (p && p._motelGuest === R && CBZ.cityUnpostNpc) { p._motelGuest = null; try { CBZ.cityUnpostNpc(p); } catch (e) {} }
+    for (const p of R.peds) if (p && p._motelGuest === R) {
+      p._motelGuest = null;
+      try { if (CBZ.leave && CBZ.leave.go) CBZ.leave.go(p, { tag: "motel", drive: false }); else if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p); } catch (e) {}
+    }
     if (R.off) letGo(R.off.p);
-    R.off = null; R.peds.length = 0; bagMesh(R, null, false); lamp(R, null, false);
+    R.off = null; R.peds.length = 0; lamp(R, null, false);
+    const m = R.bag && R.bag.mesh;
+    if (m && CBZ.unseen) { R.bag.mesh = null; CBZ.unseen(m, function () { if (m.parent) m.parent.remove(m); }); }
+    else bagMesh(R, null, false);
   }
 
   // the bag on the bed: a dark holdall
@@ -171,8 +178,11 @@
   function turnOn(p) { if (p._motelGuest && p._motelGuest.kind === "bag" && CBZ.actorHolster) { try { CBZ.actorHolster(p, false); } catch (e) {} } p.moveOrder = null; p.controlled = false; p.rage = you(); p.state = "fight"; }
 
   /* ---- the evening in that room, four times a second */
+  const watched = function (q) { return !!(q && CBZ.leave && CBZ.leave.unseen && !CBZ.leave.unseen(q)); };
   function live(R, r, dt) {
     const h = hour(), late = h >= 2 && h < 6, P = CBZ.player, couple = R.kind === "couple";
+    // (nobody comes into being in a room somebody looks into)
+    if (!R.peds.length && (r.spots || SPOT)[R.kind][0].some(function (q) { const w = at(r, q); return watched({ x: w.x, y: r.gy || 0, z: w.z }); })) return;
     if (!R.peds.length) for (let i = 0; i < (couple ? 2 : 1); i++) { const p = body(r, R, i); if (p) R.peds.push(p); }
     const A = R.peds[0], B = R.peds[1]; if (!A) return;
     bagMesh(R, r, true); lamp(R, r, R.kind !== "hiding" && !(couple && late));
@@ -303,7 +313,8 @@
     const L = CBZ.cityMotels(), now = on() && open(); HOUSES.forEach(function (M, lot) { L.push({ lot: lot, M: M }); });
     for (let i = 0; i < L.length; i++) {
       const lot = L[i].lot, r = L[i].M && L[i].M.next, d = r ? Math.hypot(P.pos.x - r.x, P.pos.z - r.z) : Infinity;
-      if (!r || !now || d > FAR) { const o = REC.get(lot); if (o && (o.peds.length || o.off)) away(o); continue; }
+      const o = REC.get(lot), stays = now && d > FAR && !!o && o.peds.some(function (p) { return p && !p.dead && watched(p.pos); });      // (far off, but still in his window before your eyes)
+      if (!r || !now || d > FAR && !stays) { if (o && (o.peds.length || o.off)) away(o); continue; }
       const R = recOf(lot, L[i].M);
       if (R.raps > 0 && r.door) { R.raps--; if (CBZ.sfxAt) CBZ.sfxAt("hit", r.door.x, r.door.z, { volume: 0.35 }); }
       if (R.off) off(R, r, step);

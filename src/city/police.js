@@ -1015,7 +1015,9 @@
     return cop;
   }
 
-  function spawnCop(swat, ambient) {
+  let spawnSeen = false;      // the last refusal was only that somebody was looking at the spot
+  function spawnCop(swat, ambient, boards) {
+    spawnSeen = false;
     const A = arenaW(); if (!A) return;
     // FINITE FORCE: dispatch can only field an officer the city still has on its
     // books. When the reserve is exhausted (player wiped the force), no patrol or
@@ -1049,6 +1051,10 @@
     } else {
       do { const p = A.randomRoadPoint(); x = p.x; z = p.z; tries++; } while (tries < 8 && !ambient && Math.hypot(x - P.pos.x, z - P.pos.z) < 90);
     }
+    // NOBODY SEES HIM COME TO BE (config.js npcMintSafe); the caller asks again.
+    // `boards`: he goes into the aircraft, hidden, in this same step.
+    // (a sheriff's office has picked an unseen door already, from 14 m: asked here at 16 it would never send one)
+    if (!boards && !CBZ.cardUp && CBZ.npcMintSafe && !CBZ.npcMintSafe(x, z, local ? 13 : 16)) { spawnSeen = true; return null; }
     const c = makeCop(x, z, swat, ambient);
     if (local) CBZ.frontier.deputize(c, local);
     if (station && station.inside && station.inside.y != null) c.pos.y = station.inside.y;   // on the station's floor
@@ -1529,7 +1535,7 @@
     }
     // If every beat officer is occupied, dispatch one real roster officer from
     // the same precinct and seat that person — still no anonymous vehicle AI.
-    if (!pick && forcePool > 0) pick = spawnCop(false, false);
+    if (!pick && forcePool > 0) pick = spawnCop(false, false, true);
     return pick;
   }
   function seatChopCrew() {
@@ -2088,7 +2094,6 @@
       if (chopper.pool && chopper.pool.parent) chopper.pool.parent.remove(chopper.pool);
       if (chopper.cone && chopper.cone.parent) chopper.cone.parent.remove(chopper.cone);
     }
-    if (chopper.pad && chopper.pad.parent) chopper.pad.parent.remove(chopper.pad);
     // free the chopper's own (non-shared) geometry + materials — sprites share an
     // r128 geometry singleton, so leave those alone (same rule as clearCityCops).
     const disp = function (o) {
@@ -2098,7 +2103,12 @@
     };
     if (chopper.group) chopper.group.traverse(disp);
     if (!hadSL) { disp(chopper.pool); disp(chopper.cone); }
-    disp(chopper.pad);
+    // the ring painted on the roof goes when nobody is looking at the roof
+    const pad = chopper.pad;
+    if (pad) {
+      const gone = function () { if (pad.parent) pad.parent.remove(pad); disp(pad); };
+      if (CBZ.unseen) CBZ.unseen(pad, gone); else gone();
+    }
     chopper = null;
   }
   function updateChopper(dt) {
@@ -2112,6 +2122,12 @@
     if (!chopper && onIsles()) {
       const st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
       if (!st || !st.lot || !st.lot.building || !st.lot.building.flatRoof) return;
+    }
+    if (!chopper && CBZ.unseen) {
+      // (no airframe, and no landing ring, grows on a roof somebody is looking at)
+      const st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null, lot = st && st.lot;
+      if (st && !CBZ.unseen({ x: lot && lot.cx != null ? lot.cx : st.x, y: (lot && lot.building && +lot.building.h) || 0,
+          z: lot && lot.cz != null ? lot.cz : st.z, r: 5, h: 3 })) { chopperRebuildT = 0.5; return; }
     }
     if (!chopper) { chopper = makeChopper(); if (!chopper) return; }
     // a dying bird ignores ALL dispatch/orbit AI — it's a ballistic wreck now
@@ -2226,8 +2242,11 @@
       // precinct bearing, so the inbound leg below is a genuine cross-city
       // flight instead of however close the nearest station happens to sit.
       const launch = policeHeliLaunchPoint(P);
-      chopper.pos.set(launch.x, launch.y, launch.z);
-      chopper.launchCeilY = launch.cruiseY;
+      // moved out there only if nobody sees it leave the pad or arrive; else it lifts off from the pad
+      if (!CBZ.unseen || (CBZ.unseen(chopper.group) && CBZ.unseen({ x: launch.x, y: launch.y, z: launch.z, r: 6, h: 3 }))) {
+        chopper.pos.set(launch.x, launch.y, launch.z);
+        chopper.launchCeilY = launch.cruiseY;
+      }
       assignChopperPilot();
       chopper.phase = "spool"; chopper.launchT = 4.5;
       return;
@@ -2589,15 +2608,21 @@
       if (best) { best._postWas = best._post; best._post = null; assign(best); L.push([bd, best]); }
     }
     if (unit) { call.unit = unit; unitCall(unit, call); }
-    else if (!o.dispatch && !L.length && !call.car) { const c = spawnCop(false, false); if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); } }
-    if (!call.unit && !call.men.length && !call.car) return null;
+    else if (!o.dispatch && !L.length && !call.car) sendNewOfficer(call);
+    if (!call.unit && !call.men.length && !call.car && !call.want) return null;
     CALLS.push(call);
     return call;
   };
+  function sendNewOfficer(call) {
+    const c = spawnCop(false, false);
+    if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); }
+    call.want = spawnSeen;      // (seen at the door: tickCalls asks again)
+  }
   function tickCalls(dt) {
     for (let i = CALLS.length - 1; i >= 0; i--) {
       const q = CALLS[i]; q.t += dt;
-      const on = q.men.some(function (c) { return !c.dead && c._call === q; }) || !!(q.unit && q.unit._unitResp && q.unit._unitResp.call === q) || q.car && q.t < 110;
+      if (q.want && (q.askT = (q.askT || 0) - dt) <= 0) { q.askT = 0.5; sendNewOfficer(q); }
+      const on = q.men.some(function (c) { return !c.dead && c._call === q; }) || !!(q.unit && q.unit._unitResp && q.unit._unitResp.call === q) || (q.car || q.want) && q.t < 110;
       if (!on && !(q.crash && q.crash.unit && !q.crash.home) || q.t > (q.crash ? 700 : 240)) { for (const c of q.men) if (c._call === q) callDone(c); CALLS.splice(i, 1); }
     }
   }
@@ -2964,6 +2989,8 @@
     const x = r.vertical ? r.x + lane : r.x + along;
     const z = r.vertical ? r.z + along : r.z + lane;
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    // never put on a street somebody is looking at: the next beat tries another
+    if (CBZ.unseen && !CBZ.unseen({ x: x, z: z, r: 2.6, h: 1.8 })) return null;
     const c = CBZ.cityMakeCar(x, z, heading, r.vertical, cruiserModel(), 0.28);
     if (!c) return null;
     // dress it as a black-and-white (guarded — rbDecorate no-ops on a box rig)
@@ -3113,6 +3140,8 @@
     const z = r.vertical ? r.z + along : r.z + lane;
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
     const reserve = CBZ.responseFleet?.exists();
+    // a new van is not made in anybody's sight (the next beat asks again)
+    if (!reserve && CBZ.unseen && !CBZ.unseen({ x: x, z: z, r: 3.4, h: 3 })) return;
     const van = reserve ? CBZ.responseFleet.take(true,P.pos.x,P.pos.z) : CBZ.cityMakeCar(x, z, heading, r.vertical, swatVanModel(), 0.2);
     if (!van) return;
     if (!reserve) try { if (CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(van, rbDecorate); else rbDecorate(van); } catch (e) { /* the bar is cosmetic — never lose the van */ }
@@ -3485,14 +3514,6 @@
       return n;
     }
     if (!car._crewIn) return 0;
-    if (car.occ && car.occ.seats && car.occ.seats.length) {
-      let n = 0;
-      for (let i = 0; i < car.occ.seats.length; i++) {
-        const st = car.occ.seats[i];
-        if (st && !st.gone && !(st.ped && st.ped.dead)) n++;
-      }
-      return n;
-    }
     if (!car.occ || !CBZ.carOccupantCount) return 1;     // no seat record: the driver the car implies
     return CBZ.carOccupantCount(car) | 0;
   }
@@ -3500,7 +3521,7 @@
   // rig inside that exact seat (called when bullets pierce the windshield/side
   // glass and strike an occupant inside the car).
   CBZ.cityPoliceSeatPromote = function (car, st) {
-    if (!car || !st || st.gone || !isPoliceCar(car) || !car._crewIn) return null;
+    if (!car || !st || !isPoliceCar(car) || car._swatVan || !CBZ.carSeats || !CBZ.carSeats.there(car, st)) return null;
     if (st.ped) return st.ped;
     const A = arenaW();
     if (!A || !CBZ.carOccupancySeat) return null;
@@ -3689,7 +3710,7 @@
       for (let i = 0; i < car.occ.seats.length; i++) {
         const st = car.occ.seats[i];
         if (!st || st.gone) continue;
-        if (st.ped && st.ped.dead) continue;           // shot dead in his seat: corpse stays inside
+        if (st.ped ? st.ped.dead : (st.harm || 0) >= 100) continue;           // dead in his seat: he stays in it
         const delay = idx === 0 ? 0 : (0.26 * idx + rng() * 0.14);
         r.exitQ.push({ slot: st.slot, st: st, side: st.side, row: st.row, delay: delay });
         idx++;
@@ -3731,10 +3752,7 @@
       if (cop._npcAttached && CBZ.cityUnseat) {
         try { CBZ.cityUnseat(cop, { x: x, z: z, y: gy, state: "walk" }); } catch (e) {}
       }
-      cop.inCar = null; cop.controlled = false; cop._occCar = null; cop._occSeat = null; cop._inUnitSeat = null;
-      st.ped = null; st.spawned = false; st.frozen = false; st.gone = true;
-      if (st.blob) st.blob.visible = false;
-      if (car.occ) car.occ.rigs = Math.max(0, car.occ.rigs - 1);
+      cop._inUnitSeat = null; CBZ.carSeatLeft(car, st, cop);
     } else {
       if (st) {
         st.gone = true;
@@ -3777,7 +3795,7 @@
     if (CBZ.boardingAlight) {
       try {
         alighted = !!CBZ.boardingAlight(cop, car, item.slot, {
-          fast: false, victim: false, leaveOpen: true,
+          fast: !!item.pulled, victim: !!item.pulled, leaveOpen: true,
           exit: { x: x, z: z, y: gy },
           onDone: finishExit,
           onAbort: finishExit,
@@ -3791,6 +3809,31 @@
       finishExit();
     }
   }
+  /* PULLED OUT OF THEIR OWN CAR (city/vehicles.js, the jack and the pull): somebody has opened the door of a manned unit and has the man at the wheel
+     by the collar. He comes out by it, his partner by his own, and they are two officers somebody has laid hands on: guns out, and it is reported
+     by the men themselves. -> true: they have answered, all who were in it. */
+  CBZ.cityPoliceCrewPulled = function (car, by, victims) {
+    if (!isPoliceCar(car) || crewIn(car) <= 0) return false;
+    const P = CBZ.player, me = !!(P && by && (by === P || by.isPlayer && by === (CBZ.city && CBZ.city.playerActor))), at = (me ? P.pos : by && by.pos) || car.pos;
+    const pres = me && !!(CBZ.isSittingPresident && CBZ.isSittingPresident(P.pos.x, P.pos.z)), seats = (car.occ && car.occ.seats) || [];
+    const old = car._unitResp, i = _responding.indexOf(car), k = pursuers.indexOf(car), n = _patrolCars.indexOf(car);
+    if (i >= 0) _responding.splice(i, 1); if (k >= 0) pursuers.splice(k, 1); if (n >= 0) _patrolCars.splice(n, 1); chaseOffStreet(car);
+    if (car._rbBar && CBZ.emergencyKit && old) CBZ.emergencyKit.dark(car._rbBar);
+    car._unitResp = null; car._pursuit = false; car.reckless = false; car.police = true;
+    const r = { phase: "out", t: 0, call: null, seen: me && !pres, at: { x: at.x, z: at.z }, crew: [], exiting: 0 };
+    const note = function (c) { c._occLastReact = "fight"; if (victims && victims.indexOf(c) < 0) victims.push(c); };
+    if (car._swatVan) {
+      const d = car.npcDriver; if (d && !d.dead) { CBZ.cityNpcLeaveCar(car, true); note(d); d.state = "fight"; if (me && !pres && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(d); }
+      deploySwatTeam(car, true); car._swatPhase = "deployed";
+    } else for (const st of seats.slice()) {
+      const p = st.ped; if (!p || p.dead || p.ko > 0) continue;
+      const pulled = st.slot === "driver"; if (pulled) note(p);
+      deployUnitCop(car, r, { slot: st.slot, st: st, side: st.side, row: st.row, pulled: pulled });
+    }
+    car._crewIn = false; car.abandoned = true; if (CBZ.carSetBrake) CBZ.carSetBrake(car, false);
+    if (me && CBZ.cityCrime) CBZ.cityCrime(90, { instant: true, law: true, type: "assault-officer", x: P.pos.x, z: P.pos.z });
+    return true;
+  };
   function stepCrewExit(car, dt) {
     const r = car._unitResp;
     if (!r) return;

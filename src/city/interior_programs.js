@@ -438,6 +438,7 @@
       oz: b.oz != null ? b.oz : 0,
       fh: fh,
       floorK: fk,
+      walls: (ctx.opts && ctx.opts.walls) || null,      // the faces of the walls round the room, where it is one of several on its storey
       clear: function (x, z, pad, level) {
         const lv = level !== undefined ? level : h.floorK;
         return !b.clearFloorPoint || b.clearFloorPoint(x, z, pad == null ? 0.7 : pad, lv);
@@ -588,14 +589,15 @@
   const WALLSEE = { cast: false, solid: true, los: true, inner: true };
   const WALL_TALLY = { solid: 0, doors: 0 };
 
-  // A wall of a floor that keeps a book (plainFloor, below) goes in it, to be finished with the rest, and runs to the shell's own
-  // walls: the rect a room is planned in stops 0.4 m short of them, and the wall did too.
+  /* A partition is written down with the house, whoever draws it: the storey it stands in may be finished by another plan than the one
+     that stood it (the guards' room in City Hall's upper floor: its book was put aside with it, and its wall stayed bare). A floor
+     that is finished from its own book (plainFloor, below) has it in there too. It runs to the walls of its room: h.walls, the faces
+     somebody told us, or the shell's own; the rect a room is planned in stops short of them, and the wall did too. */
   function booked(h, y, axis, at, lo, hi, gap, gapW, wallH) {
-    const gaps = gap > lo && gap < hi ? [{ c: gap, w: gapW, h: wallH - 0.36 }] : [];
-    if (!CV_FIT.h || CV_FIT.h.b !== h.b) CBZ.stoodWall(h.b, { axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gaps });
-    if (!CV_FIT.plain || !CV_FIT.h || CV_FIT.h.b !== h.b) return [lo, hi];
-    const S = CV_FIT.rooms[0], a = S[axis + "0"], b = S[axis + "1"]; if (lo - a < 0.6) lo = a; if (b - hi < 0.6) hi = b;
-    CV_FIT.runs.push({ axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gaps });
+    const own = CV_FIT.plain && CV_FIT.h && CV_FIT.h.b === h.b, S = h.walls || (own ? CV_FIT.rooms[0] : null);
+    if (S) { const a = S[axis + "0"], b = S[axis + "1"]; if (Math.abs(lo - a) < 0.6) lo = a; if (Math.abs(b - hi) < 0.6) hi = b; }
+    const r = { axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gap > lo && gap < hi ? [{ c: gap, w: gapW, h: wallH - 0.36 }] : [] };
+    CBZ.stoodWall(h.b, r); if (own) CV_FIT.runs.push(r);
     return [lo, hi];
   }
 
@@ -1400,7 +1402,8 @@
         if (DRESSED.indexOf(d) < 0) DRESSED.push(d);
         // If the player just bought this flat while on/near the floor, swap
         // the plain unit plate to the glowing YOUR APT plate immediately.
-        if (d.pivot && d._plaqueMeta && !!d._ownedBadge !== isOwnedHomeDoor(d)) {
+        // (not while he is looking at the old one: asked again on the next tick)
+        if (d.pivot && d._plaqueMeta && !!d._ownedBadge !== isOwnedHomeDoor(d) && (!CBZ.unseen || CBZ.unseen({ x: d.x, z: d.z, y: d.floorY + 1.3, r: 0.25, h: 0.25 }))) {
           attachDoorPlaque(d, d.pivot, d._plaqueMeta.L, d._plaqueMeta.H, d._plaqueMeta.hf, d._plaqueMeta.mYaw);
         }
       }

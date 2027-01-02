@@ -408,17 +408,20 @@
     // keep the apron under it clear of wandering spawns (runway idiom)
     if (CBZ.registerNoSpawnZone) CBZ.registerNoSpawnZone(city, { minX: pad.cx - 6.6, maxX: pad.cx + 6.6, minZ: pad.cz - 12.5, maxZ: pad.cz + 12.5, label: "b2-apron" });
   }, 41);
+  // the pilot who starts the game with this aeroplane
+  function b2Origin() { const p = CBZ.cityOriginPlane && CBZ.cityOriginPlane(); return !!p && /b-?2|spirit/i.test(String(p)); }
   function b2Wanted() {
     const W = _b2Want; if (!W) return false;
     if (_b2Forced) return true;
     const F = CBZ.fortBrandtFleet;
     if (F && F.state && F.state() !== "idle") return true;
-    const wantPlane = CBZ.cityOriginPlane && CBZ.cityOriginPlane();
-    if (wantPlane && /b-?2|spirit/i.test(String(wantPlane))) return true;
+    if (b2Origin()) return true;
     const P = CBZ.player;
     if (!P || !P.pos) return false;
     const dx = P.pos.x - W.pad.cx, dz = P.pos.z - W.pad.cz;
-    return dx * dx + dz * dz < B2_NEAR * B2_NEAR;
+    // a bomber is plain at 1.5 km in clear air: stand it while the haze still covers the pad
+    const near = Math.max(B2_NEAR, Math.min(CBZ.deviceClass === "phone" ? 3000 : 1e9, CBZ.sight ? CBZ.sight().far + 200 : 0));
+    return dx * dx + dz * dz < near * near;
   }
   function placeB2() {
     const W = _b2Want;
@@ -435,6 +438,11 @@
       W.preparing = null;
       W.prepared = true;
       if (performance.now() >= until) return false;
+    }
+    // (you climb, the haze opens, and the empty pad is in the picture already: then not while you look at it)
+    if (!_b2Forced && CBZ.unseen && !b2Origin()) {
+      const now = performance.now(); if (now < (W.ask || 0)) return false; W.ask = now + 400;
+      if (!CBZ.unseen({ x: W.pad.cx, z: W.pad.cz, r: 27, h: 5.5 })) return false;
     }
     const made = makeB2();
     if (!made) return false;

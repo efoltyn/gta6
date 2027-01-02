@@ -433,15 +433,17 @@
       if (P.mesh.dispose) { try { P.mesh.dispose(); } catch (e) {} }
     }
     m.count = P.n;
-    // r128 culls an InstancedMesh by its GEOMETRY's sphere, so each pool owns
-    // a geometry of its own (the same attribute buffers, shared on the GPU)
-    // whose sphere is fitted round the pool's pieces (poolBounds): a room of
-    // chairs behind you, or across the city, costs no draw.
+    // The sphere round all its pieces (P.ball, poolBounds keeps it) is the
+    // MESH's. It used to be written on the geometry, as r128 asked for: r187
+    // takes that for the sphere of ONE piece and sets it down again at every
+    // piece's place. A row of barriers at x 770 was looked for at x 1540, and
+    // more than half of all chairs and racks went out of the picture with the
+    // way you looked, while you still walked into them (1 Jan 2027).
+    m._cbzCellSphere = m.boundingSphere = P.ball;
     m.castShadow = false; m.receiveShadow = true;
-    // three r187 builds an InstancedMesh with frustumCulled = false, so the
-    // fitted sphere above was never asked: every pool in the scene drew from
-    // anywhere (measured: 35 chair pools at the Gang City spawn, behind and
-    // around the camera). The sphere is kept current (poolBounds), so ask it.
+    // three r187 builds an InstancedMesh with frustumCulled = false: every
+    // pool in the scene drew from anywhere (35 chair pools at the Gang City
+    // spawn, behind and around the camera).
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
     // until a point of the screen is all of it (core/sight.js); in a house the room's own veil says when, and it may end sooner
@@ -463,7 +465,7 @@
     g.setAttribute("normal", src.attributes.normal);
     g.setAttribute("color", src.attributes.color);
     g.setIndex(src.index);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    g.boundingSphere = src.boundingSphere;
     g._shared = true;
     return g;
   }
@@ -471,7 +473,7 @@
   // footprint box, radius to its corner plus the piece's own reach
   function poolBounds(P) {
     P.bounds = false;
-    const S = P.geo.boundingSphere;
+    const S = P.ball;
     if (!P.n) { S.radius = 0; return; }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < P.n; i++) {
@@ -489,7 +491,7 @@
     let P = POOLS.get(k);
     if (!P) {
       P = { key: k, gkey: gkey, parent: parent, geo: poolGeo(G), mat: mat || poolMaterial(), mesh: null, cap: 0, n: 0, recs: [],
-        dirty: false, attached: true, gone: 0, bounds: true,
+        dirty: false, attached: true, gone: 0, bounds: true, ball: new THREE.Sphere(new THREE.Vector3(), 1),
         reach: Math.max(G.h, Math.abs(G.x0), Math.abs(G.x1), Math.abs(G.z0), Math.abs(G.z1)) * 1.5 };
       POOLS.set(k, P);
       poolGrow(P, 8);
@@ -952,12 +954,12 @@
         Pl.dirty = false; Pl.mesh.instanceMatrix.needsUpdate = true;
         if (Pl.bounds) poolBounds(Pl);
       }
-      if (doVis && Pl.mesh && Pl.geo && Pl.geo.boundingSphere && !(Pl.parent && Pl.parent.userData && Pl.parent.userData.bld)) {      // (what stands in a building: the look below)
+      if (doVis && Pl.mesh && !(Pl.parent && Pl.parent.userData && Pl.parent.userData.bld)) {      // (what stands in a building: the look below)
         // (where the pool stands in the WORLD: an interior's pool hangs under a
         // floor group at 0,0,0 under its building, so its parent's own position
         // said "at the origin" and every chair in every shop and flat more than
         // the cut from there was switched off)
-        const S = Pl.geo.boundingSphere, pr = Pl.parent;
+        const S = Pl.ball, pr = Pl.parent;
         POOL_AT.copy(S.center);
         if (pr) { if (!Pl.placed) { pr.updateWorldMatrix(true, false); Pl.placed = true; } POOL_AT.applyMatrix4(pr.matrixWorld); }
         const wx = POOL_AT.x, wy = POOL_AT.y, wz = POOL_AT.z;
@@ -1175,7 +1177,7 @@
         const b = P.parent.userData && P.parent.userData.bld;
         if (!b) return; // only indoor building pools (outdoor patio props untouched)
         if (highAir) { if (m.visible) m.visible = false; return; }
-        const S = P.geo && P.geo.boundingSphere;
+        const S = P.ball;
         const by = P.parent.position ? P.parent.position.y : 0;
         const px = (P.parent.position ? P.parent.position.x : 0) + (S ? S.center.x : 0);
         const py = by + (S ? S.center.y : 0);

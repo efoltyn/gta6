@@ -334,7 +334,8 @@
   const crewOf = function (p) { return KIND[p.kind].crew; };
 
   // ---- the bodies come and go where nobody sees it
-  function cansee(x, z, d) { return !(d > NEAR || d > 60 && unseen(x, z)); }
+  // (past NEAR no man is asked about, but a car there is still plain to see: it asks for itself)
+  function cansee(x, z, d) { if (d > NEAR) return !!CBZ.unseen && !CBZ.unseen({ x: x, z: z, r: 2.5, h: 2 }); return !(d > 60 && unseen(x, z)); }
   function appear(p) {
     const P = me().pos, ps = p.pl = place(p.gang, p.at, p), n = KIND[p.kind].cars, C = []; if (p.ph !== "ride" && !ps) return;
     if (p.ph === "ride") for (let i = 0; i < n; i++) { const o = RG.pathAt(p.P, Math.max(0, p.s - i * (GAP + 1.5))); C.push([o.x, o.z, o.h]); }
@@ -602,7 +603,7 @@
     if (g.mode !== "city" || g.state !== "playing" || CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return; const A = arena(); if (!A || !me() || !me().pos || !CBZ.cityGangMan || !CBZ.cityPostNpc || !CBZ.cityStaffPost) return; if (A !== world) { reset(); world = A; }
     dt = Math.min(dt || 0, 0.25); if ((slow += dt) > 1) { all(slow); slow = 0; strays(1); }
     for (let i = PARTIES.length - 1; i >= 0; i--) {
-      const p = PARTIES[i]; p.acc += dt; if (p.live && p.Q || p.acc >= (p.live ? 0.12 : 0.9) + i * 0.003) { const t = p.acc; p.acc = 0; if (!p.live) far(p, t); else { p.h = clock(); live(p, t); const o = p.cars[0] && p.cars[0].pos || spotOf(p); if (p.live && !p.Q && o && dist(o, me().pos) > GONE && p.men.every(hidden)) { if (p.ph === "ride" && p.P) p.s = clamp(p.s, 0, p.P.len); fold(p); } } }
+      const p = PARTIES[i]; p.acc += dt; if (p.live && p.Q || p.acc >= (p.live ? 0.12 : 0.9) + i * 0.003) { const t = p.acc; p.acc = 0; if (!p.live) far(p, t); else { p.h = clock(); live(p, t); const o = p.cars[0] && p.cars[0].pos || spotOf(p); if (p.live && !p.Q && o && dist(o, me().pos) > GONE && p.men.every(hidden) && p.cars.every(function (c) { return !carOk(c) || !CBZ.unseen || CBZ.unseen(c.group); })) { if (p.ph === "ride" && p.P) p.s = clamp(p.s, 0, p.P.len); fold(p); } } }
     }
     for (const S of SITES.values()) { S.acc = (S.acc || 0) + dt; if (S.acc > 0.25) { if (hyp(S.rec.lot.cx - me().pos.x, S.rec.lot.cz - me().pos.z) < 260) look(S, S.acc); S.acc = 0; } }
     acc += dt; if (acc > 0.4) { waits(); talks(acc); if (CBZ.gangBlood) CBZ.gangBlood.tick(acc); acc = 0; }

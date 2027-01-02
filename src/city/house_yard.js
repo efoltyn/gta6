@@ -506,7 +506,7 @@
     }
     if (!canAdd || rec.carDone || d > CAR_R || !st || !CBZ.cityAddParkedCar) return false;
     if (h01(rec.cx, rec.cz, 0x7f6) > 0.7 || !lived(rec)) { rec.carDone = true; return false; }   // out, or nobody's home
-    if (carAtStand(st, 3.2) || (CBZ.sightMayStand && !CBZ.sightMayStand(st.x, st.z, 5))) return false;      // (nobody sees it come)
+    if (carAtStand(st, 3.2) || !CBZ.unseen({ x: st.x, z: st.z, r: 3 })) return false;      // (nobody sees it come)
     const L = carsFor(rec.tier);
     let m = L ? L[(h01(rec.cx, rec.cz, 0x7f7) * L.length) | 0] : null;
     if (rec.tier === "rich" && h01(rec.cx, rec.cz, 0x7f8) < 0.10) { const O = carsFor("one"), o = O && O[(h01(rec.cx, rec.cz, 0x7f9) * O.length) | 0]; if (o && (!CBZ.cityEcon.free || CBZ.cityEcon.free(o))) m = o; }
