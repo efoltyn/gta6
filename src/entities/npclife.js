@@ -192,13 +192,12 @@
 
   // WHO HANGS ON WHAT: the bodies by what they are hung on (a cabin, a deck). city/carseats.js asks it who sits in a car, so that
   // nobody who seats somebody has to tell it
-  const riders = new WeakMap();
   function unride(actor) {
-    const on = actor && actor._rideOn, L = on && riders.get(on), k = L ? L.indexOf(actor) : -1;
-    if (k >= 0) { L.splice(k, 1); if (!L.length) riders.delete(on); } if (on) actor._rideOn = null;
+    const on = actor && actor._rideOn, L = on && on._riders, k = L ? L.indexOf(actor) : -1;
+    if (k >= 0) { L.splice(k, 1); if (!L.length) on._riders = null; } if (on) actor._rideOn = null;
   }
-  function ride(actor, parent) { unride(actor); const L = riders.get(parent); if (L) L.push(actor); else riders.set(parent, [actor]); actor._rideOn = parent; }
-  const ridersOf = function (parent) { return riders.get(parent) || null; };
+  function ride(actor, parent) { unride(actor); if (parent._riders) parent._riders.push(actor); else parent._riders = [actor]; actor._rideOn = parent; }
+  const ridersOf = function (parent) { return parent._riders || null; };
   // (he is there now: his body hangs on it, and the morgue has not had him)
   const rides = function (a, parent) { return !!(a._npcAttached && a._npcAttached.parent === parent && a.group && a.group.parent === parent && !a.culled && !a.collected); };
   function removeAttached(actor) {
