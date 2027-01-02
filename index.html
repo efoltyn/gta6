@@ -1061,7 +1061,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=p104+ceil1210+duck1210+fa1221+portrait1226+career1226+dawn1226+street1226+liftoff1+gallery1+encounters1229"></script>
-<script src="src/systems/physics.js?v=p115+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226+convoy1229"></script>
+<script src="src/systems/physics.js?v=airfall1+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226+convoy1229"></script>
 <script src="src/systems/doorleaf.js?v=land1230+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -2070,7 +2070,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      impact of that mass and speed. After playeraircraft.js (uses the exported
      setCraftRotation) and after cockpit_view.js. Revert: ?cfg_BAILOUT=0. -->
 <script src="src/city/jumpkit.js?v=doors1229+coup1229"></script>
-<script src="src/city/bailout.js?v=b2jump1227+ditch1221b+brk1224+brk2+q1"></script>
+<script src="src/city/bailout.js?v=airfall1+ditch1221b+brk1224+brk2+q1"></script>
 <!-- elevator-grammar boarding doors for every flyable aircraft: the door
      visibly opens, you walk in through the opening, it closes, THEN flight
      control hands over (and the reverse on exit). Wired behind the existing
@@ -2378,7 +2378,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/kill_replay.js?v=replay1228+dispatch1226+encounters1229"></script>
 <script src="src/city/death.js?v=p117+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226+shops1226+raids1226+log1+tab1230"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
-<script src="src/city/ragdoll.js?v=p115+corpse1213+mem1220e+career1226+motion1226+encounters1229+rally1230+trace2+rally31+neck1"></script>
+<script src="src/city/ragdoll.js?v=airfall1+corpse1213+mem1220e+career1226+motion1226+encounters1229+rally1230+trace2+rally31+neck1"></script>
 <script src="src/city/carstrike.js?v=land1230+chop1222+reentry1"></script>
 <script src="src/city/zillow.js?v=talk1231+civ3+aptflow1209+bagbody1210+city1213&frontier1220+front1221+career1226+speed2"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
