@@ -358,7 +358,8 @@
      left, and deleting it outright would take that away from a mode the owner
      was not talking about. */
   const survSwim = () => !!(CBZ.game && CBZ.islandModeOn(CBZ.game.mode));
-  function dialOff(next) { return next === "mount" || (next === "swim" && survSwim()); }
+  // (in somebody else's bus or cab how fast it goes is his business)
+  function dialOff(next) { return next === "mount" || next === "pax" && !!(CBZ.cityPaxNpcRide && CBZ.cityPaxNpcRide(CBZ.player._vehicle)) || (next === "swim" && survSwim()); }
   function setDialOff(off) {
     if (!dial) return;
     const want = off ? "none" : "";

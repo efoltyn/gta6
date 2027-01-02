@@ -118,7 +118,7 @@
   const goOn=L=>{L.cap.set(L.free);L.hold=null;const r=L.car._routeDrive;if(!r)lay(L,L.s);L.phase="drive";L.t=0;if(C.sfxAt)C.sfxAt("door_close",L.car.pos.x,L.car.pos.z,{});};
   function make(run,q){
     const c=C.cityMakeCar&&C.cityMakeCar(q.x,q.z,q.h,false,F.COACH,.1,F.COACH.color);if(!c||!c.pos)return null;c._persist=true;c._coach=run.id;c.npcWanted=0;
-    const L=W0.live={car:c,run,P:q.P,j:q.j,phase:q.stand?"stand":"drive",t:0,s:q.s||0,door:0,still:0,last:!!q.last};c.onStopAsked=()=>{if(L.phase==="drive"){stopAt(L,(c._routeDrive?c._routeDrive.s:L.s)+Math.max(26,(c.v||0)*(c.v||0)/4.4));tell(L,["Here? There's nothing out here. But okay, it's your stop.","You want to get off here? In the dark? Okay. Be careful."][Math.floor(H(day(),L.run.k,0x77)*2)],3.5);}};
+    const L=W0.live={car:c,run,P:q.P,j:q.j,phase:q.stand?"stand":"drive",t:0,s:q.s||0,still:0,last:!!q.last};c.onStopAsked=()=>{if(L.phase==="drive"){stopAt(L,(c._routeDrive?c._routeDrive.s:L.s)+Math.max(26,(c.v||0)*(c.v||0)/4.4));tell(L,["Here? There's nothing out here. But okay, it's your stop.","You want to get off here? In the dark? Okay. Be careful."][Math.floor(H(day(),L.run.k,0x77)*2)],3.5);}};
     put(c,q.x,q.z,q.h,q.stand?0:13);
     // (standing, it stands at the end of the leg it has come by)
     if(q.stand){const j=(q.j+q.P.stops.length-1)%q.P.stops.length;L.j=j;lay(L,q.P.legs[j].len);L.j=q.j;}else lay(L,q.s);
@@ -131,16 +131,15 @@
     for(const r of runs(t)){if(r.id===X().lost)continue;const q=F.coachAt(r.l,r.way,t-r.t0);if(!q)continue;const d=hyp(q.x-p.x,q.z-p.z);if(d<bd&&(d>near||close&&d>45||d>75&&unseen(q.x,q.z))){bd=d;best={r,q};}}
     if(best&&!(C.cityCars||[]).some(c=>c&&!c.dead&&c.pos&&hyp(c.pos.x-best.q.x,c.pos.z-best.q.z)<9))make(best.r,best.q);
   }
-  // the leaf of the door goes back along its flank
-  function door(L,dt){
-    const want=L.phase==="stand"||L.phase==="hail"||L.phase==="held"?1:0;L.door+=Math.max(-dt*1.4,Math.min(dt*1.4,want-L.door));const c=L.car,v=c.group;if(!v)return;if(L.leafOf!==v.children[0]||!L.leaf){L.leafOf=v.children[0];L.leaf=v.getObjectByName("coach_door")||null;}
-    const o=L.leaf;if(!o)return;const k=L.door*L.door*(3-2*L.door);o.matrixAutoUpdate=true;o.position.set(-.07*Math.min(1,k*3),0,-.9*k);
-  }
+  // its door stands open while it stands (the leaf itself: city/buses.js doorHold)
+  function door(L){if(/stand|hail|held/.test(L.phase)&&C.busKit.doorHold)C.busKit.doorHold(L.car,0,.25);}
+  // who is on his way through it, and has not got there yet
+  const going=p=>!!(p&&(p._cbzArc||C.moves&&C.moves.carBeat&&C.moves.carBeat(p))),through=c=>!!(c._lanes&&c._lanes.some(l=>l&&l.some(e=>e.R.seq===e.Q)))||!!(C.boarding&&C.boarding.playerCar&&C.boarding.playerCar()===c);
   const leaves=L=>{const r=L.run,P=L.P;return r.t0+(L.j===0&&!L.last?0:P.T[L.j===0?P.stops.length:L.j][1]);};
   // somebody has got where he wanted to go: he steps down and walks off
   function oneOut(L){
     const c=L.car,p=you().pos;if(!c.occ||hyp(c.pos.x-p.x,c.pos.z-p.z)>70||!C.carOccupantsReal||!C.carOccupantStepOut)return;const st=c.occ.seats.filter(s=>s.slot!=="driver"&&!s.gone&&!ASK.some(a=>a.ped&&a.ped===s.ped));if(!st.length||H(L.run.d*7+L.run.k,L.j,0x71)>.62)return;
-    const who=C.carOccupantsReal(c,st[st.length-1].slot)[0];if(!who||who===c.npcDriver)return;C.carOccupantStepOut(c,who,{state:"walk",stumble:false});W0.off={who,t:4};
+    const who=C.carOccupantsReal(c,st[st.length-1].slot)[0];if(!who||who===c.npcDriver)return;C.carOccupantStepOut(c,who,{state:"walk",stumble:false});W0.off={who,t:1};
   }
   function arrive(L){
     const n=L.P.stops.length;L.j=(L.j+1)%n;L.last=L.j===0;L.phase="stand";L.t=0;L.car.v=0;if(C.sfxAt)C.sfxAt("door_open",L.car.pos.x,L.car.pos.z,{});
@@ -167,9 +166,9 @@
       if(len-L.s<1.4&&v<.6||len-L.s<-.6){arrive(L);return;}
       if(v<.35){if((L.still+=dt)>25&&!me&&unseen(c.pos.x,c.pos.z)){let_(L,true);}}else L.still=0;return;
     }
-    if(L.phase==="hail"){if(!me&&L.t>1.2&&d>5||L.t>(L.quick?2.5:16)){L.quick=false;goOn(L);}return;}
+    if(L.phase==="hail"){if(through(c)&&L.t<40)return;if(!me&&L.t>1.2&&d>5||L.t>(L.quick?2.5:16)){L.quick=false;goOn(L);}return;}
     // at a stop: until its time has come, and until whoever is getting in is in
-    if(L.phase==="stand"){if(ASK.length&&letDown(L,dt))return;const near=!me&&!P.driving&&hyp(doorAt(c).x-p.x,doorAt(c).z-p.z)<4.5;if(L.wait!=null){if((L.wait-=dt)<0){L.wait=null;depart(L);}return;}
+    if(L.phase==="stand"){if(ASK.length&&letDown(L,dt)||through(c)&&L.t<70)return;const near=!me&&!P.driving&&hyp(doorAt(c).x-p.x,doorAt(c).z-p.z)<4.5;if(L.wait!=null){if((L.wait-=dt)<0){L.wait=null;depart(L);}return;}
       if(me?L.t>7:(L.t>13&&(now()>=leaves(L)||L.t>STAND+6)&&(!near||L.t>40)))depart(L);}
   }
 
@@ -192,17 +191,19 @@
   function letDown(L,dt){
     let one=false;for(const a of ASK.slice()){if(a.L!==L)continue;const p=a.ped;if(!p||p.dead||p._gone){drop(a,null);continue;}if(L.P.stops[L.j].node!==a.town)continue;
       if(!a.out){if(one||L.t<1.6)continue;one=true;a.out=.01;if(C.carOccupantStepOut)C.carOccupantStepOut(L.car,p,{state:"idle",stumble:false});p.controlled=true;}
-      else if((a.out+=dt)>1.3&&!p._cbzArc||a.out>7){p.controlled=false;drop(a,p);}one=true;}
+      else if((a.out+=dt)>1.3&&!going(p)||a.out>25){p.controlled=false;drop(a,p);}one=true;}
     return ASK.some(a=>a.L===L&&a.town===L.P.stops[L.j].node);
   }
   // ---------------------------------------------------------------- getting in
   const seatFor=c=>{const S=C.carSeats,m=S&&S.of(c);if(!m)return null;let b=null,bs=-1;for(const s of m.seats){if(s.isDriver||S.occupant(c,s.id))continue;const by=s.id.replace(/W|A/,q=>q==="W"?"A":"W"),k=(s.window?4:0)+(S.occupant(c,by)?0:2)+(s.side<0?1:0)+(s.row>=2&&s.row<=5?1:0)-s.row*.05;if(k>bs){bs=k;b=s;}}return b;};
   const armed=()=>!!(C.cityHasGun&&C.cityHasGun());
   K.getIn=()=>{
-    const L=W0.live,x=X();if(!L||aboard())return false;const c=L.car;if(armed()){tell(L,"Whoa, put the gun away or you're not getting on.",3.2);return false;}if((x.ban||0)>day()){tell(L,"I know who you are. You're not getting on my bus.",3);return false;}if((g.wanted|0)>1){tell(L,"You're the one on the news. Step away from the door.",3.4);return false;}
+    const L=W0.live,x=X();if(!L||aboard()||you()._doorArc)return false;const c=L.car;if(armed()){tell(L,"Whoa, put the gun away or you're not getting on.",3.2);return false;}if((x.ban||0)>day()){tell(L,"I know who you are. You're not getting on my bus.",3);return false;}if((g.wanted|0)>1){tell(L,"You're the one on the news. Step away from the door.",3.4);return false;}
     const ride=!!(L.paid||x.free);if(!ride&&(g.cash||0)<FARE){tell(L,"It's twelve dollars. If you don't have it I can't let you on.",3.4);return false;}const s=seatFor(c);if(!s){tell(L,"Sorry, we're full. You'll have to catch the next one.",2.6);return false;}
-    if(!C.cityRideVehicle||!C.cityRideVehicle(c,s.id,{quiet:true}))return false;if(!ride){if(C.city&&C.city.addCash)C.city.addCash(-FARE);else g.cash-=FARE;if(C.sfx)C.sfx("coin");}L.paid=true;L.t=Math.max(L.t,3);x.rides=(x.rides||0)+1;save();
-    const to=toward({run:L.run,j:L.j},3);tell(L,x.free&&x.rides>1&&!L.hi?"Hey, it's you! Your money's no good here. Sit anywhere you want.":(x.rides===1?"Sit anywhere you like. ":"")+to.join(", ")+".",4);L.hi=true;return true;
+    // (up the steps, along the gangway and into it; what he pays he pays when he is in)
+    const sat=()=>{if(W0.live!==L||!C.cityRideVehicle||!C.cityRideVehicle(c,s.id,{quiet:true}))return false;if(!ride){if(C.city&&C.city.addCash)C.city.addCash(-FARE);else g.cash-=FARE;if(C.sfx)C.sfx("coin");}L.paid=true;L.t=Math.max(L.t,3);x.rides=(x.rides||0)+1;save();
+    const to=toward({run:L.run,j:L.j},3);tell(L,x.free&&x.rides>1&&!L.hi?"Hey, it's you! Your money's no good here. Sit anywhere you want.":(x.rides===1?"Sit anywhere you like. ":"")+to.join(", ")+".",4);L.hi=true;return true;};
+    return!!(C.boardingRide&&C.boardingRide(c,s.id,sat))||sat();
   };
   // ---------------------------------------------------------------- asleep. Two towns on; or not so far
   let veil=null;
@@ -215,7 +216,7 @@
       K.asleep=false;if(W0.live!==L||!aboard())return;const n=L.P.stops.length,T=L.P.T,left=(L.P.legs[L.j].len-L.s)/V/SPH,a=(L.j+1)%n,t1=left,t2=L.j+2<=n?T[L.j+2][0]-T[L.j+1][0]:T[1][0];
       // a car across the road, and it is dark: once in a few nights
       const at=now()+t1+t2*.5,h=(at+6)%24,night=h>=20.5||h<5.2;if(night&&day()-(x.held==null?-9:x.held)>=3&&F.roadmen&&!F.roadmen.mode&&(K.force||H(day(),L.run.id.length+L.run.k,0x7a)<.55)&&awake(L,t1,t2))return;
-      const k=(L.j+2)%n;rest(t1+t2);L.last=false;if(L.j+2>n){again(L,now()-L.P.T[1][0]);L.j=1;}else{L.j=k;L.last=k===0;}const s=L.P.stops[L.j];put(L.car,s.x,s.z,s.h,0);const J=L.j;L.j=(J+n-1)%n;lay(L,L.P.legs[L.j].len);L.j=J;L.phase="stand";L.t=1;L.door=1;seat(L);
+      const k=(L.j+2)%n;rest(t1+t2);L.last=false;if(L.j+2>n){again(L,now()-L.P.T[1][0]);L.j=1;}else{L.j=k;L.last=k===0;}const s=L.P.stops[L.j];put(L.car,s.x,s.z,s.h,0);const J=L.j;L.j=(J+n-1)%n;lay(L,L.P.legs[L.j].len);L.j=J;L.phase="stand";L.t=1;seat(L);
       note("You slept through "+name(L.P.stops[a].node)+". This is "+name(s.node)+", "+hm(now())+".",5);save();
     },1100);return true;
   };
@@ -242,7 +243,7 @@
   const spot=(c,i)=>local(c,-2.9,2.2-i*1.35);
   function heldStep(L,dt){
     const q=Q,c=L.car,P=you(),p=P.pos;if(!q){L.phase="hail";L.t=0;return;}const S=q.S,men=S.menNow();q.t+=dt;q.at+=dt;const dr=driver(L);hands(dr,!/over|won/.test(q.phase));if(c._routeDrive)c.v=Math.min(c.v,.2);
-    for(const m of q.line){if(m.dead||m._cbzArc)continue;const o=spot(c,m._line);if(q.phase==="over"||q.phase==="won"||q.phase==="fight")continue;m.controlled=true;if(hyp(m.pos.x-o.x,m.pos.z-o.z)>.7)errand(m,o.x,o.z);else{const e=local(c,-9,2.2-m._line*1.35);face(m,e.x,e.z);hands(m,true);m.state="idle";m.speed=0;}}
+    for(const m of q.line){if(m.dead||going(m))continue;const o=spot(c,m._line);if(q.phase==="over"||q.phase==="won"||q.phase==="fight")continue;m.controlled=true;if(hyp(m.pos.x-o.x,m.pos.z-o.z)>.7)errand(m,o.x,o.z);else{const e=local(c,-9,2.2-m._line*1.35);face(m,e.x,e.z);hands(m,true);m.state="idle";m.speed=0;}}
     if(!/over|won|fight/.test(q.phase)){
       if(!men.length){q.phase="won";q.at=0;}else if(S.mode==="fight"||men.some(m=>m.rage)||S.men.some(m=>m&&m.dead)||q.t>.8&&!aboard()&&armed()&&C.isAimingWeapon&&C.isAimingWeapon()){if(S.mode!=="fight")S.fight();q.phase="fight";q.at=0;for(const m of q.line){hands(m,false);const o=local(c,2.6,1.5-m._line*1.2);errand(m,o.x,o.z,true);}}
     }
@@ -256,7 +257,7 @@
     }
     if(!aboard()&&q.me&&/line|you/.test(q.phase)&&hyp(p.x-c.pos.x,p.z-c.pos.z)>26){say(A,"One of them's running! Forget it, he dropped his bag.",3);q.me=false;}
     if(q.phase==="line"){
-      const m=q.line[q.k];if(!m){q.phase=q.me?"you":"go";q.at=0;if(q.me)say(A,"And you?",3);return;}if(m.dead||m._cbzArc&&q.at<6){if(m.dead)q.k++;return;}
+      const m=q.line[q.k];if(!m){q.phase=q.me?"you":"go";q.at=0;if(q.me)say(A,"And you?",3);return;}if(m.dead||going(m)&&q.at<16){if(m.dead)q.k++;return;}
       if(m===q.ring&&!q.kept){if(!q.r0){if(q.at<1.6)return;q.r0=1;q.at=0;say(m,RING+" Please, not that. You can have everything else.",4);return;}if(q.at>2.2&&!q.r1){q.r1=1;say(A,"Take the ring off or I'll cut it off.",3.4);}if(q.at>8.5){q.took=true;q.kept=true;q.loot+=140;say(m,"...",2);if(C.sfx)C.sfx("coin");q.k++;q.at=0;}return;}
       if(q.at>2.1){q.at=0;q.loot+=20+Math.floor(H(q.k,day(),0x7b)*70);if(C.sfxAt)C.sfxAt("coin",m.pos.x,m.pos.z,{});if(q.k!==1)say(m,["Here, take it! Take it!","That's all I've got, I swear.","Please, I have kids.","Please."][q.k%4],2.4);q.k++;}
       return;
@@ -290,19 +291,19 @@
   const cash=()=>{const L=W0.live;if(!Q||!Q.box||!L)return;const n=Q.box;Q.box=0;money(n);Q.took+=n;if(C.sfx)C.sfx("coin");tell(L,"That's all the fares from today. It's twelve bucks a person, that's all there is.",3.5);};
   function yours(L,dt){
     const q=Q,c=L.car,P=you(),p=P.pos;q.t+=dt;q.at+=dt;const dr=driver(L);if(!dr){Q=null;L.phase="hail";return;}hands(dr,q.phase!=="back");if(c._routeDrive)c.v=Math.min(c.v,.2);
-    if(q.phase!=="back")for(const m of q.line){if(m.dead||m._cbzArc)continue;const o=spot(c,m._line);m.controlled=true;if(hyp(m.pos.x-o.x,m.pos.z-o.z)>.7)errand(m,o.x,o.z);else{const e=local(c,-9,2.2-m._line*1.35);face(m,e.x,e.z);hands(m,true);m.state="idle";m.speed=0;}}
+    if(q.phase!=="back")for(const m of q.line){if(m.dead||going(m))continue;const o=spot(c,m._line);m.controlled=true;if(hyp(m.pos.x-o.x,m.pos.z-o.z)>.7)errand(m,o.x,o.z);else{const e=local(c,-9,2.2-m._line*1.35);face(m,e.x,e.z);hands(m,true);m.state="idle";m.speed=0;}}
     if(q.phase==="off"){
       if(q.at>1.1&&q.inside.length){q.at=0;const m=q.inside.shift();if(!m.dead){m._line=q.line.length;m._bare=false;q.line.push(m);if(C.carOccupantStepOut)C.carOccupantStepOut(c,m,{state:"idle",stumble:false});if(!q.ring&&m.gender==="f")q.ring=m;
           if(C.interactions&&C.interactions.registerFor&&!m._coachWord){m._coachWord=true;const on=()=>!!(Q&&Q.yours&&Q.line.includes(m)&&!m._bare&&Q.phase!=="back");C.interactions.registerFor(m,{id:"coach-take",slot:"e",prio:131,forceYes:true,campaignSafe:true,label:()=>m===(Q&&Q.ring)?"Take ring":"Rob",canShow:on,onSelect:()=>take(m)});C.interactions.registerFor(m,{id:"coach-keep",slot:"q",prio:130,forceYes:true,campaignSafe:true,label:()=>"Leave ring",canShow:()=>on()&&m===Q.ring,onSelect:()=>take(m,true)});}}return;}
       if(!q.inside.length){q.phase="line";q.at=0;}
     }
-    if(q.ring&&!q.said&&!q.ring._bare&&!q.ring._cbzArc&&hyp(q.ring.pos.x-p.x,q.ring.pos.z-p.z)<3.2){q.said=true;say(q.ring,RING+" Take the money, but please let me keep this.",4);}
+    if(q.ring&&!q.said&&!q.ring._bare&&!going(q.ring)&&hyp(q.ring.pos.x-p.x,q.ring.pos.z-p.z)<3.2){q.said=true;say(q.ring,RING+" Take the money, but please let me keep this.",4);}
     const gone=P.driving||P.dead||hyp(p.x-c.pos.x,p.z-c.pos.z)>17,all=q.line.every(m=>m._bare||m.dead)&&!q.box;q.done=all?(q.done||0)+dt:0;
     if(q.phase==="line"&&(gone&&q.at>1||q.done>5||q.at>70)){q.phase="back";q.at=0;q.back=0;for(const m of q.line)hands(m,false);tell(L,"Get in! Go, go, go!",2.5);}
     if(q.phase==="back"){inAgain(L,q,dt,true);if(q.line.every(m=>m.dead||m._in)||q.at>30){dismiss(q);Q=null;L.phase="hail";L.t=0;L.trap=null;L.quick=true;}}
   }
   // in again, one after the other; who does not come by then stays behind and walks
-  function inAgain(L,q,dt,run){const c=L.car;if((q.back+=dt)<=.5)return;q.back=0;for(const m of q.line){if(m.dead||m._in)continue;const o=doorAt(c,.2);if(hyp(m.pos.x-o.x,m.pos.z-o.z)>1.5&&q.at<24){errand(m,o.x,o.z,run||q.at>12);continue;}const s=seatFor(c);if(s&&C.carOccupancySeat){m._cbzArc=null;if(C.carOccupancySeat(c,s.id,m,{armed:false}))m._in=true;}break;}}
+  function inAgain(L,q,dt,run){const c=L.car;if((q.back+=dt)<=.5)return;q.back=0;for(const m of q.line){if(m.dead||m._in)continue;const o=doorAt(c,.2);if(hyp(m.pos.x-o.x,m.pos.z-o.z)>1.5&&q.at<24){errand(m,o.x,o.z,run||q.at>12);continue;}const s=seatFor(c);if(s&&C.carOccupancySeat){m._cbzArc=null;const sit=()=>{C.carSeats.releaseRef(c,m);return!m.dead&&!!C.carOccupancySeat(c,s.id,m,{armed:false});};C.carSeats.claim(c,s.id,{kind:"npc",ref:m});if(C.boardingBoard&&C.boardingBoard(m,c,s.id,ok=>{m._boardOwn=false;if(ok)sit();else C.carSeats.releaseRef(c,m);})){m._boardOwn=true;m._in=true;}else if(sit())m._in=true;}break;}}
   const dismiss=q=>{for(const m of q.line){if(!m._in&&!m.dead){m.controlled=false;if(C.leave&&C.leave.go)C.leave.go(m,{tag:"coach"});}m._in=m._line=null;}};
   // what he can say to it
   K.give=all=>{
@@ -322,7 +323,7 @@
     if(K.may())return{name:"Coach",set:[{id:"coach-rob",label:"Rob coach",fn:K.rob}]};
     if(armed())return null;
     // its door stands open, and he stands before it: that comes before whoever waits beside him
-    if(L&&!q&&!you().driving&&!you().dead&&/stand|hail/.test(L.phase)){const p=you().pos,d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)return{name:"Coach to "+toward({run:L.run,j:L.j},2).join(", "),set:[{id:"coach-in",label:X().free||L.paid?"Get in":"Get in $"+FARE,fn:K.getIn}]};}
+    if(L&&!q&&!you().driving&&!you().dead&&/stand|hail/.test(L.phase)){const p=you().pos,d=doorAt(L.car);if(!you()._doorArc&&hyp(d.x-p.x,d.z-p.z)<4)return{name:"Coach to "+toward({run:L.run,j:L.j},2).join(", "),set:[{id:"coach-in",label:X().free||L.paid?"Get in":"Get in $"+FARE,fn:K.getIn}]};}
     return K.maySleep()?{name:"To "+toward({run:L.run,j:L.j},2).join(", then "),set:[{id:"coach-sleep",label:"Sleep",fn:K.sleep}]}:null;
   };
   K.words=words;
@@ -346,7 +347,7 @@
     if(F.localNews)F.localNews.push(["coachring",14,()=>X().kind!=null&&day()-X().kind<9,"Mrs. Amery's telling everybody about the guy who paid those robbers eighty dollars so she could keep her ring. Was that you?"],["coachwon",14,()=>!!X().free,"You're the one who stopped those guys on the night bus! My sister was on there. Thank you."]);
     const next=(r,i)=>{const L=F.coachNext(r.s.key,now()+.05);return L[i]||null;},long=q=>"Wait for the "+hm(q.at)+" to "+toward(q,1)[0];
     I.registerFixtures({id:"coach",kind:"coach",prio:12,list:()=>{
-        const L=W0.live,P=you(),p=P&&P.pos,o=[];if(!p||P.driving||P.dead)return null;const rob=K.may();if(rob)o.push({w:"rob",x:rob.x,y:1.3,z:rob.z});else if(L&&(/stand|hail/.test(L.phase)&&!Q||Q&&Q.yours&&Q.box)){const d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)o.push({w:Q?"box":"in",x:d.x,y:1.3,z:d.z});}
+        const L=W0.live,P=you(),p=P&&P.pos,o=[];if(!p||P.driving||P.dead||P._doorArc)return null;const rob=K.may();if(rob)o.push({w:"rob",x:rob.x,y:1.3,z:rob.z});else if(L&&(/stand|hail/.test(L.phase)&&!Q||Q&&Q.yours&&Q.box)){const d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)o.push({w:Q?"box":"in",x:d.x,y:1.3,z:d.z});}
         const s=stopBy();if(s&&!standsAt(s)&&!o.length)o.push({w:"stop",s,x:s.wait.x,y:1.4,z:s.wait.z});return o.length?o:null;},
       reach:()=>5.5,dot:()=>-1,name:r=>{if(r.w==="rob")return"The coach";if(r.w==="box")return"Beside the driver";if(r.w==="in")return"The coach to "+toward({run:W0.live.run,j:W0.live.j},2).join(", ");const q=next(r,0);return q?LINES[q.run.l].name+", "+hm(q.at)+": "+toward(q,3).join(", "):"Coach stop";},
       verbs:[{id:"coach-in",slot:"e",prio:12,label:()=>X().free||W0.live&&W0.live.paid?"Get in":"Get in $"+FARE,canShow:r=>r.w==="in",onSelect:()=>K.getIn()},{id:"coach-rob",slot:"e",prio:13,label:()=>"Rob coach",canShow:r=>r.w==="rob",onSelect:()=>K.rob()},{id:"coach-box",slot:"e",prio:13,label:()=>"Take cash box",canShow:r=>r.w==="box",onSelect:cash},
@@ -356,11 +357,11 @@
   }
 
   // a new life begins with it at the kerb: it has put him down, and goes
-  K.first=s=>{const P=F.coachPlan(0,1),j=P.seq.indexOf("W"),q=P.stops[j],r={l:0,k:1,d:day(),way:1,t0:now()-P.T[j][0],id:"0."+day()+".1"};if(W0.live)let_(W0.live,true);W0.world=C.city&&C.city.arena;const L=make(r,{P,j,stand:true,x:q.x,z:q.z,h:q.h});if(L){L.wait=s;L.door=1;}return L;};
+  K.first=s=>{const P=F.coachPlan(0,1),j=P.seq.indexOf("W"),q=P.stops[j],r={l:0,k:1,d:day(),way:1,t0:now()-P.T[j][0],id:"0."+day()+".1"};if(W0.live)let_(W0.live,true);W0.world=C.city&&C.city.arena;const L=make(r,{P,j,stand:true,x:q.x,z:q.z,h:q.h});if(L){L.wait=s;}return L;};
   K.anew=()=>{ASK.length=0;Q=null;K.asleep=false;if(W0.live)let_(W0.live,true);D().coach=null;};
   K.step=dt=>{
     const A=C.city&&C.city.arena;if(W0.world!==A){W0.world=A;W0.live=null;Q=null;W0.off=null;ASK.length=0;}const L=W0.live;if(L)step(L,dt);
-    const o=W0.off;if(o&&(o.t-=dt)<0){W0.off=null;if(!o.who.dead&&C.leave&&C.leave.go)C.leave.go(o.who,{tag:"coach"});}
+    const o=W0.off;if(o&&!going(o.who)&&(o.t-=dt)<0){W0.off=null;if(!o.who.dead&&C.leave&&C.leave.go)C.leave.go(o.who,{tag:"coach"});}
     if((W0.acc+=dt)<.5)return;W0.acc=0;wire();if(!W0.live&&!K.asleep)look();for(const a of ASK.slice())if(!a.ped&&now()>a.till)drop(a,null);
   };
   C.onUpdate(41.875,dt=>{if(!C.city||!C.city.arena||!you()||!you().pos||g.mode!=="city"||g.state&&g.state!=="playing")return;K.step(Math.min(dt||0,.1));});

@@ -253,8 +253,10 @@
     { const U = F.cuts(-F.round, F.round), rr = S.top - S.yr, n = phone ? 3 : 7, V = [-1]; for (let i = 0; i <= n; i++) V.push(i / n);
       const roll = (t, v) => (v < 0 ? P(t, lerp(S.yr, S.head, -v), 0) : P(t, S.yr + rr * sin(v * H), -rr * (1 - cos(v * H)))), cap = (t, v) => { const p = roll(t, 1); return [p[0] * (1 - v), S.top + (S.crown || 0.05) * (1 - (1 - v) * (1 - v)), p[2]]; };
       D.surf(M.high, U, V, roll, { dv: 0.02 }); D.surf(M.high, U, phone ? [0, 1] : [0, 0.4, 1], cap, { dv: 0.02 }); }
-    D.box(room, -S.hw + 0.07, S.hw - 0.07, S.ceil, S.ceil + 0.01, F.zA, F.zB, S.lining, "xXzZY");
+    for (const q of S.well ? [[-S.hw + 0.07, -S.well.half, F.zA, F.zB], [S.well.half, S.hw - 0.07, F.zA, F.zB], [-S.well.half, S.well.half, F.zA, S.well.z0], [-S.well.half, S.well.half, S.well.z1, F.zB]] : [[-S.hw + 0.07, S.hw - 0.07, F.zA, F.zB]]) D.box(room, q[0], q[1], S.ceil, S.ceil + 0.01, q[2], q[3], S.lining, "xXzZY");
     for (const s of S.strips) D.box(room, s[0], s[1], S.ceil - 0.022, S.ceil, s[2], s[3], 0xffffff | LAMP, "Y");
+    // (over a high floor's gangway the lining goes up to the roof: one stands there)
+    if (S.well) { const w = S.well; sides((s) => { D.box(room, s * w.half, s * (w.half + 0.01), S.ceil, w.y, w.z0, w.z1, S.lining, s > 0 ? "XyYzZ" : "xyYzZ"); }); D.box(room, -w.half, w.half, w.y, w.y + 0.01, w.z0, w.z1, S.lining, "xXzZY"); for (const z of [w.z0, w.z1]) D.box(room, -w.half, w.half, S.ceil, w.y, z - 0.005, z + 0.005, S.lining, "xXyY"); }
 
     yield;
     // ---- under it, and the wheels
@@ -295,7 +297,8 @@
     const seats = S.seats(), d = seats[0];
     root.userData.cabinInfo = { baseY: S.belt, peakY: S.head - S.belt, cx: -0.4, w: S.hw * 2 - 0.12, floorY: S.floor, roofY: S.ceil, beltY: S.belt, zRear: -S.L / 2 + 0.3, zFront: S.L / 2 - 0.3, rows: S.rows, kind: S.kind, zRoofRear: -S.L / 2 + 0.3, cushionY: d.cushionY, seatX: d.x, seatZ: d.z, rearSeatZ: seats[1].z,
       wheel: { x: d.x, y: S.wheel.y, z: S.wheel.z, r: S.wheel.r, tube: 0.016, rake: S.wheel.rake }, steerName: "cabin_steer", cluster: { dials: [] }, board: S.board, dashFaceZ: S.dash.z, dashTopY: S.dash.y, eye: { x: d.x, y: d.eye.y, z: d.eye.z }, doorX: S.hw, windowTopY: S.head - 0.06,
-      seatLayout: { kind: S.kind, rows: S.rows, seats: seats, doors: [{ id: "FR", side: -1, row: 0, z0: S.doors[0].z0, z1: S.doors[0].z1, virtual: true }] }, dressed: true };
+      seatLayout: { kind: S.kind, rows: S.rows, seats: seats, doors: [{ id: "FR", side: -1, row: 0, z0: S.doors[0].z0, z1: S.doors[0].z1, virtual: true }] }, dressed: true,
+      gang: { x: 0, floor: S.floor, rises: S.rises || [], doors: S.doors.map((q) => ({ side: q.side, z: (q.z0 + q.z1) / 2, steps: q.steps || [[q.side * (S.hw - 0.12), S.floor]] })) } };
     if (CBZ.carDash) CBZ.carDash.fit(root, root.userData.cabinInfo);                              // the hooded board before him: its dials are real (city/cardash.js)
     root.userData._cabinBuilt = true; root.userData.loftBody = true;
     root.userData.vehicleDims = { width: S.hw * 2, length: S.L, height: S.height, wheelbase: S.zF - S.zR[0] };
@@ -325,7 +328,7 @@
     screen: { half: 1.18, y0: 0.98, y1: 2.34 }, back: { half: 0.80, y0: 1.62, y1: 2.28 }, mirror: { y: 2.30 }, wheel: { y: 1.30, z: 4.90, r: 0.24, rake: 0.75 }, dash: { z: 5.05, y: 1.16 },
     strips: [[-0.62, -0.50, -5.2, 5.0], [0.50, 0.62, -5.2, 3.9]],
     mats: function (K) { const white = K.paintMat("citybus", 0xeceeec, { metalness: 0.12, roughness: 0.38, envMapIntensity: 0.75 }); return { high: white, post: K.roleMat("body-trim", "plastic", 0x14171c), bright: K.sharedMat("emg-alu", 0x949ba2), coats: [[0.565, K.sharedMat("citybus-teal", TEAL)], [0.595, K.sharedMat("citybus-yellow", YELLOW)], [9, white]] }; },
-    seats: citySeats, dress: dressCity,
+    seats: citySeats, dress: dressCity, rises: [[RISE, STEP]],
   };
   function dressCity(B) {
     const S = B.S, D = B.D, F = B.F, P = B.P, T = B.T, K = B.K, room = B.room, dark = B.dark, teal = K.sharedMat("citybus-teal", TEAL), trimY = K.sharedMat("citybus-yellow", YELLOW), hw = S.hw, G = 0x9aa19f;
@@ -340,8 +343,13 @@
     // ---- the doors: two leaves each, glass from the step to the head in a black frame, a rubber where they meet
     for (const d of S.doors) {
       const m = (d.z0 + d.z1) / 2;
-      for (const q of [[d.z0 + 0.03, m - 0.008], [m + 0.008, d.z1 - 0.03]]) { const t = B.two(T(q[0], -1), T(q[1], -1)); B.frame(dark, t[0], t[1], S.y0 + 0.03, 2.28, 0.055, 0.07, { off: -0.030, deep: 0.02 }); B.pane(t[0] + 0.04, t[1] - 0.04, S.y0 + 0.07, 2.24, -0.048); B.frame(dark, t[0], t[1], S.y0 + 0.03, 2.28, 0.055, 0.07, { off: -0.066, flip: true, n: 2 });
-        const x = -hw + 0.13, z = q[0] < m - 0.3 ? q[1] - 0.10 : q[0] + 0.10; D.rod(trimY, [[x - 0.05, 0.72, z], [x, 0.76, z], [x, 1.62, z], [x - 0.05, 1.66, z]], 0.015); }
+      // (each on its own post: doorHold swings them in)
+      for (const e of [-1, 1]) {
+        const g = new THREE.Group(), E = B.pen(), W = m - d.z0 - 0.038, X = 0.022, z = (a) => -e * a, y0 = S.y0 + 0.03, y1 = 2.28, c = W - 0.10;
+        const bar = (a, b, lo, hi) => E.box(dark, -X, X, lo, hi, z(a), z(b)); bar(0, 0.055, y0, y1); bar(W - 0.055, W, y0, y1); bar(0.055, W - 0.055, y0, y0 + 0.055); bar(0.055, W - 0.055, y1 - 0.055, y1);
+        E.box(B.glass, -0.005, 0.005, y0 + 0.055, y1 - 0.055, z(0.055), z(W - 0.055), 0, "yYzZ"); E.rod(trimY, [[0.02, 0.72, z(c)], [0.07, 0.76, z(c)], [0.07, 1.62, z(c)], [0.02, 1.66, z(c)]], 0.015);
+        E.done(g); g.name = "busdoor:" + S.doors.indexOf(d) + ":" + e; g.position.set(-hw + 0.048, 0, e < 0 ? d.z0 + 0.03 : d.z1 - 0.03); B.root.add(g);
+      }
       const t = B.two(T(d.z0, -1), T(d.z1, -1)); B.panel(dark, t[0], t[1], 2.28, S.head, { off: -0.004, ny: 1 }); B.panel(trimY, t[0] + 0.03, t[1] - 0.03, S.y0 - 0.012, S.y0 + 0.028, { off: -0.004, ny: 1 });
       for (const z of [d.z0, d.z1]) D.box(dark, -hw + 0.10, -hw + 0.012, S.y0, 2.34, z - 0.028, z + 0.028, 0, "yY"); D.box(room, -hw + 0.06, -hw + 0.30, 2.18, S.ceil, d.z0, d.z1, G, "xY");
     }
@@ -416,9 +424,31 @@
   const ORDER = ["cityhall", "airport", "speedway"];
   function stand(id, bays) { if (CBZ.carParks && bays && bays.length) CBZ.carParks.register({ id: id, kind: "bus", fill: () => 1, stalls: bays.map((b, i) => ({ x: b.x, z: b.z, h: b.h, model: models[b.line || ORDER[i % 3]] })) }); }
 
+  /* ITS DOORS. Whoever goes through one holds it (doorHold, every frame he wants it), and it shuts behind the last of them. */
+  const moved = new Set();
+  function doorHold(car, i, secs) {
+    const D = car._busDoors || (car._busDoors = []), d = D[i] || (D[i] = { t: 0, hold: 0, of: null, L: [] });
+    if (!(d.hold > 0) && d.t < 0.1 && CBZ.sfxAt && car.pos) { try { CBZ.sfxAt("door_open", car.pos.x, car.pos.z, {}); } catch (e) {} }
+    d.hold = max(d.hold, secs); moved.add(car); return d.t > 0.8;
+  }
+  function doorsTick(dt) {
+    for (const car of moved) {
+      const g = car.group; if (!g || !g.parent) { moved.delete(car); continue; }
+      let any = false; const v = (g.userData && g.userData.carVisual) || g, D = car._busDoors;
+      for (let i = 0; i < D.length; i++) {
+        const d = D[i]; if (!d) continue; const go = Math.abs(car.v || 0) > 3 ? 0 : d.hold > 0 ? 1 : 0; d.hold -= dt; d.t += max(-dt * 1.3, min(dt * 1.7, go - d.t)); if (d.t > 0 || d.hold > 0) any = true;
+        if (d.of !== v || !d.L.length) { d.of = v; d.L = []; v.traverse((o) => { if (o.name.indexOf("busdoor:" + i + ":") === 0) { o.matrixAutoUpdate = true; d.L.push(o); } }); }
+        const k = d.t * d.t * (3 - 2 * d.t);
+        for (const o of d.L) { const how = o.name.slice(-1) === "s"; if (how) o.position.set(-0.07 * min(1, k * 3), 0, -0.9 * k); else o.rotation.y = (o.name.slice(-2) === "-1" ? 1 : -1) * 1.48 * k; }
+      }
+      if (!any) moved.delete(car);
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(41.9, doorsTick);
+
   // they are lit inside after dark, wherever they stand
   let _t = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(55.48, function (dt) { if ((_t -= dt || 0.016) > 0) return; _t = 1; if (_room) lamp((CBZ.nightAmount || 0) * 1.1); });
 
-  CBZ.busKit = { build: build, lamp: lamp, place: place, model: models.cityhall, models: models, stand: stand, spec: CITY, phone: phone };
+  CBZ.busKit = { doorHold: doorHold, build: build, lamp: lamp, place: place, model: models.cityhall, models: models, stand: stand, spec: CITY, phone: phone };
 })();
