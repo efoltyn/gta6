@@ -674,7 +674,8 @@
     if (dMark[b] !== stamp) {
       if (vN === vCap) pages(vCap * 2);
       dMark[b] = stamp; dir[b] = vN;
-      vG.fill(Infinity, vN * 64, vN * 64 + 64); vN++;
+      for (let i = vN * 64, e = i + 64; i < e; i++) vG[i] = Infinity;      // (by hand: of a row this short most of a fill() is the call)
+      vN++;
     }
     return dir[b] * 64 + (id & 63);
   }
@@ -857,7 +858,7 @@
           continue;
         }
         let m = 0;
-        _ca.fill(-1);
+        _ca[0] = _ca[1] = _ca[2] = _ca[3] = -1;
         if (dj && dk) {
           // corner to corner, no cutting between two blocked cells
           if (open(xa, za) && ccomp[za * N + xa] === q && open(xa + dj, za + dk) && open(xa + dj, za) && open(xa, za + dk)) {

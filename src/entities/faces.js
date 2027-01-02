@@ -460,10 +460,12 @@
   /* ONE COPY OF WHAT IS THE SAME. Which corners an expression moves is the same on nearly every head, and much of how far
      (the pack's change is added to each face; as half floats it often comes out to the bit). Only read after this. */
   const same = new Map(), nought = [];
+  // (the two loops on their own: in one piece with the rest of it the engine never kept good code for them)
+  function sumOf(a) { const n = a.length; let h = n; for (let i = 0; i < n; i++) h = Math.imul(h ^ a[i], 16777619); return h; }
+  function alike(a, b) { const n = a.length; if (b.length !== n) return false; for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; }
   function one(a) {
-    let h = a.length; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 16777619);
-    const ref = same.get(h), was = ref && ref.deref();
-    if (was && was.length === a.length) { let i = 0; while (i < a.length && was[i] === a[i]) i++; if (i === a.length) return was; }
+    const h = sumOf(a), ref = same.get(h), was = ref && ref.deref();
+    if (was && alike(a, was)) return was;
     if (same.size > 2048) for (const [k, r] of same) if (!r.deref()) same.delete(k);
     same.set(h, new WeakRef(a)); return a;
   }
