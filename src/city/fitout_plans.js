@@ -768,7 +768,6 @@
     try {
       e = L.begin(ped, "trespass", {
         inside: function () { return inFlat(h, P.pos) || atDoor(h, P.pos, 1.6); },
-        outDir: function () { return { x: -h.inX, z: -h.inZ }; },
         armed: armed,
         start: armed || again ? "show" : undefined,
         act: armed ? "shoot" : undefined,

@@ -741,18 +741,16 @@
   /* ---- 7b. HANDS ON HIM (systems/wrestle.js V.guardOver) ----------------------
      The CP over his back, a hand on his neck and one in his belt: down on the
      spot while it is still being worked out, then along with him wherever he
-     is taken. It is no grip: whoever walks the man still walks him, and a
-     player who is the man keeps his own feet. Not on a man with his own gun up. */
+     is taken. It is no grip: whoever walks the man still walks him. Never on
+     you: your men stand between you and it, and you go where you like. */
   function handsOn(D, env) {
     const V = CBZ.verbs, q = D.cp, pr = env.principal;
     if (!V || !V.guardOver || !V.wardOf) return false;
-    const pl = isPlayer(pr), P0 = CBZ.player, pc = CBZ.playerChar;
-    // for fists an arm round him and on his feet; and not while he is hitting back, or the shift leader has somebody himself
-    const swing = pl && env.fists && !!(pc && ((pc.punchT || 0) > 0 || (pc.kickT || 0) > 0)); if (swing) D.swingT = D.t;
-    const hot = !q || q._ho ? false : D.phase === "cover" || D.phase === "evac" || (!!env.fists && D.t - (D.swingT || -9) > 2.5);
+    // (for fists an arm round him and on his feet; not while the shift leader has somebody himself)
+    const hot = !!q && !q._ho && !isPlayer(pr) && (D.phase === "cover" || D.phase === "evac" || !!env.fists);
     if (D.ward && (D.ward !== q || !hot)) { V.guardOff(D.ward); D.ward = null; }
     if (!hot || !alive(q) || !alive(pr)) return false;
-    const busy = pl ? !!(P0 && (P0.driving || P0._vehicle || P0.swimming || (CBZ.cityHasGun && CBZ.cityHasGun()))) : !!(pr.inCar || (pr.ko || 0) > 0);
+    const busy = !!(pr.inCar || (pr.ko || 0) > 0);
     let W = V.wardOf(q);
     if (busy) { if (W) V.guardOff(q); D.ward = null; return false; }
     if (!W) {
@@ -808,12 +806,7 @@
       const principal = env.principal;
       if (first) {
         const from = D.hasT ? { x: D.tx, z: D.tz } : null;
-        // NEVER HANDS ON THE PLAYER. With the brain core loaded A.verb is
-        // CBZ.verbs, and a real grab on a player principal held the President
-        // (playerHeld: no input) with the session parked in "align": his own
-        // agent pinned him on the lawn outside the West Wing and yanked him a
-        // metre (tools/president-walkout.mjs, all four runs). The player is
-        // told (the line below); only an NPC principal is taken down.
+        // (the player is told, the line below; nobody takes hold of him)
         const verb = isPlayer(principal) || (CBZ.verbs && CBZ.verbs.guardOver) ? true
           : (A.verb("grab", D.cp, principal, { from: from, push: "down" }) || A.verb("escort", D.cp, principal, { from: from }));
         // no verbs library and no executor for his body: he still ducks

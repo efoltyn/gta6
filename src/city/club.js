@@ -522,11 +522,6 @@
     return dist2(P.pos.x, P.pos.z, c.bouncerSpot.x, c.bouncerSpot.z) < 4.2 * 4.2 ||
       dist2(P.pos.x, P.pos.z, c.insideSpot.x, c.insideSpot.z) < 7 * 7;
   }
-  function outward() {
-    const c = S.club;
-    const dx = c.bouncerSpot.x - c.insideSpot.x, dz = c.bouncerSpot.z - c.insideSpot.z, d = Math.hypot(dx, dz) || 1;
-    return { x: dx / d, z: dz / d };
-  }
   function rejectPlayer(drip, need, words) {
     S.rejectCD = 3.2;
     const b = S.bouncer;
@@ -534,7 +529,7 @@
       if (b._ladder) return;
       if (CBZ.cityLadder.begin(b, "bouncer", {
         lines: { demand: words ? [words] : ["Not tonight. Not in those rags.", "Not tonight."] },
-        inside: atTheDoor, outDir: outward,
+        inside: atTheDoor,
       })) return;
     }
     bouncerSay(words || "Not tonight. Not in those rags.", 2.6, true);
