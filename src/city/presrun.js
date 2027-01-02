@@ -107,7 +107,7 @@
   const E = { on: false, cars: [], men: [], P: null, s: 0, v: 0, end: 0, t: 0 }, V = 15, SPACE = 13;
   function escort() {
     const r = R(), p = P(), K = CBZ.motorcade && CBZ.motorcade.kit, J = CBZ.presJunta && CBZ.presJunta.kit, G = CBZ.roadGraph; if (!r || !p || !p.pos || !J || !K || !G || E.on) return; let from = null, bd = 1e9; const rs = (CBZ.city && CBZ.city.arena && CBZ.city.arena.roads) || [];
-    for (let i = 0; i < rs.length; i++) { const q = rs[i]; if (!q || !isFinite(q.x)) continue; const half = Math.max(0, (q.len || 0) / 2 - 10); for (let s = -half; s <= half; s += 45) { const at = { x: q.x + (q.vertical ? 2 : s), z: q.z + (q.vertical ? s : 2) }, d = dist(at, p.pos); if (d < 170 || d > 460) continue; const w = Math.abs(d - 240) + (CBZ.leave && CBZ.leave.unseen && !safe(function () { return CBZ.leave.unseen({ x: at.x, y: 0, z: at.z }); }, true) ? 300 : 0); if (w < bd) { bd = w; from = at; } } }
+    for (let i = 0; i < rs.length; i++) { const q = rs[i]; if (!q || !isFinite(q.x)) continue; const half = Math.max(0, (q.len || 0) / 2 - 10); for (let s = -half; s <= half; s += 45) { const at = { x: q.x + (q.vertical ? 2 : s), z: q.z + (q.vertical ? s : 2) }, d = dist(at, p.pos); if (d < 170 || d > 460) continue; const w = Math.abs(d - 240) + (CBZ.unseen && !CBZ.unseen({ x: at.x, z: at.z, r: 3.5, h: 3.1 }) ? 300 : 0); if (w < bd) { bd = w; from = at; } } }
     if (!from) return false; const way = safe(function () { return K.roadRoute(from, { x: p.pos.x, z: p.pos.z }); }, null); if (!way || !way.pts || way.pts.length < 2) return false; const path = safe(function () { return G.path(way.pts, way.radii && way.radii.length === way.pts.length ? way.radii : way.pts.map(function () { return 6; })); }, null); if (!path || !(path.len > 40)) return false;
     // they stop on the road, where it comes nearest to him, and not on the lawn
     let end = path.len, best = 1e9; for (let s = 30; s <= path.len; s += 3) { const a = G.pathAt(path, s), d = Math.hypot(a.x - p.pos.x, a.z - p.pos.z) + (CBZ.roadSegmentAt && !CBZ.roadSegmentAt(a.x, a.z, 1) ? 400 : 0); if (d < best) { best = d; end = s; } }
@@ -115,16 +115,19 @@
     for (let i = 0; i < 2; i++) { const a = G.pathAt(path, Math.max(0, E.s - i * SPACE)), c = J.lorry({ x: a.x, z: a.z, h: a.h }); if (!c) continue; c._junta = false; const m = own(J, a.x, a.z); if (m && K.seatIn && safe(function () { return K.seatIn(m, c, "driver"); }, false)) c.npcDriver = m;        /* (a car with a driver does not go to sleep: a phone hides one that stands a hundred and fifteen metres off, vehicles.js sleepable) */ E.cars.push({ car: c, off: -i * SPACE, driver: m, men: n, t: 0.6 + i * 0.35 }); }
     if (!E.cars.length) { E.on = false; return false; } return true;
   }
-  function own(J, x, z, o) { const m = J.soldier(x, z, Object.assign({ src: "presrun" }, o || {})); if (!m) return null; m.organization = "military"; m._presStorm = false; m._campaignTarget = false; m._hisOwn = true; m._order = { kind: "own" }; return m; }
+  // the men on the benches, and down over the tailgate when it stands (city/presjunta.js)
+  function beds(J, dt) { for (const q of E.cars) J.bed(q, dt, { out: E.out, make: function (x, z, key, n) { return own(J, x, z, { weapon: n % 4 ? "Rifle" : "SMG" }, key); }, down: function (m) { E.men.push({ p: m, i: E.men.length, seen: 0 }); } }); }
+  function own(J, x, z, o, key) { const m = J.soldier(x, z, Object.assign({ src: "presrun" }, o || {}), key); if (!m) return null; m.organization = "military"; m._presStorm = false; m._campaignTarget = false; m._hisOwn = true; m._order = { kind: "own" }; return m; }
   function lorryDown(q) { return !q.car || q.car.dead || q.car._husk || (q.car.engineHp != null && q.car.engineHp <= 0); }
   function escortStep(dt) {
     const p = P(), K = CBZ.motorcade.kit, J = CBZ.presJunta.kit, G = CBZ.roadGraph; E.t += dt; const r = R();
     if (!E.out) {
       const want = Math.min(V, Math.sqrt(2 * 2.6 * Math.max(0, E.end - E.s))); E.v = want > E.v ? Math.min(want, E.v + 2.4 * dt) : Math.max(want, E.v - 5 * dt); E.s = Math.min(E.end, E.s + E.v * dt); let live = 0;
-      for (const q of E.cars) { if (lorryDown(q)) continue; live++; const a = G.pathAt(E.P, Math.max(0, E.s + q.off)); safe(function () { K.poseCar(q.car, { x: a.x, z: a.z, h: a.h }, E.v); }); }
-      if (!live) { E.on = false; return; } if (E.s < E.end - 0.4) return; E.out = true; E.t = 0; for (const q of E.cars) if (!lorryDown(q)) { q.car.v = 0; q.car.vx = q.car.vz = 0; }
+      for (const q of E.cars) { if (lorryDown(q)) continue; live++; const a = G.pathAt(E.P, Math.max(0, E.s + q.off)); safe(function () { K.poseCar(q.car, { x: a.x, z: a.z, h: a.h }, E.v); }); J.look(q.car, E.v, dt); }
+      beds(J, dt);
+      if (!live) { escortOff(); return; } if (E.s < E.end - 0.4) return; E.out = true; E.t = 0; for (const q of E.cars) if (!lorryDown(q)) { q.car.v = 0; q.car.vx = q.car.vz = 0; }
     }
-    for (const q of E.cars) { if (!(q.men > 0) || lorryDown(q) || (q.t -= dt) > 0) continue; q.t = 0.55; q.men--; const a = J.tail(q.car, J.half + 0.7 + (q.men % 2) * 0.5), h = q.car.heading || 0, k = q.men % 3 - 1, m = own(J, a.x + Math.cos(h) * k * 0.6, a.z - Math.sin(h) * k * 0.6, { weapon: q.men % 4 ? "Rifle" : "SMG" }); if (m) E.men.push({ p: m, i: E.men.length, seen: 0 }); }
+    beds(J, dt); for (const q of E.cars) if (!lorryDown(q)) J.look(q.car, 0, dt);
     if (r && !r.told.arrived && E.men.length > 2) { r.told.arrived = 1; const m = E.men[0].p; if (CBZ.citySay && !m.dead) safe(function () { CBZ.citySay(m, "Mr. President! First Battalion's with you, sir.", "#f2e6c8", 3.2); }); }
     // who is after him?
     if ((E.lookT = (E.lookT || 0) - dt) <= 0) { E.lookT = 0.4; E.foe = null; const A = (CBZ.city && CBZ.city.playerActor) || p, L = CBZ.cityPeds || []; let b = 45; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q || q.dead || q.ko > 0 || !q.pos || q._hisOwn || !(q._presStorm || q.rage === A || q.rage === p || (q.rage && q.rage._hisOwn))) continue; const d = dist(q.pos, p.pos); if (d < b) { b = d; E.foe = q; } } }
@@ -139,9 +142,9 @@
       const ring = e.i < 4 ? 3.4 : 6.6, a = ang + (e.i < 4 ? e.i * Math.PI / 2 + 0.78 : (e.i - 4) * Math.PI / 4 + 0.39), x = p.pos.x + Math.sin(a) * ring, z = p.pos.z + Math.cos(a) * ring, dd = Math.hypot(x - q.pos.x, z - q.pos.z);
       q.controlled = true; q.staffPost = null; q.path = null; q.pause = 0; if (q.state !== "fight") q.state = "walk"; q.moveOrder = { x: x, z: z, speed: dd > 9 ? 5.2 : dd > 2.5 ? 3.2 : dd > 0.7 ? 1.7 : 0, stop: 0.4, face: dd > 0.7 ? null : a, strafe: false, vffX: 0, vffZ: 0, leg: false, t: CBZ.now || 0 }; if (q.target && q.target.set) q.target.set(x, 0, z);
     }
-    if (E.t > 12 && !left) escortOff();
+    if (E.t > 12 && !left && !E.cars.some(function (q) { return J.aboard(q) > 0; })) escortOff();
   }
-  function escortOff() { E.on = false; for (const q of E.cars) if (q.car && q.car.npcDriver === q.driver) q.car.npcDriver = null; for (const q of E.cars) if (q.driver && !q.driver.dead) { const K = CBZ.motorcade && CBZ.motorcade.kit; if (K && K.unseat) safe(function () { const h = q.car.heading || 0; K.unseat(q.driver, q.car.pos.x + Math.cos(h) * 2.2, q.car.pos.z - Math.sin(h) * 2.2); }); E.men.push({ p: q.driver, i: 99 }); } for (const e of E.men) { const q = e.p; if (!q || q.dead) continue; q._order = null; q.moveOrder = null; q.controlled = false; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(q, { tag: "own" }); }); } E.men = []; for (const q of E.cars) if (q.car) { q.car.persist = false; q.car.parked = true; q.car.abandoned = true; } E.cars = []; }
+  function escortOff() { E.on = false; for (const q of E.cars) CBZ.presJunta.kit.empty(q); for (const q of E.cars) if (q.car && q.car.npcDriver === q.driver) q.car.npcDriver = null; for (const q of E.cars) if (q.driver && !q.driver.dead) { const K = CBZ.motorcade && CBZ.motorcade.kit; if (K && K.unseat) safe(function () { const h = q.car.heading || 0; K.unseat(q.driver, q.car.pos.x + Math.cos(h) * 2.2, q.car.pos.z - Math.sin(h) * 2.2); }); E.men.push({ p: q.driver, i: 99 }); } for (const e of E.men) { const q = e.p; if (!q || q.dead) continue; q._order = null; q.moveOrder = null; q.controlled = false; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(q, { tag: "own" }); }); } E.men = []; for (const q of E.cars) if (q.car) { q.car.persist = false; q.car.parked = true; q.car.abandoned = true; } E.cars = []; }
 
   // ---- one friend ---------------------------------------------------------------------------------------------
   function rel(a, b) { return CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(a, b); }, 0) : 0; }
