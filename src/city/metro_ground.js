@@ -196,6 +196,8 @@
      ================================================================== */
   const CACHE = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 
+  // the pads whose segment grids stand, over all the cities together (16 for each city stood for as long as the game did)
+  const segGridBuilt = [], SEG_GRID_MAX = 24;
   function solve(P) {
     if (CACHE && CACHE.has(P)) return CACHE.get(P);
     const T0 = now();
@@ -361,6 +363,7 @@
         }
       }
     }
+    cornerIdx.clear();      // (asked only just above; addCorners keeps it in reach for as long as the city stands)
 
     /* ---------------- dropped kerbs: where a crosswalk meets a kerb ----------------
        rec.rd: the ramps of one block or pad, { e: face (0 z0, 1 x1, 2 z1, 3 x0),
@@ -551,7 +554,6 @@
       // this pad and released after solve() (and LRU-capped at runtime) so unvisited
       // metros keep 0 bytes of addSeg segment arrays in V8 heap.
     }
-    const segGridBuilt = [], SEG_GRID_MAX = 16;
     function ensureSegGrid(pad) {
       if (pad.segGrid) return pad.segGrid;
       if (!pad.ribs.length && !pad.bulbs.length) return null;

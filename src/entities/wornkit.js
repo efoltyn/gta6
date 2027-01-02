@@ -95,12 +95,24 @@
     }
     for (const i of T.i) this.i.push(n0 + i); this.cloth = was;
   };
+  /* ONE COPY OF WHAT IS THE SAME. The colours, the triangles and the cloth words of a kit hang on its kind, not on the body:
+     two hundred cuts carried their own, byte for byte the same (1 Jan 2027). The list of numbers is shared, never the attribute,
+     so each shape still goes to the card and leaves it by itself. Only for what nobody writes into. Held weakly. */
+  const SAME = new Map();
+  const oneCopy = CBZ.oneCopy = function (a) {
+    if (typeof WeakRef !== "function") return a;
+    const u = new Uint16Array(a.buffer, a.byteOffset, a.byteLength >> 1); let h = a.length;
+    for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+    const key = a.BYTES_PER_ELEMENT * 1e6 + a.length + ":" + h, w = SAME.get(key), b = w && w.deref();
+    if (b && b.constructor === a.constructor && b.length === a.length) { const v = new Uint16Array(b.buffer, b.byteOffset, u.length); let i = 0; while (i < u.length && v[i] === u[i]) i++; if (i === u.length) return b; }
+    SAME.set(key, new WeakRef(a)); return a;
+  };
   Mesh.prototype.geometry = function () {
     const g = new THREE.BufferGeometry(), nv = this.p.length / 3;
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.p), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
-    g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(this.f), 4, true));
-    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1));
+    g.setAttribute("color", new THREE.BufferAttribute(oneCopy(new Float32Array(this.c)), 3));
+    g.setAttribute("bodyFx", new THREE.BufferAttribute(oneCopy(new Uint8Array(this.f)), 4, true));
+    g.setIndex(new THREE.BufferAttribute(oneCopy(nv > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i)), 1));
     g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
     if (this.lit) for (let i = 0; i < this.lit.length; i += 4) g.attributes.normal.setXYZ(this.lit[i], this.lit[i + 1], this.lit[i + 2], this.lit[i + 3]);
     g._shared = true;

@@ -2357,7 +2357,7 @@
       const w = g.userData.waterRadial; geo = g; NA = w.sectors; NR = w.rings; grow = Math.log(w.outer / w.inner) / (NR - 1);
       first = new Float32Array(NA); s0 = new Int16Array(NA); s1 = new Int16Array(NA); h0 = new Int16Array(NA); h1 = new Int16Array(NA);
       if (rec.i && CBZ.drawPack) CBZ.drawPack.free(rec.i);
-      rec.i = new THREE.BufferAttribute(new g.index.array.constructor(g.index.count), 1); rec.i.setUsage(THREE.DynamicDrawUsage); rec.i._cbzPack = true;
+      rec.i = null;
       px = 1e9; epoch = have = -1;
     }
     // how far off the first water is, in each sector
@@ -2406,7 +2406,12 @@
         let ok = have >= 0; for (let j = 0; ok && j < NA; j++) if (s1[j] && (s0[j] < h0[j] || s1[j] > h1[j])) ok = false;
         if (ok && have > need * 2 + 900) { if (++fat > 12) ok = false; } else fat = 0;
         if (need && !ok) {
-          fat = 0; sectors(V, h0, h1, 0.14); const X = rec.i.array; let w = 0;
+          fat = 0; const most = sectors(V, h0, h1, 0.14);
+          if (!rec.i || rec.i.array.length < most) {      // (a fifth of the sea is all one usually sees of it)
+            if (rec.i && CBZ.drawPack) CBZ.drawPack.free(rec.i);
+            rec.i = new THREE.BufferAttribute(new g.index.array.constructor(Math.min(g.index.count, Math.ceil(most * 1.3))), 1); rec.i.setUsage(THREE.DynamicDrawUsage); rec.i._cbzPack = true;
+          }
+          const X = rec.i.array; let w = 0;
           for (let j = 0; j < NA; j++) {
             const e = h1[j]; if (!e) continue; const j1 = (j + 1) % NA;
             if (h0[j] === 0) { X[w++] = 0; X[w++] = 1 + j1; X[w++] = 1 + j; }

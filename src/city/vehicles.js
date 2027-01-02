@@ -1088,6 +1088,7 @@
     geo = yield* mergeTransformed(parts);
     if (_mergeCache.has(key)) return _mergeCache.get(key);      // (somebody could not wait, and made it meanwhile)
     geo._shared = true;
+    if (CBZ.putAway) CBZ.putAway(geo);
     _mergeCache.set(key, geo);
     return geo;
   }
@@ -1281,6 +1282,7 @@
     geo.setAttribute("cbzEmis", new THREE.BufferAttribute(emi, 3));
     if (geo.attributes.uv) geo.deleteAttribute("uv");   // untextured parts only: the uv was never read
     geo._shared = true;
+    if (CBZ.putAway) CBZ.putAway(geo);
     _vcGeoCache.set(key, geo);
     return geo;
   }

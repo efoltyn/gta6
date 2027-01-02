@@ -89,7 +89,7 @@ for(const fps of [10,15,60]){
   w.C.scene.children.push(node({attributes:{position:alias.attributes.position}}));
   const lazy=attr();lazy._cbzArr=null;lazy._cbzMake=()=>{};Object.defineProperty(lazy,"array",{get(){assert.fail("forced a lazy read")}});
   w.mesh(lazy);
-  const sleeping=w.mesh({...attr(),_cbzHeld:true,_cbzZ:{n:3},array:null});
+  const sleeping=w.mesh({...attr(),_cbzHeld:true,_cbzZ:1,array:null});
   w.seconds(8);
   assert.equal(w.count,1);
   assert.equal(sleeping.index._cbzOn,null);

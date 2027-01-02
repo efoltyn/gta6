@@ -1202,6 +1202,7 @@
       geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
       geo.computeBoundingSphere();
       geo._shared = true;
+      if (CBZ.putAway) CBZ.putAway(geo);
       parts.push({ geo: geo, mat: mat });
     });
     return parts;

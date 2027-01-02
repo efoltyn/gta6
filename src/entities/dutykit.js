@@ -136,7 +136,8 @@
   Builder.prototype.q = function (a, b, c, d) { this.i.push(a, b, c, a, c, d); };
   // every triangle is turned to face the way its vertex normals point, so no
   // caller can get a winding wrong
-  Builder.prototype.geometry = function () {
+  Builder.prototype.geometry = function (own) {      // (own: somebody will write into it, so nothing of it is shared)
+    const one = (a) => (!own && CBZ.oneCopy ? CBZ.oneCopy(a) : a);
     const P = this.p, N = this.n, I = this.i;
     for (let k = 0; k < I.length; k += 3) {
       const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
@@ -149,9 +150,9 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(one(new Float32Array(this.c)), 3));
     const nv = P.length / 3;
-    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
+    g.setIndex(new THREE.BufferAttribute(one(nv > 65535 ? new Uint32Array(I) : new Uint16Array(I)), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
     g._shared = true;
     return g;
@@ -575,7 +576,7 @@
     }
     if (straps) { yield; epaulettes(B, ch, m, cw, tone(shirt, -0.08), clr); }
     yield;
-    const g = B.geometry();
+    const g = B.geometry(!store);
     g.userData.dutyKit = { kind, parts, seats, gun: concealed ? null : gun || null, torch: torch && !concealed, belt: concealed ? null : { top, bot, ring: NS } };
     return store ? (GEO[key] = g) : g;
   }

@@ -74,6 +74,13 @@
   /* One face: {P: half a head in millimetres, eye: [x, y, z, r], off: what is not the same left and right, form, ...} */
   function solve(id) {
     let K = _who.get(id); if (K) return K;
+    K = worked(id);
+    // (its points are read when a head is cut, and worked out again for it in a quarter of a millisecond unless somebody still has them:
+    // sixteen kilobytes a face and some hundreds of faces known, they were the largest thing of one kind that lay packed, six megabytes)
+    if (typeof WeakRef === "function") { let kept = new WeakRef(K.P); Object.defineProperty(K, "P", { get() { let P = kept.deref(); if (!P) kept = new WeakRef(P = worked(id).P); return P; } }); }
+    if (_who.size > 400) _who.clear(); _who.set(id, K); return K;
+  }
+  function worked(id) {
     const p = partsOf(id), f = p.form, H = HER[HID[p.her]] || HER.white, fem = f === "f", kid = f === "c" || f === "t", P = FORM[f].slice(), all = p.seed >= 61, r = dice((id & 0xffff) * 7 + (p.seed << 4)), n = () => (r() + r() + r() - 1.5) * 1.35, w = {};
     // ancestry: what it is on average, and a little to either side
     let a = H[0], e = H[1]; { const j = all ? 0 : 0.16; a += n() * j * (a > 0.02 ? 1 : 0.15); e += n() * j * (e > 0.02 ? 1 : 0.15); a = cl(a); e = cl(Math.min(e, 1 - a)); }
@@ -91,10 +98,7 @@
     seatBall(P, eye, f); ease(P, (fem ? 2.7 : kid ? 1.7 : 1.5) + (p.years > 1 ? 1.9 : p.years ? 0.8 : 0) + (all ? 0 : 0.7 * n())); closeLips(P);
     // no face is the same on both sides: the nose and the chin off the middle, one eye, one brow, one corner of the mouth higher
     const q = all ? 0 : 1, off = [n() * 1.0 * q, n() * 1.3 * q, n() * 0.6 * q, n() * 0.9 * q, n() * 1.0 * q];
-    K = { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
-    // (sixteen kilobytes a face and some two hundred of them known: read when a head is cut, and packed in between, core/heldpack.js)
-    const kept = new THREE.BufferAttribute(P, 3); Object.defineProperty(K, "P", { get: () => kept.array }); if (CBZ.putAway) CBZ.putAway({ attributes: { position: kept } });
-    if (_who.size > 400) _who.clear(); _who.set(id, K); return K;
+    return { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
   }
   /* THE YEARS, where the measured old faces are too kind (theirs are of sixty, rested; hers least of all show it): the cheek comes
      down over the fold from the wing of the nose past the mouth, a second runs on to the jaw, and the jaw's line breaks before the
