@@ -996,7 +996,8 @@
      `defines`) was: whoever walked past was drawn in the colour of his number, pale, a red shirt pink, and it was live for a
      night (looks/r112/tone.jpg). So nothing is taken on trust: every field of a material that is not as three makes it, and that
      whoever asks here does not carry over himself (below), keeps its thing to itself; and so does a word in `defines`. */
-  const CARRIED = new Set(["uuid", "name", "type", "version", "userData", "color", "emissive", "emissiveIntensity", "map", "side", "vertexColors", "opacity", "transparent", "depthWrite", "visible", "_alphaTest", "alphaTest", "shadowSide", "alphaToCoverage", "shininess", "roughness", "metalness", "specularMap", "envMap"]);
+  // (udV: what userData is kept in, core/piece.js. It stood here by its old name alone from 1 to 2 Jan 2027, and not one thing was taken on a sheet)
+  const CARRIED = new Set(["uuid", "name", "type", "version", "userData", "udV", "color", "emissive", "emissiveIntensity", "map", "side", "vertexColors", "opacity", "transparent", "depthWrite", "visible", "_alphaTest", "alphaTest", "shadowSide", "alphaToCoverage", "shininess", "roughness", "metalness", "specularMap", "envMap"]);
   const IDLE = /^(blend(Src|Dst|Equation|Color|Alpha)|stencil(Func|Ref|Fail|ZFail|ZPass|FuncMask)|stencilWriteMask|polygonOffset(Factor|Units)|(reflectivity|refractionRatio|combine|envMap(Rotation|Intensity)|specularIntensity)$|(lightMap|aoMap)Intensity|bumpScale|normal(MapType|Scale)|displacement(Scale|Bias)|wireframeLine|clip(Shadows|Intersection)|forceSinglePass|allowOverride|gradientMap$|_listeners$)/;
   const MADE = new Map();
   function oddField(m) {
