@@ -817,7 +817,7 @@
   function plainPool(key, geo, mat) {
     let q = PL.pools.get(key); if (q) return q;
     const im = new THREE.InstancedMesh(geo, mat, 1); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-    im.name = "plain-" + key; im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = im.receiveShadow = false; im.raycast = function () {}; im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    im.name = "plain-" + key; im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = im.receiveShadow = false; im.raycast = CBZ.noRay; im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     q = { im: im, m: null, c: null, n: 0, M: new Float32Array(64 * 16), K: new Float32Array(64 * 3) }; im.userData.packPlain = q; im.userData.dynamic = true;
     PL.pools.set(key, q); return q;
   }
@@ -1089,7 +1089,7 @@
     }
     const g = new THREE.BufferGeometry(), m = kind.mat(m0), mesh = new THREE.Mesh(g, m), P = { key: key, kind: kind, mesh: mesh, g: g, cap: 0, end: n, holes: [], parts: new Set(), i: null, k: 0, epoch: -1, dirty: false, fat: 0, box: new THREE.Box3(), last: V.frame };
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = P.box; mesh.name = "what stands still";      // (its box is kept as things join: whoever goes through the scene must not measure corners that are on the card alone)
-    mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
+    mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = CBZ.noRay; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
     growPage(P, n); L.push(P); PG.all.push(P); CBZ.scene.add(mesh); return [P, 0];
   }
   /* A SHEET LIES ON THE CARD AND NOWHERE ELSE. Its corners were kept here as well, a megabyte and a half a sheet, only to be written on
@@ -1589,7 +1589,7 @@
     const g = new THREE.InstancedBufferGeometry(), v = new Float32Array(LV); for (let i = 0; i < LV; i++) v[i] = i;
     g.setAttribute("aV", new THREE.BufferAttribute(v, 1)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(LV * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(LV * 4), 4, true)); g.instanceCount = 0;      // (nobody reads it; but three draws a thing without normals in facets, and so everything round out of a list was)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6));
-    const mesh = new THREE.Mesh(g, m); mesh.name = "many shapes"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = recv; mesh.userData.dynamic = true;
+    const mesh = new THREE.Mesh(g, m); mesh.name = "many shapes"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = CBZ.noRay; mesh.castShadow = false; mesh.receiveShadow = recv; mesh.userData.dynamic = true;
     if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); if (m0.specularMap) q.defines = { CBZ_LETS_HAT: "" }; q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-4"; }; mesh.customDepthMaterial = q; }
     return mesh;
   }
@@ -1741,7 +1741,7 @@
       F[o] = lo; F[o + 1] = hi; F[o + 2] = gx; F[o + 3] = gz; F[o + 4] = er; F[o + 5] = ce; F[o + 6] = ya[at(B / 2, 0) * 3]; F[o + 7] = ya[at(0, B / 2) * 3 + 2];
     }
     const g = new THREE.BufferGeometry(); for (const k in G0.attributes) g.setAttribute(k, G0.attributes[k]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-    const mesh = new THREE.Mesh(g, T[0].material); mesh.name = "continent-underlay-one"; mesh.frustumCulled = false; mesh.receiveShadow = T[0].receiveShadow; mesh.renderOrder = T[0].renderOrder; mesh.matrixAutoUpdate = false; mesh.raycast = function () {};
+    const mesh = new THREE.Mesh(g, T[0].material); mesh.name = "continent-underlay-one"; mesh.frustumCulled = false; mesh.receiveShadow = T[0].receiveShadow; mesh.renderOrder = T[0].renderOrder; mesh.matrixAutoUpdate = false; mesh.raycast = CBZ.noRay;
     const st = new Uint8Array(nb), have = new Uint8Array(nb), rec = { i: null, k: 0, new: false }, half = cx * B / 2, halfz = cz * B / 2, R = Math.hypot(half, halfz), box = new Float32Array(6); let ep = -1, fat = 0, need = 0;
     // 0: not to be seen, 1: every cell, 2: in four
     function look(wide) {

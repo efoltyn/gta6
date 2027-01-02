@@ -58,6 +58,13 @@
   const E = 0.03;
   const AUD = { floors: 0, rooms: 0, walls: 0, doors: 0, openings: 0, anchors: 0 };
   const OPEN_KINDS = { team: 1, "break": 1, training: 1, lab: 1 };        // an open cased doorway, no leaf
+  // what a room's floor is and what its walls wear (city/fitout_rooms.js LAID, WALLS). One not named here is a hall: the floor's ground, the agency's walls
+  const FINISH = {
+    corr: ["corridor"], pass: ["corridor"], stair: ["corridor"], commons: ["parquet"], lobby: ["marble", "agency"],
+    office: ["grey", "desk"], team: ["grey", "desk"], training: ["grey", "desk"], visitor: ["grey", "desk"], interview: ["grey", "desk"],
+    exec: ["parquet", "director"], conf: ["navy", "director"], library: ["navy", "director"], wc: ["tile", "bath"], "break": ["vinyl", "desk"], guard: ["rubber", "desk"],
+    files: ["vinyl", "plant"], store: ["vinyl", "plant"], mail: ["vinyl", "plant"], evidence: ["vinyl", "plant"], lab: ["vinyl", "plant"], lockers: ["rubber", "plant"], server: ["rubber", "plant"], plant: ["concrete", "plant"],
+  };
   const FREE = { corr: 1, pass: 1, stair: 1, commons: 1 };               // floor nobody walls in
 
   function h01(a, b, salt) { return CBZ.hash01 ? CBZ.hash01(a, b, salt) : 0.5; }
@@ -137,7 +144,6 @@
     if ((A && A.open && A.open[eA]) || (B && B.open && B.open[eB])) return false;
     return !!((A && A.walled) || (B && B.walled));
   }
-  function hallish(R) { return !!(R && (FREE[R.kind] || R.kind === "block" || R.kind === "lobby")); }
   function uniq(arr) {
     arr.sort(function (p, q) { return p - q; });
     const o = [];
@@ -161,7 +167,7 @@
   }
   // one wall line: `lat` at depth c running along t, else at t = c running
   // along d, from a to b, with its openings
-  function drawRun(PF, lat, c, a, b, ops, glass, sk) {
+  function drawRun(PF, lat, c, a, b, ops, glass) {
     const F = PF.F, K = PF.K, P = K.P, A = PF.A;
     const at = lat ? function (u) { return PF.at(c, u); } : function (u) { return PF.at(u, c); };
     if (!lat) { if (a > E) a += T / 2; if (b < PF.V - E) b -= T / 2; }    // butt into the cross walls
@@ -175,16 +181,13 @@
         return;
       } catch (e) {}
     }
+    const stands = [];
     const solid = function (u0, u1) {
       if (u1 - u0 < 0.06) return;
       for (const q of F.clearRuns(u0, u1, at)) {
         const m = (q[0] + q[1]) / 2, len = q[1] - q[0];
         F.B(at(m), 0, lat ? len : T, PF.ceil, lat ? T : len, P.wall, { solid: true, edge: -0.4 });
-        for (const sd of [-1, 1]) {
-          if (!sk || !sk[sd < 0 ? 0 : 1] || len < 0.6) continue;        // a skirting only on a corridor's (or a hall's) side
-          const o = sd * (T / 2 + 0.009), p = lat ? PF.at(c + o, m) : PF.at(m, c + o);
-          F.B(p, 0, lat ? len : 0.018, 0.1, lat ? 0.018 : len, P.bezel, { edge: -0.4 });      // skirting (7 mm behind the casings' faces)
-        }
+        stands.push(q);
         AUD.walls++;
       }
     };
@@ -192,11 +195,8 @@
     for (const op of ops) {
       solid(u, op.c - op.w / 2);
       const w = op.w, q = at(op.c);
-      // over the head, the casing, and the leaf if it has one
-      F.B(q, DOOR_H + 0.08, lat ? w + 0.02 : T, PF.ceil - DOOR_H - 0.08, lat ? T : w + 0.02, P.wall, { solid: true, edge: -0.4 });
-      // (the casing runs from 25 mm inside the opening to 72 outside it: at 80 its ends lay in the side of a cross wall that starts there)
-      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.0235)), 0, lat ? 0.097 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.097, K.FED.steel, { edge: -0.4 });
-      F.B(q, DOOR_H, lat ? w + 0.144 : T + 0.05, 0.08, lat ? T + 0.05 : w + 0.144, K.FED.steel, { edge: -0.4 });
+      // over the head, and the leaf if it has one (the casing is the fit-out's)
+      F.B(q, DOOR_H, lat ? w + 0.02 : T, PF.ceil - DOOR_H, lat ? T : w + 0.02, P.wall, { solid: true, edge: -0.4 });
       const runX = lat ? Math.abs(A.tx) > 0.5 : Math.abs(A.nx) > 0.5;
       if (op.leaf && K.freeDoor) {
         // the side the leaf swings to: `into` is +1 toward +d (or +t)
@@ -208,6 +208,7 @@
       u = op.c + op.w / 2;
     }
     solid(u, b);
+    F.partition(at, stands, ops, T);
   }
   function buildWalls(PF, regs) {
     const near = function (p, q) { return Math.abs(p - q) < E; };
@@ -226,10 +227,7 @@
           if (!needWall(A, hi, B, lo)) continue;
           const glass = !!((A && A.glass === hi) || (B && B.glass === lo));
           const last = runs[runs.length - 1];
-          let run = last;
-          if (last && near(last.b, a) && last.glass === glass) last.b = b; else runs.push(run = { a: a, b: b, glass: glass, sk: [false, false] });
-          if (hallish(A)) run.sk[0] = true;
-          if (hallish(B)) run.sk[1] = true;
+          if (last && near(last.b, a) && last.glass === glass) last.b = b; else runs.push({ a: a, b: b, glass: glass });
         }
         if (!runs.length) continue;
         const ops = [];
@@ -237,7 +235,7 @@
         for (const r of above) for (const d of r.doors) if (d.e === lo) ops.push({ c: d.c, w: d.w, leaf: d.leaf, into: 1 });
         ops.sort(function (p, q) { return p.c - q.c; });
         for (const run of runs) {
-          drawRun(PF, lat, c, run.a, run.b, ops.filter(function (o) { return o.c - o.w / 2 > run.a - 0.01 && o.c + o.w / 2 < run.b + 0.01; }), run.glass, run.sk);
+          drawRun(PF, lat, c, run.a, run.b, ops.filter(function (o) { return o.c - o.w / 2 > run.a - 0.01 && o.c + o.w / 2 < run.b + 0.01; }), run.glass);
         }
       }
     };
@@ -248,11 +246,13 @@
   function ceilOver(PF, d0, d1, t0, t1, dark) {
     if (d1 - d0 < 0.3 || t1 - t0 < 0.3) return;
     PF.F.B(PF.at((d0 + d1) / 2, (t0 + t1) / 2), PF.ceil - 0.085, t1 - t0, 0.025, d1 - d0, dark ? PF.K.FED.ceilDark : PF.K.FED.ceilTile, { edge: -0.5 });
+    PF.F.tiles(PF.rectOf(d0, d1, t0, t1), dark);
   }
   // a linear ceiling light at a building-local point; lenN along the plate's
   // depth, lenT across it. All of a floor's lights are merged below.
   function lightAt(PF, p, lenN, lenT) {
     PF.lights.push({ x: p.x, z: p.z, w: PF.A.along ? lenN : lenT, d: PF.A.along ? lenT : lenN });
+    PF.K.lamp(p.x, p.z, 4.6, 0.5);
   }
   function flushLights(PF) {
     const TH = window.THREE, L = PF.lights, g = PF.b.group;
@@ -309,7 +309,6 @@
       // the side of the room away from its door (a centred door: by the hash)
       sd: Math.abs(A.gapLat) > 0.4 ? (A.gapLat > 0 ? -1 : 1) : (h01(h.ox + door.x, h.oz + door.z, 0x51DE) < 0.5 ? -1 : 1),
       B: function (d, l, yb, across, hh, deep, col, o) { return F.B(A.at(d, l), yb, across, hh, deep, col, o); },
-      rug: function (col, inset) { const g = inset == null ? 0.15 : inset; return F.rug(A.depth / 2, 0, A.span - 2 * g, A.depth - 2 * g, col); },
       light: function (d, l, lenD, lenL) {
         // in the room's frame: depth is the plate's depth axis when the room's door is on a d-edge
         const pd = Math.abs(A.nx * PF.A.nx + A.nz * PF.A.nz) > 0.5;
@@ -321,7 +320,7 @@
         const p = A.at(d, l), m = (o && o.m != null) ? o.m : 0.3;
         if (!(p.x > rect.x0 + m && p.x < rect.x1 - m && p.z > rect.z0 + m && p.z < rect.z1 - m)) return null;
         if (!h.clear(p.x, p.z, 0.35) || doorKept(h, PF.y, p.x, p.z, (o && o.keep != null) ? o.keep : 0.45)) return null;
-        const oo = Object.assign({ tone: "cool", solid: true }, o || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
+        const oo = Object.assign({ tone: "cool", solid: true }, o || {}, { box: K.boxOf(h), ox: h.ox, oz: h.oz, oy: 0, lot: null });
         try { return Fn(p.x, PF.y, p.z, yaw || 0, oo); } catch (err) { return null; }
       },
       seat: function (pc, i, kind) { if (pc && pc.seats && pc.seats[i || 0]) F.seatAnchor(anchors, pc.seats[i || 0], kind); },
@@ -393,7 +392,6 @@
     // a cellular office: the desk facing the door, a chair for a visitor
     office: function (C) {
       const FED = C.K.FED;
-      C.rug(FED.carpet);
       const dl = C.sd * Math.min(C.half - 1.3, 0.8), dd = Math.min(C.dep - 2.0, C.dep * 0.66);
       C.seat(desk(C, dd, dl, 1.6), 0, "clerk");
       C.put("chair", dd - 1.45, dl, C.yN, {});
@@ -403,7 +401,7 @@
     // a senior officer's room: the big desk, a sitting group, the standards
     exec: function (C) {
       const P = C.K.P;
-      C.rug(P.rug);
+      C.F.rug(C.dep * 0.52, 0, 2 * C.half - 1.8, C.dep - 2.4, 0x3a4f78, 0xa8976a, 0.26);
       const dd = C.dep - 2.5, dl = C.sd * Math.min(C.half - 2.0, 1.4);
       const bd = C.put("bossDesk", dd, dl, C.yS, { len: 2.2, deep: 1.0, tone: "exec" });
       C.seat(bd, 0, "clerk");
@@ -418,7 +416,6 @@
     // a team room: bench desks, the filing, the board
     team: function (C) {
       const r = C.rect, K = C.K;
-      C.rug(K.FED.carpet);
       try {
         const o = K.rooms.deskfarm({ x0: r.x0 + 0.15, x1: r.x1 - 0.15, z0: r.z0 + 0.15, z1: r.z1 - 0.15, y: r.y }, C.h, { noShell: true, cap: C.R.cap || 6, sub: true });
         if (o && o.anchors) for (const a of o.anchors) C.anchors.push(a);
@@ -431,7 +428,6 @@
     // a conference room: one table, the chairs round it, the screen on a side wall
     conf: function (C) {
       const K = C.K, long = C.dep >= 2 * C.half;
-      C.rug(K.FED.navy, 0.5);
       const len = Math.max(2.2, Math.min(long ? C.dep - 3.6 : 2 * C.half - 3.4, 5.2));
       const seats = Math.max(4, Math.min(6, Math.floor(len / 0.85) * 2));
       const tb = C.put("table", C.dep / 2, 0, long ? Math.atan2(-C.A.nz, C.A.nx) : C.yS, { len: len, deep: 1.25, seats: seats, tone: "exec" });
@@ -450,11 +446,10 @@
     // the server room: racks in a row facing the door, a console
     server: function (C) {
       const K = C.K, OK = CBZ.officeKit;
-      C.rug(K.P.worktop);
       const n = Math.max(1, Math.min(4, Math.floor((2 * C.half - 1.4) / 0.75)));
       if (OK && OK.serverRack) for (let i = 0; i < n; i++) {
         const p = C.A.at(C.dep - 1.2, -(n - 1) * 0.375 + i * 0.75);
-        try { OK.serverRack(C.h.b.lbox, p.x, C.y, p.z, -C.A.nx, -C.A.nz, { solid: true }); } catch (e) {}
+        try { OK.serverRack(K.boxOf(C.h), p.x, C.y, p.z, -C.A.nx, -C.A.nz, { solid: true }); } catch (e) {}
       }
       stood(C, C.sd > 0 ? "e" : "w", "chiller", C.dep * 0.45, 0.02);
       C.light(C.dep / 2, 0, Math.min(3, C.dep - 2), 0.16);
@@ -462,7 +457,6 @@
     // toilets: stalls on the far wall, basins and a mirror on a side wall
     wc: function (C) {
       const P = C.K.P;
-      C.rug(P.marble, 0.05);
       const n = Math.max(2, Math.min(4, Math.floor((2 * C.half - 0.3) / 1.0))), sw = (2 * C.half - 0.1) / n;
       for (let i = 0; i <= n; i++) {
         const l = -C.half + 0.05 + i * sw;
@@ -480,13 +474,12 @@
     // the staff room: a kitchen run, a table, the drinks machine
     "break": function (C) {
       const P = C.K.P, OK = CBZ.officeKit;
-      C.rug(P.worktop);
       const kl = Math.min(4.2, C.dep - 1.8);
       stood(C, C.sd > 0 ? "e" : "w", "pantry", C.dep - 0.4 - kl / 2, 0.02, { len: kl });
       if (OK && OK.vending) {
         const p = C.A.at(1.0, -C.sd * (C.half - 0.5));
         if (C.h.clear(p.x, p.z, 0.4) && !doorKept(C.h, C.y, p.x, p.z, 0.5)) {
-          try { OK.vending(C.h.b.lbox, p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz, { solid: true }); } catch (e) {}
+          try { OK.vending(C.K.boxOf(C.h), p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz, { solid: true }); } catch (e) {}
         }
       }
       const tb = C.put("table", C.dep * 0.5, -C.sd * Math.min(1.2, C.half - 1.6), C.yS, { len: 1.5, deep: 0.85, seats: 4 });
@@ -508,7 +501,6 @@
     // a locker room: lockers on one wall, a bench down the middle
     lockers: function (C) {
       const P = C.K.P, n = Math.max(1, Math.min(3, Math.floor((C.dep - 2.0) / 2.2)));
-      C.rug(P.desk);
       for (let i = 0; i < n; i++) lockerBank(C, C.sd > 0 ? "e" : "w", 1.6 + i * 2.15 + 1.05, 5);
       bench(C.F, C.A, C.h, C.y, Math.min(C.dep - 1.6, 1.6 + n * 1.1), C.sd * (C.half - 1.7), true, C.sd > 0 ? C.yE : C.yW);
       cabinet(C, C.sd > 0 ? "w" : "e", C.dep * 0.6, 2);
@@ -517,7 +509,6 @@
     // visitors' reception and badge office: a glazed counter across the room
     visitor: function (C) {
       const P = C.K.P, FED = C.K.FED;
-      C.rug(FED.carpet);
       const cd = Math.min(C.dep - 2.6, C.dep * 0.52), cl = Math.max(2.0, 2 * C.half - 2.4), co = -C.sd * 0.6;
       const ct = C.put("counter", cd, co, C.yS, { len: cl, deep: 0.7 });
       if (ct) {
@@ -539,7 +530,6 @@
     // the guard room: the camera desk, lockers, a table to sit at
     guard: function (C) {
       const P = C.K.P;
-      C.rug(P.desk);
       const u = C.dep * 0.55;
       for (const e of [-0.8, 0.8]) C.F.kit("console", u + e, C.sd * (C.half - 0.5), C.sd > 0 ? "+" : "-", { v: e < 0 ? 1 : 5 });
       for (const e of [-0.8, 0.8]) {
@@ -556,7 +546,6 @@
     // the mail and package room: the scanner, a sorting table, pigeonholes
     mail: function (C) {
       const P = C.K.P, FED = C.K.FED;
-      C.rug(P.desk);
       const tl = Math.min(2.6, 2 * C.half - 3), td = C.dep * 0.5;
       C.F.kit("packtable", td + 0.4, 0, "out", { len: tl });
       // the package scanner by the door, its operator between it and the wall
@@ -587,7 +576,6 @@
     },
     // the library: cases on the side walls, a reading table
     library: function (C) {
-      C.rug(C.K.FED.navy, 0.6);
       const len = Math.min(2.4, (C.dep - 2.0) / 2), n = Math.max(1, Math.min(2, Math.floor((C.dep - 1.6) / (len + 0.1))));
       for (let i = 0; i < n; i++) for (const s of [-1, 1])
         C.put("shelf", C.dep - 0.6 - len / 2 - i * (len + 0.1), s * (C.half - 0.32), s > 0 ? C.yW : C.yE, { len: len, h: 2.2, m: 0.2 });
@@ -598,7 +586,6 @@
     // a training room: tables in rows facing the screen, a lectern
     training: function (C) {
       const K = C.K;
-      C.rug(K.FED.carpet);
       const rows = Math.max(1, Math.min(2, Math.floor((C.dep - 3.4) / 1.7))), cols = Math.max(1, Math.min(2, Math.floor((2 * C.half - 1.4) / 2.5)));
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const d = C.dep - 3.0 - r * 1.7, l = -(cols - 1) * 1.25 + c * 2.5;
@@ -612,7 +599,6 @@
     // a laboratory: benches on two walls, an island, a fume cupboard
     lab: function (C) {
       const P = C.K.P;
-      C.rug(P.worktop);
       const fw = Math.min(2 * C.half - 1.2, 6);
       stood(C, "far", "labbench", 0, 0.02, { len: fw });
       stood(C, "far", "fumehood", -fw / 2 + 0.7, 0.03, { up: 0.9 });
@@ -639,7 +625,7 @@
     // the arrival hall of a staff building: the desk beside the way in, a place to wait
     lobby: function (C) {
       const FED = C.K.FED;
-      C.F.rug(1.9, C.gl, 4.4, 3.0, FED.mat);
+      C.F.rug(1.9, C.gl, 4.4, 3.0, FED.mat, FED.matEdge, 0.12);
       const dk = C.put("desk", Math.min(C.dep - 1.8, 5.6), C.gl + 3.6, C.yW, { len: 2.2, deep: 0.8, tone: "exec" });
       C.seat(dk, 0, "clerk");
       // card readers either side of the way through
@@ -656,7 +642,6 @@
     // the commons in the middle of an office floor: a pantry wall, tables, a sofa
     commons: function (C) {
       const P = C.K.P;
-      C.rug(P.worktop, 0.4);
       stood(C, "w", "pantry", C.dep / 2, 0.02, { len: Math.min(4.8, C.dep - 2.8) });
       const tb = C.put("table", C.dep * 0.32, 1.6, C.yE, { len: 1.5, deep: 0.85, seats: 4 });
       if (tb) C.seat(tb, 0);
@@ -671,7 +656,6 @@
   function dressCorr(PF, R, anchors) {
     const F = PF.F, K = PF.K, P = K.P, lat = (R.t1 - R.t0) >= (R.d1 - R.d0);
     const dm = (R.d0 + R.d1) / 2, tm = (R.t0 + R.t1) / 2, len = lat ? R.t1 - R.t0 : R.d1 - R.d0, wid = lat ? R.d1 - R.d0 : R.t1 - R.t0;
-    F.B(PF.at(dm, tm), 0.005, lat ? len - 0.2 : wid - 0.5, 0.015, lat ? wid - 0.5 : len - 0.2, P.desk, { edge: 0 });
     const n = Math.max(1, Math.round(len / 7.5));
     for (let i = 0; i < n; i++) {
       const u = (lat ? R.t0 : R.d0) + len * (i + 0.5) / n;
@@ -693,7 +677,7 @@
       if (!atFacade) continue;
       const q = lat ? PF.at(dm + wid / 2 - 0.55, u + (end ? -0.7 : 0.7)) : PF.at(u + (end ? -0.7 : 0.7), tm + wid / 2 - 0.55);
       if (!PF.h.clear(q.x, q.z, 0.4) || doorKept(PF.h, PF.y, q.x, q.z, 0.3)) continue;
-      try { F2.planter(q.x, PF.y, q.z, 0, { box: PF.h.b.lbox, ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 0.9 }); } catch (e) {}
+      try { F2.planter(q.x, PF.y, q.z, 0, { box: K.boxOf(PF.h), ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 0.9 }); } catch (e) {}
     }
   }
   function dressStair(PF, R, anchors) {
@@ -707,7 +691,7 @@
       F.B(PF.at(dm + 1.9, R.t0 + 0.12), 1.05, 0.012, 1.0, 0.8, P.worktop, { edge: -0.3, print: "plan" });
       const q = PF.at(d1 - 0.6, (t0 + t1) / 2);
       if (CBZ.furnish && CBZ.furnish.planter && PF.h.clear(q.x, q.z, 0.4)) {
-        try { CBZ.furnish.planter(q.x, PF.y, q.z, 0, { box: PF.h.b.lbox, ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
+        try { CBZ.furnish.planter(q.x, PF.y, q.z, 0, { box: K.boxOf(PF.h), ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
       }
       lightAt(PF, PF.at(dm, (t0 + t1) / 2), Math.min(3, d1 - d0 - 1), 0.16);
       // the post that watches the way up
@@ -728,6 +712,7 @@
       const c = ed === "d0" ? 0.14 : ed === "d1" ? PF.V - 0.14 : ed === "t0" ? -PF.U + 0.14 : PF.U - 0.14;
       const a = lat ? R.t0 : R.d0, b = lat ? R.t1 : R.d1;
       F0.B(lat ? PF.at(c, (a + b) / 2) : PF.at((a + b) / 2, c), 0, lat ? b - a : 0.12, PF.ceil, lat ? 0.12 : b - a, P.wall, { solid: true, edge: 0 });
+      F0.partition(lat ? function (u) { return PF.at(c, u); } : function (u) { return PF.at(u, c); }, [[a, b]], null, 0.12);
     }
     const rect = innerRect(PF, R, lined);
     const door = R.sub === "securitylobby" && PF.b.localDoor ? PF.b.localDoor : doorOf(PF, R, e, R.subC);
@@ -747,8 +732,9 @@
       const cap = R.sub === "opscenter" ? 30 : R.sub === "briefingroom" ? 15 : 16, wh = Math.min(2 * half - 0.6, cap) / 2;
       const cross = R.sub === "directorsuite" ? [D0, Math.max(7.0, dep - 9.0)] : [D0];
       if (half + 0.3 - wh > 0.05 && half + 0.3 - wh < 1.5) for (const dd of cross) for (const sg of [-1, 1])
-        C.B(dd, sg * (wh + half + 0.3) / 2, 0, half + 0.3 - wh, PF.ceil, T, P.wall, { solid: true, edge: -0.5 });
+        { C.B(dd, sg * (wh + half + 0.3) / 2, 0, half + 0.3 - wh, PF.ceil, T, P.wall, { solid: true, edge: -0.5 }); C.F.partition(function (u) { return C.A.at(dd, sg * u); }, [[wh, half + 0.3]], null, T); }
       C.B(D0 / 2, 0, PF.ceil - 0.085, 2 * half, 0.025, D0 - 0.1, FED.ceilTile, { edge: -0.5 });
+      { const p = C.A.at(0.05, -half), q = C.A.at(D0 - 0.05, half); C.F.tiles({ x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) }, false); }
       for (const q of [-0.5, 0.5]) C.light(D0 / 2, q * half, 0.16, Math.min(3, half - 1));
       const far = dl > 0 ? -1 : 1;                       // the side of the strip away from the door
       if (R.sub === "opscenter") {
@@ -769,7 +755,7 @@
         }
         C.F.standard(D0 - 0.6, dl - 1.9, -1);
         C.F.standard(D0 - 0.6, dl + 1.9, 1);
-        C.F.rug(D0 / 2, dl, 3.0, Math.max(1.2, D0 - 1.0), P.rug);
+        C.F.rug(D0 / 2, dl, 3.0, Math.max(1.2, D0 - 1.0), 0x3a4f78, 0xa8976a, 0.2);
       } else if (R.sub === "briefingroom") {
         const sl = dl + (dl > 0 ? 3.6 : -3.6);
         if (D0 > 5.5 && Math.abs(sl) < half - 1.4) { C.put("credenza", D0 - 0.5, sl, C.yS, { len: 2.0, m: 0.25 }); plant(C, D0 - 0.7, sl + (dl > 0 ? 1.6 : -1.6), 0.9); }
@@ -959,6 +945,54 @@
     return regs;
   }
 
+  /* ---- WHAT IS PUT UP IN THE CORRIDORS -----------------------------------------
+     The name by every door, and along the walls between the doors what a ministry has there: framed pictures, a board of notices, a fire point,
+     a bench now and then. All of it goes in the floor's book and is drawn with the rooms' finishes (city/fitout_rooms.js MARKS, painting). */
+  const NAMES = { team: "bullpen", office: "office", exec: "private", conf: "meeting", files: "records", library: "library", lab: "lab", server: "server", wc: "wc", training: "training", break: "breakroom", store: "stores", plant: "plant", evidence: "evidence", lockers: "lockers", interview: "interview", mail: "sorting", guard: "security", visitor: "enquiries" };
+  const HUNG = { agency: ["pic", "fire", "", "notice", "bench", "", "pic", "wanted", "", "pic"], army: ["pic", "fire", "bench", "notice", "pic", ""], chief: ["face", "bench", "", "face", "fire", "", "pic"], lobby: ["face", "face", "bench"] };
+  function marks(PF, regs, name) {
+    const K = PF.K, book = K.book && K.book(); if (!book || !book.pics) return;
+    const army = PF.V < 30 && name !== "fedlobby" && name !== "fedoffices", M = book.marks || (book.marks = []), SIDE = { d0: ["d1", 1], d1: ["d0", -1], t0: ["t1", 1], t1: ["t0", -1] }; const left = { fire: 4, notice: 3, wanted: 2, bench: 8 }; let n = Math.floor(h01(PF.h.ox, PF.h.oz, 0xC0 + PF.k) * 6);
+    for (const C of regs) {
+      const lobby = C.kind === "block" && C.sub === "securitylobby"; if (C.kind !== "corr" && C.kind !== "pass" && !lobby) continue;
+      for (const e of ["d0", "d1", "t0", "t1"]) {
+        const c = C[e], lat = e[0] === "d", s = SIDE[e][1], opp = SIDE[e][0], a0 = lat ? C.t0 : C.d0, a1 = lat ? C.t1 : C.d1, wide = lat ? C.d1 - C.d0 : C.t1 - C.t0;
+        if (lat ? c < E || c > PF.V - E : Math.abs(c) > PF.U - E) continue;
+        const at = function (u, off) { return lat ? PF.at(c + s * off, u) : PF.at(u, c + s * off); }, N = lat ? PF.n : PF.td, nx = N.x * s, nz = N.z * s, face = T / 2 + 0.018, shut = [], kept = [];
+        const put = function (k, u, o) { const p = at(u, face); M.push(Object.assign({ k: k, x: p.x, z: p.z, nx: nx, nz: nz }, o)); };
+        // the stretches of it that are a wall, and the doors in them
+        for (const R of regs) {
+          if (R === C || Math.abs(R[opp] - c) > E) continue; const q0 = Math.max(a0, lat ? R.t0 : R.d0), q1 = Math.min(a1, lat ? R.t1 : R.d1); if (q1 - q0 < 0.1) continue;
+          if (needWall(R, opp, C, e) && R.glass !== opp && C.glass !== e && !R.line) shut.push([q0, q1]);
+          for (const D of R.doors) if (D.e === opp) {
+            kept.push([D.c - D.w / 2 - 0.62, D.c + D.w / 2 + 0.62]); let w = NAMES[R.kind]; if (w === "bullpen" && army) w = "planning"; if (!w || R.glass === opp || D.c < a0 || D.c > a1) continue;
+            const g = D.c + D.w / 2 + 0.38 < q1 - 0.2 ? 1 : -1, u = D.c + g * (D.w / 2 + 0.38); if (u > q0 + 0.2 && u < q1 - 0.2) put("sign", u, { n: w });
+          }
+        }
+        for (const D of C.doors) if (D.e === e) kept.push([D.c - D.w / 2 - 0.62, D.c + D.w / 2 + 0.62]);
+        if (lobby) { const DB = Math.min(C.d1 - C.d0 - 7.2, 11.5); if (!lat) kept.push([DB - 0.5, DB + 0.7], [0, 0.8]); }
+        // (the men posted along a long corridor stand with their backs to this side of it)
+        if (C.kind === "corr" && a1 - a0 >= 22 && s < 0) for (const q of [0.28, 0.72]) { const u = a0 + (a1 - a0) * q; kept.push([u - 0.55, u + 0.55]); }
+        shut.sort(function (p, q) { return p[0] - q[0]; }); const runs = []; for (const q of shut) { const L = runs[runs.length - 1]; if (L && q[0] - L[1] < 0.05) L[1] = Math.max(L[1], q[1]); else runs.push(q.slice()); }
+        kept.sort(function (p, q) { return p[0] - q[0]; });
+        for (const q of runs) {
+          let u = q[0] + 0.25; const free = []; for (const k of kept.concat([[q[1] - 0.25, 1e9]])) { if (k[0] > u) free.push([u, Math.min(k[0], q[1] - 0.25)]); u = Math.max(u, k[1]); }
+          for (const g of free) for (const v of PF.F.clearRuns(g[0], g[1], function (z) { return at(z, 0.5); })) {
+            const len = v[1] - v[0]; if (len < (lobby ? 1.1 : 1.6)) continue; const many = Math.max(1, Math.round(len / (lobby ? 3.2 : 4.8)));
+            for (let i = 0; i < many; i++) {
+              const L = lobby ? HUNG.lobby : name === "directorsuite" ? HUNG.chief : army ? HUNG.army : HUNG.agency, x = v[0] + (i + 0.5) * len / many, room = Math.min(len / many, 2 * Math.min(x - v[0], v[1] - x)); let k = L[n++ % L.length];
+              if (!k) continue;
+              if (k === "bench" && (room < 1.7 || wide < 2.2)) k = "pic"; if (left[k] != null && left[k]-- <= 0) k = "pic";
+              if (k === "notice" || k === "wanted" || k === "fire") { put(k, x); continue; }
+              if (k === "bench") { const p = at(x, T / 2 + 0.3); book.furn.push({ n: "bench", x: p.x, z: p.z, yaw: Math.atan2(nx, nz), o: { len: 1.5, back: false, tone: { wood: 0x6e4830 } } }); }
+              const tall = k === "face", p = at(x, T / 2 + 0.02); book.pics.push({ x: p.x, z: p.z, y: PF.y + (k === "bench" ? 1.78 : 1.66), nx: nx, nz: nz, w: tall ? 0.78 : Math.min(1.25, room - 0.2), h: tall ? 1.02 : Math.min(0.92, (room - 0.2) * 0.74), f: name === "directorsuite" ? 0 : 1 });
+            }
+          }
+        }
+      }
+    }
+  }
+
   /* ---- THE ENTRY -------------------------------------------------------------- */
   function plan(name, r, h, opts, K) {
     if (CBZ.CONFIG && CBZ.CONFIG.GOV_FEDERAL_PLAN === false) return null;
@@ -972,8 +1006,16 @@
     else if (W >= 30 && D >= 38) regs = planRing(PF, name);
     if (!regs || !regs.length) return null;
     const anchors = [];
-    K.shell(h, PF.R);                                   // one floor covering, wall to wall
+    K.shell(h, PF.R, false, 0);
     buildWalls(PF, regs);
+    // the floors and the walls' looks, in the floor's book (its own room writes its own)
+    for (const R of regs) {
+      let f = FINISH[R.kind]; if (!f) continue;
+      if (name === "directorsuite" && f[0] === "corridor") f = ["navy", "director"];
+      const g = FREE[R.kind] ? function () { return 0; } : function (facade) { return facade ? 0 : T / 2; };
+      const q = [R.d0 + g(R.d0 < E), R.d1 - g(R.d1 > PF.V - E), R.t0 + g(R.t0 < -PF.U + E), R.t1 - g(R.t1 > PF.U - E)];
+      PF.F.lay(q[0], q[1], PF.s * q[2], PF.s * q[3], f[0], f[1]);
+    }
     // the floor's own room first: its guards are the floor's first posts
     for (const R of regs) if (R.kind === "block") { try { runBlock(PF, R, anchors); } catch (e) { if (window.console) console.error("[gov federal] block", e); } }
     // one plant on the floor's longest corridor, where it ends at a window
@@ -989,6 +1031,7 @@
         else if (DRESS[R.kind]) { DRESS[R.kind](R.kind === "lobby" ? roomCtx(PF, R, anchors, "d0", PF.doorT) : roomCtx(PF, R, anchors)); AUD.rooms++; }
       } catch (e) { if (window.console) console.error("[gov federal] " + R.kind, e); }
     }
+    marks(PF, regs, name);
     flushLights(PF);
     AUD.floors++; AUD.anchors += anchors.length;
     return { anchors: anchors };

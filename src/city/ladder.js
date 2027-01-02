@@ -11,7 +11,6 @@
      cityLadder.begin(ped, kind, opts) -> entry | null    (against the player)
        opts: everything demand.begin takes, plus
          inside()      true while the player is still where he must not be
-         outDir()      {x,z} the way OUT (a throw sends him that way)
          take          $ a mugger wants (rob; default a pocketful)
          onAct(ped, r) the caller's own act (return true: handled)
          onEnd(ped, r) after it ends, any way
@@ -58,7 +57,7 @@
 
   function begin(ped, kind, opts) {
     const DM = D(), pa = PA();
-    if (!DM || !ped || ped.dead || !pa || pa.dead) return null;
+    if (!DM || !ped || ped.dead || ped.rage || !pa || pa.dead) return null;      // (who is in a fight has nothing to ask)
     if (ped._ladder) return ped._ladder;
     opts = opts || {};
     const e = {
@@ -112,8 +111,8 @@
     S.armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     // the gun on HIM (peds.js's gunpoint sweep marks the man in the cone)
     S.aiming = S.armed && !!ped._covered && !!(CBZ.isAimingWeapon && CBZ.isAimingWeapon());
-    // a swing at him in reach, or he was just hit by the player
-    S.attacking = ((P._fighting || 0) > 0 && S.dist < 2.6) || !!(ped.rage && ped.rage.isPlayer);
+    // a swing at him in reach, he was just hit by the player, or the player is shooting: nobody asks a man to put away a gun he is firing
+    S.attacking = ((P._fighting || 0) > 0 && S.dist < 2.6) || !!(ped.rage && ped.rage.isPlayer) || S.dist < 40 && !!CBZ.cityLaw?.recentPlayerFire?.();
     S.paid = e.paid;
     S.inside = e.opts.inside ? !!e.opts.inside() : undefined;
     S.fled = !!P.driving && S.dist > 12;
@@ -146,25 +145,6 @@
     ped.rage = pa; ped.state = "fight"; ped.alarmed = Math.max(ped.alarmed || 0, 4);
     if (ped.target && pa) ped.target.set(pa.pos.x, 0, pa.pos.z);
   }
-  // GRABBED AND THROWN OUT: his hands in your collar (CBZ.verbs grab, held a
-  // beat, then thrown the way out). No verbs on the page: the old origins.js
-  // toss, a ballistic launch through the physics air channel.
-  function throwOut(e, P) {
-    const ped = e.ped, pa = PA();
-    let dir = e.opts.outDir ? e.opts.outDir() : null;
-    if (!dir) { const dx = P.pos.x - ped.pos.x, dz = P.pos.z - ped.pos.z, d = hyp(dx, dz) || 1; dir = { x: dx / d, z: dz / d }; }
-    const V = CBZ.verbs;
-    let S0 = null;
-    if (V && V.start && !P.driving) { try { S0 = V.start("grab", ped, pa, { holdFor: 0.7, then: "throw", dir: dir }); } catch (err) { S0 = null; } }
-    if (!S0) {
-      const ph = P._phys = P._phys || {};
-      ph.air = true; ph.down = 0;
-      ph.vx = dir.x * 5.2; ph.vz = dir.z * 5.2; ph.vy = 3.4; ph.spin = 5;
-      if (CBZ.shake) CBZ.shake(0.25);
-    }
-    hold(ped, P);
-  }
-
   function apply(e, r, P) {
     const ped = e.ped;
     const a = r.act;
@@ -178,8 +158,8 @@
           if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(ped, 12, "assault");
           if (e.kind === "rob") e.after = "take";
           break;
-        case "throw": throwOut(e, P); e.after = "thrown"; break;
-        case "shove": {
+        case "throw": case "shove": {
+          if (a === "throw") e.after = "thrown";
           const V = CBZ.verbs;
           if (V && V.start) { try { V.start("shove", ped, PA(), {}); } catch (err) {} }
           hold(ped, P);

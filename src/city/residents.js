@@ -175,13 +175,13 @@
   // (of a flat's id, its second couple "#1": city/neighbours.js asks when it is the first to want a name)
   function people(id) { const q = String(id).split("#"); let h = IDS.get(q[0]); if (!h) { build(); h = IDS.get(q[0]); } return h ? kin(h, q[1] | 0) : null; }
   const of1 = function (key, g, name) { try { return name && CBZ.kinName ? CBZ.kinName(CBZ.seedStream("tenant:" + key), g === "f", name) : null; } catch (e) { return null; } };
-  function who(h, i) {
+  function who(h, i, once) {
     if (i >= 10) { const g = H(h.s, i, 0x551) < 0.5 ? "f" : "m"; return { id: h.id, name: of1(h.id + ":kid" + i, g, who(h, 0).name), gender: g, age: 6 + Math.floor(5 * H(h.s, i, 0x552)) }; }
     const pairNo = i >> 1, her = kin(h, pairNo);
     if (h.kind === "room") h = { id: h.id + ":" + Math.floor(today() / 3), bx: h.bx, bz: h.bz, u: h.u, floor: 0 };      // (three nights, and somebody else has it)
     const L = i ? null : LEASE.get(h.id); if (L && L.name) return { id: h.id, name: L.name, gender: L.gender || "m", ped: L };
     const id = pairNo ? h.id + "#" + pairNo : h.id, U = { id: id, n: h.u | 0, floor: (h.floor | 0) + pairNo, her: her };
-    const NB = CBZ.cityNeighbours, a = NB ? NB.who(h.bx, h.bz, U) : { name: null, gender: "m" }; if (!(i & 1)) return { id: h.id, name: a.name, gender: a.gender };
+    const NB = CBZ.cityNeighbours, a = NB ? NB.who(h.bx, h.bz, U, once) : { name: null, gender: "m" }; if (!(i & 1)) return { id: h.id, name: a.name, gender: a.gender };
     const g = a.gender === "f" ? "m" : "f"; return { id: h.id, name: of1(id + ":other", g, a.name), gender: g };      // (the same as city/neighbours.js couple())
   }
   /* THE DAY. What he does is asked of the clock and of nothing else: nobody is simulated. The hours are his for good

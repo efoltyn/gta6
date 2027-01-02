@@ -2100,6 +2100,10 @@
      bear being called again in play, there or elsewhere. A list, first come first. */
   CBZ.atStart = function (fn) { (CBZ.atStartList = CBZ.atStartList || []).push(fn); };
 
+  /* WHAT NO RAY HITS, one function for all of it (o.raycast = CBZ.noRay). An empty one written where a thing is built keeps
+     everything in that place alive for as long as the thing stands: the far cars' shader texture, a town's list of walls. */
+  CBZ.noRay = function () {};
+
   /* A BUILD THAT CAN STOP. The world's building is one function calling the next, ten to
      fifty seconds on a phone in one task, and a page that does not answer for so long is
      a page the phone may take for dead. Those functions are generators now: they yield
@@ -2115,7 +2119,7 @@
     let under = null;                        // { it, busy, over, value }: the one under way
     const next = function (b) {
       b.busy = true;
-      try { const r = b.it.next(); if (r.done) { b.over = true; b.value = r.value; if (under === b) under = null; } }
+      try { const r = b.it.next(); if (r.done) { b.over = true; b.value = r.value; b.it = null; if (under === b) under = null; } }
       catch (e) { b.over = true; if (under === b) under = null; throw e; }
       finally { b.busy = false; }
     };

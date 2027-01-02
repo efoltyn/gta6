@@ -916,7 +916,7 @@
     grp.matrixAutoUpdate = false; grp.updateMatrix();
     grp.userData.dynamic = true;             // batch, farcull, the slice prune and the freeze leave it whole
     if (CBZ.sightFade) for (const m of F.materials) CBZ.sightFade(m, "far", { anchor: "object", swap: SWAP_NEVER, ready: READY });
-    for (const m of grp.children) m.raycast = function () {};      // a picture: nothing aims at it or stands on it
+    for (const m of grp.children) m.raycast = CBZ.noRay;      // a picture: nothing aims at it or stands on it
     root.add(grp);
     STAD.far = F; STAD.cover = false;
     READY.value = 0;

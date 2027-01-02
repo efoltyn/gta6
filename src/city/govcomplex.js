@@ -336,7 +336,7 @@
   // free to merge it into the city-wide static bucket.
   function box(root, x, y, z, w, h, d, hex, opts) {
     opts = opts || {};
-    const m = new THREE.Mesh(bg(w, h, d), cm(hex, opts.matOpts));
+    const m = new THREE.Mesh(bg(w, h, d), opts.skin && CBZ.wallSkin ? CBZ.wallSkin.mat(hex, CBZ.wallSkin.KIND[opts.skin]) : cm(hex, opts.matOpts));      // (skin: cut stone, core/wallskin.js)
     m.position.set(x, y, z);
     if (opts.rotY) m.rotation.y = opts.rotY;
     m.castShadow = opts.cast !== false;
@@ -2842,12 +2842,14 @@
         const q = F.p(alongU ? u : u + s * (w / 2 - 0.35), alongU ? v + s * (w / 2 - 0.35) : v);
         pts.push(q);
       }
+      F.box(u, 3.12, v, alongU ? 0.3 : w - 0.7, 0.17, alongU ? w - 0.7 : 0.3, M.stone, { cast: false, skin: "band" });      // a beam from column to column: the roof is in bays from below
     }
-    repeat(F.root, _colG, M.marble, pts, function () { return 0; });
-    for (const q of pts) col(q.x, q.z, 0.6, 0.6, 0, 3.2);
+    // (carved stone, a column in drums, a beam in butted lengths, as the house's own walls are: they go in with those, no draw of their own)
+    const WS = CBZ.wallSkin, cut = WS ? WS.mat(M.marble, WS.KIND.pier) : cm(M.marble);
+    for (const q of pts) { const m = new THREE.Mesh(_colG, cut); m.position.set(q.x, 0, q.z); m.castShadow = m.receiveShadow = true; F.root.add(m); col(q.x, q.z, 0.6, 0.6, 0, 3.2); }
     const um = (a[0] + b[0]) / 2, vm = (a[1] + b[1]) / 2;
-    F.box(um, 3.36, vm, alongU ? len + 0.8 : w + 0.2, 0.32, alongU ? w + 0.2 : len + 0.8, M.stone);          // architrave + roof
-    F.box(um, 3.6, vm, alongU ? len + 1.1 : w + 0.5, 0.16, alongU ? w + 0.5 : len + 1.1, M.stoneD, { cast: false }); // cornice
+    F.box(um, 3.36, vm, alongU ? len + 0.8 : w + 0.2, 0.32, alongU ? w + 0.2 : len + 0.8, M.stone, { skin: "band" });          // architrave + roof
+    F.box(um, 3.6, vm, alongU ? len + 1.1 : w + 0.5, 0.16, alongU ? w + 0.5 : len + 1.1, M.stoneD, { cast: false, skin: "band" }); // cornice
     // a lantern on a short rod under the roof every other bay, the first by the door
     if (!_hangG) _hangG = mergeGeos([new THREE.BoxGeometry(0.04, 0.2, 0.04).translate(0, 3.1, 0), new THREE.CylinderGeometry(0.02, 0.23, 0.16, 6).translate(0, 2.96, 0), new THREE.CylinderGeometry(0.17, 0.15, 0.04, 6).translate(0, 2.36, 0)]);
     const L = [], m = Math.max(1, Math.floor((len - 2) / 6.2) + 1);
@@ -6982,7 +6984,9 @@
       return { rect: { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1, y: room.y }, door: { x: dn.x, z: dn.z } };
     const RW = Math.min(ROOM_W, W - 1.6), RD = Math.min(ROOM_D, D - 1.6);
     const alongX = Math.abs(dn.nx) > 0.5;
-    const flip = h01(bld.ox + k * 3.7, bld.oz, 0x0C11) < 0.5 ? -1 : 1;
+    let flip = h01(bld.ox + k * 3.7, bld.oz, 0x0C11) < 0.5 ? -1 : 1;
+    // (never the stairs' corner: they would stand in the room, behind its door)
+    { const s = bld.stairPlan && bld.stairPlan.rect; if (s && (alongX ? (dn.nx > 0 ? s.x1 > room.x1 - RW : s.x0 < room.x0 + RW) : (dn.nz > 0 ? s.z1 > room.z1 - RD : s.z0 < room.z0 + RD))) { const c = alongX ? [s.z0, s.z1, room.z0, room.z1] : [s.x0, s.x1, room.x0, room.x1]; flip = c[0] + c[1] > c[2] + c[3] ? -1 : 1; } }
     let x0, x1, z0, z1;
     // the running axis of arrival puts the room at the FAR end; the other axis
     // is a deterministic coin, so two floors of one building are not identical
@@ -7040,23 +7044,27 @@
         const out = CBZ.interiorProgram(alt, rect, ctx);
         return (out && out.anchors) ? out.anchors : [];
       }
-      // the floor covering + the ceiling strip are the SHELL, not the layout —
+      // the floor, the walls' finish and the lamps are the kit's ("greatroom"):
       // roomFurnish places furniture and deliberately draws no room.
-      if (CBZ.interiorShell) CBZ.interiorShell(rect, ctx);
-      const sub = carveRoom(bld, k, room, ctx);
-      CBZ.roomFurnish(sub.rect, prog, {
-        box: bld.lbox, ox: bld.ox, oz: bld.oz,
-        // buildings.js's own aisle/stair/lift-chase predicate, in the same
-        // building-local space as the rect. Without it the planner furnishes
-        // the stairwell and the doorway.
-        clear: bld.clearFloorPoint || null,
-        door: sub.door,
-        // determinism: the layout is a pure function of (rect, seed), and the
-        // seed is the building's own origin — never Math.random, never a draw
-        // on a shared stream.
-        seed: (Math.round(bld.ox) * 401) ^ (Math.round(bld.oz) * 733) ^ (k * 97),
-        tone: "exec",
-      });
+      ctx.opts.room = function () {
+        const sub = carveRoom(bld, k, room, ctx);
+        CBZ.roomFurnish(sub.rect, prog, {
+          box: bld.lbox, ox: bld.ox, oz: bld.oz,
+          // buildings.js's own aisle/stair/lift-chase predicate, in the same
+          // building-local space as the rect. Without it the planner furnishes
+          // the stairwell and the doorway.
+          clear: bld.clearFloorPoint || null,
+          door: sub.door,
+          // determinism: the layout is a pure function of (rect, seed), and the
+          // seed is the building's own origin — never Math.random, never a draw
+          // on a shared stream.
+          seed: (Math.round(bld.ox) * 401) ^ (Math.round(bld.oz) * 733) ^ (k * 97),
+          tone: "exec",
+        });
+        return sub.rect;
+      };
+      yield* CBZ.interiorProgramSteps("greatroom", rect, ctx);
+      ctx.opts.room = null;
       return [];
     }
     const out = yield* CBZ.interiorProgramSteps(name, rect, ctx);

@@ -133,7 +133,7 @@
     _m.compose(_p.set(x, y, z), _q, _s);
     if (onLeaf) shutFrame(l, _m2); else { l.pv.parent.updateWorldMatrix(true, false); _m2.copy(l.pv.parent.matrixWorld); }
     _m.premultiply(_m2.invert()); const sc = o.scale.clone(); _m.decompose(o.position, o.quaternion, o.scale); o.scale.copy(sc);
-    o.userData.mover = o.userData.transient = o.userData.noHit = true; o.castShadow = false; o.receiveShadow = true; o.raycast = function () {};
+    o.userData.mover = o.userData.transient = o.userData.noHit = true; o.castShadow = false; o.receiveShadow = true; o.raycast = CBZ.noRay;
     (onLeaf ? l.pv : l.pv.parent).add(o); (l.d._doorBits || (l.d._doorBits = [])).push(o); return o;
   }
 

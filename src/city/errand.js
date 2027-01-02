@@ -62,11 +62,14 @@
     return { out: at(-2.6), door: wall, inside: at(1.9), counter: b.counterFront || (b.vendorSpot ? toward(v, at(1.8), 1.9) : at(3)), nx: nx, nz: nz };
   }
 
-  function hold(p) { p._keepThrough = false; p.controlled = true; p._navOk = true; p.path = null; p.finalGoal = null; p.rage = null; p.pause = 0; }
+  // he was shot and is shooting back: whatever he was sent for is over (peds.js cityShotBack)
+  const shooting = (p) => !!(p.rage && !p.rage.dead && CBZ.cityHitLately && CBZ.cityHitLately(p));
+  function hold(p) { if (shooting(p)) return free(p); p._keepThrough = false; p.controlled = true; p._navOk = true; p.path = null; p.finalGoal = null; p.rage = null; p.pause = 0; }
   // (a way of any length goes by the pavements, peds.js cityByCorners; at a walk he waits at the kerb like everybody.
   // A runner sent straight at a point three blocks off scraped along the house fronts at half his pace. Asked again
   // every frame for the same place, he keeps the way he has)
   function go(p, x, z, run) {
+    if (shooting(p)) return free(p);
     const q = p._errandTo, same = q && p.controlled && Math.abs(q.x - x) + Math.abs(q.z - z) < 0.6 && q.run === !!run, way = p.path;
     hold(p); p.moveOrder = null;
     p.state = run ? "flee" : "walk";
@@ -82,6 +85,7 @@
      the opening; somebody pushed a step to the side of it by a man coming the other way walked at the wall, and a
      thief ran on the spot against it for ten seconds. First to the line of the door, then through. */
   function through(p, q, v, w) {
+    if (shooting(p)) return free(p);
     hold(p); p._errandTo = null; p.state = "walk";
     let x = q.x, z = q.z;
     if (w && w.door) {
@@ -97,7 +101,7 @@
     for (let i = 0; i < L.length; i++) { const d = L[i], q = d && d.wx != null && d.doorY == null ? Math.hypot(d.wx - w.door.x, d.wz - w.door.z) : 9; if (q < bd) { bd = q; best = d; } }
     return best;
   }
-  function stand(p) { hold(p); p.moveOrder = null; p.state = "idle"; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
+  function stand(p) { if (shooting(p)) return free(p); hold(p); p.moveOrder = null; p.state = "idle"; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
   // Who is told to run has the word that also means running away (go, above). This is the one of the two that is afraid
   function flees(p) { return p.state === "flee" && !(p.controlled && p._errandTo && p._errandTo.run); }
   function free(p) {

@@ -2013,7 +2013,7 @@
       mesh.name = key; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       if (key === "halo") mesh.renderOrder = 3;
       group.add(mesh);
-      stats.draws++; stats.tris += me.I.length / 3; stats.verts += me.nv;
+      stats.draws++; stats.tris += mesh.geometry.index.count / 3; stats.verts += me.nv;
       box.union(mesh.geometry.boundingBox);
     }
     stats.bbox = { x0: box.min.x, x1: box.max.x, y0: box.min.y, y1: box.max.y, z0: box.min.z, z1: box.max.z };

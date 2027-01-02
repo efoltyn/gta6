@@ -327,8 +327,8 @@
   /* THE BAR: cupboards on the wall with a glass over them and three shelves
      of bottles, and the counter 1.35 m out, a brass rail at its foot. The
      stools are the caller's. */
-  function homeBar(B, x, z, yaw, len) {
-    const K = kit(), T = K.things, f = PEN(B, x, z, yaw).at(0, 0.012), n = Math.max(2, Math.round(len / 0.55)), w = len / n, FR = { style: "raised", pull: "knob", metal: BRASS, mat: "grain" };
+  function homeBar(B, x, z, yaw, len, o) {
+    const K = kit(), T = K.things, f = PEN(B, x, z, yaw, o).at(0, 0.012), n = Math.max(2, Math.round(len / 0.55)), w = len / n, FR = { style: "raised", pull: "knob", metal: BRASS, mat: "grain" };
     f(0, 0.04, 0.22, len - 0.03, 0.08, 0.4, 0x2a1e15, G); f(0, 0.48, 0.23, len, 0.8, 0.46, K.shadeHex(WALNUT, 0.9), G);
     for (let i = 0; i < n; i++) K.front(f, -len / 2 + (i + 0.5) * w, 0.48, 0.46, w, 0.79, WALNUT, Object.assign({}, FR, { side: i % 2 ? -1 : 1, hy: 0.24 }));
     f.put({ round: 0.01 }, 0, 0.9, 0.25, len + 0.04, 0.04, 0.54, DARKM, STONE);
@@ -351,8 +351,8 @@
   }
   /* A MEDIA WALL: a stone breast with a long fire in it under the screen (the
      screen is the caller's), and a low cabinet either side to the floor. */
-  function mediaWall(B, x, z, yaw, len) {
-    const K = kit(), f = PEN(B, x, z, yaw).at(0, 0.012), top = B.ceil - B.fy - 0.012, y0 = 0.46, y1 = 0.9, w = Math.min(1.7, len - 0.6), S = 0xb9b2a4, L = len + 1.6, n = 6;
+  function mediaWall(B, x, z, yaw, len, o) {
+    const K = kit(), f = PEN(B, x, z, yaw, o).at(0, 0.012), top = B.ceil - B.fy - 0.012, y0 = 0.46, y1 = 0.9, w = Math.min(1.7, len - 0.6), S = 0xb9b2a4, L = len + 1.6, n = 6;
     f(0, (y1 + top) / 2, 0.08, len, top - y1, 0.16, S, STONE); for (const e of [-1, 1]) f(e * (len + w) / 4, (y0 + y1) / 2, 0.08, (len - w) / 2, y1 - y0, 0.16, S, STONE);
     f(0, (y0 + y1) / 2, 0.012, w, y1 - y0, 0.024, 0x17181a); f.put({ round: 0.004 }, 0, y1 + 0.008, 0.166, w + 0.05, 0.03, 0.016, 0x2a2b2d); for (const e of [-1, 1]) f(e * (w / 2 + 0.01), (y0 + y1) / 2, 0.166, 0.03, y1 - y0, 0.016, 0x2a2b2d);
     for (let i = 0; i < 11; i++) { const X = (i - 5) * w * 0.082, h = 0.1 + B.h(i, 3, 0xF1A) * 0.13; f.put({ form: CBZ.forms.sheet("flame" + (i % 3), 2, 3, function (u, v) { const q = Math.sin(v * PI * 0.86 + 0.35); return [(u - 0.5) * 0.09 * q + Math.sin(v * 5 + i % 3) * 0.012, v, (0.5 - Math.abs(u - 0.5)) * 0.03 * q]; }, { two: true }) }, X, y0 + 0.05 + h / 2, 0.085, 1, h, 1, i % 2 ? 0xff9a3a : 0xffc24a, { glow: true }); }
@@ -363,8 +363,8 @@
     K.things.books(f, L / 2 - 0.35, 0.46, 0.27, 4, { n: 4 }); K.things.vase(f, -L / 2 + 0.3, 0.46, 0.27, 6, { h: 0.34 }); f.solid(-L / 2, L / 2, 0, 0.53, 0.5); f.solid(-len / 2, len / 2, 0, 0.17, top);
   }
   /* A LIBRARY WALL: cupboards to the hip, shelves of books to a cornice. */
-  function bookWall(B, x, z, yaw, len, H, wood) {
-    const K = kit(), FK = CBZ.forms, f = PEN(B, x, z, yaw).at(0, 0.012), n = Math.max(1, Math.round(len / 0.92)), w = len / n, top = Math.min(H || 2.5, B.ceil - B.fy - 0.05), WD = wood || WALNUT, D = 0.31, base = 0.78, rows = Math.max(3, Math.round((top - base - 0.12) / 0.35)), gap = (top - base - 0.1) / rows;
+  function bookWall(B, x, z, yaw, len, H, wood, o) {
+    const K = kit(), FK = CBZ.forms, f = PEN(B, x, z, yaw, o).at(0, 0.012), n = Math.max(1, Math.round(len / 0.92)), w = len / n, top = Math.min(H || 2.5, B.ceil - B.fy - 0.05), WD = wood || WALNUT, D = 0.31, base = 0.78, rows = Math.max(3, Math.round((top - base - 0.12) / 0.35)), gap = (top - base - 0.1) / rows;
     f(0, 0.04, D / 2 + 0.03, len - 0.02, 0.08, D + 0.04, K.shadeHex(WD, 0.6), G); f(0, 0.41, D / 2 + 0.04, len, 0.68, D + 0.08, K.shadeHex(WD, 0.9), G); f(0, (base + top) / 2, 0.008, len, top - base, 0.016, K.shadeHex(WD, 0.75), G);
     for (let i = 0; i < n * 2; i++) K.front(f, -len / 2 + (i + 0.5) * w / 2, 0.42, D + 0.08, w / 2, 0.66, WD, { style: "raised", pull: "knob", metal: BRASS, mat: "grain", side: i % 2 ? -1 : 1, hy: 0.2 });
     f.put({ round: 0.008 }, 0, base - 0.012, D / 2 + 0.06, len + 0.02, 0.035, D + 0.14, WD, G);

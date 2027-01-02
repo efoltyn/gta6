@@ -482,7 +482,7 @@ CBZ.arenaVenue = {
         }
         im.instanceMatrix.needsUpdate = true;
         if (tinted && im.instanceColor) im.instanceColor.needsUpdate = true;
-        p.mesh = im;
+        if (CBZ.putAway) CBZ.putAway(im);
         im.name = "arena-" + k;
         V.add(im);
         p.mesh = im;

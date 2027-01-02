@@ -547,7 +547,7 @@
     // Held at gunpoint / hands up: peds.js's gunpointSweep and markGunpoint own
     // the body completely while covered. A post that fought that would be the
     // "seated body could only freeze" bug in a new costume.
-    if (actor.surrender || actor.state === "surrender" || (actor.surrenderT || 0) > 0 || actor._covered) {
+    if (actor.surrender || actor.state === "surrender" || (actor.surrenderT || 0) > 0 || actor._covered && !actor.rage) {
       rec.left = true; rec.leftAt = 0;
       return "flee";
     }
@@ -581,7 +581,7 @@
       // and put hands up like current NPCs" applied to a man in uniform. A post
       // is a duty, not a suicide pact.
       let dares = true;
-      if (CBZ.citySizeUp) { try { dares = !!CBZ.citySizeUp(actor, threat); } catch (e) { dares = true; } }
+      if (CBZ.citySizeUp && !(actor.rage === threat && CBZ.cityHitLately(actor))) { try { dares = !!CBZ.citySizeUp(actor, threat); } catch (e) { dares = true; } }
       if (!trained(actor) || !dares) {
         // NOT A COIN FLIP AND NOT OURS TO DECIDE. cityScare weighs the person's
         // own stable roleHash, the distance (nobody outruns a gun at four

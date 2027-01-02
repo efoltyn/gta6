@@ -332,7 +332,7 @@
   });
   const fall = new THREE.Mesh(fallGeo, fallMat);
   fall.frustumCulled = false; fall.renderOrder = 8; fall.visible = false; fall.name = "weather-fall";
-  fall.matrixAutoUpdate = false; fall.raycast = function () {};
+  fall.matrixAutoUpdate = false; fall.raycast = CBZ.noRay;
   scene.add(fall);
 
   /* WHERE IT LANDS. A crown of spray where a drop hits the ground round you:
@@ -382,7 +382,7 @@
     transparent: true, depthWrite: false, fog: true,
   }));
   splash.frustumCulled = false; splash.renderOrder = 8; splash.visible = false; splash.name = "weather-splash";
-  splash.matrixAutoUpdate = false; splash.raycast = function () {};
+  splash.matrixAutoUpdate = false; splash.raycast = CBZ.noRay;
   scene.add(splash);
   let splHead = 0, sheetT = 0;
   const _look = new THREE.Vector3();
@@ -1146,9 +1146,10 @@
     was.add(k); let L = BARE.get(k); if (!L) BARE.set(k, L = []); L.push(new WeakRef(m));
   }
   const canWear = (m) => !!m && !!(m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial || m.isMeshToonMaterial);
+  const _wide = new THREE.Vector3();
   function isGround(o) {
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.material || o === CBZ.citySea) return false;
-    const ud = o.userData, g = o.geometry, a = g && g.attributes;
+    const ud = CBZ.dataOf(o), g = o.geometry, a = g && g.attributes;
     // (all cars, and all small shapes, in one draw: that sphere is the whole world and no one's size)
     if (ud && (ud.waterSurface || ud.noCoat) || o.material._cbzCarSheet || g.isInstancedBufferGeometry || !a || !a.normal || !a.position) return false;
     /* `userData.coat` is the author's OPT-IN: the disaster island's outlying
@@ -1157,7 +1158,8 @@
        and the refuge cone and left three green hills in a white island. */
     if (ud && ud.coat) return true;
     if (!g.boundingSphere) { const p = a.position; if (p._cbzHeld || p._cbzGO || !p.array) return false; try { g.computeBoundingSphere(); } catch (e) { return false; } }
-    return !!g.boundingSphere && g.boundingSphere.radius * Math.max(Math.abs(o.scale.x), Math.abs(o.scale.z)) >= COAT_MIN_R;
+    const k = CBZ.sizeOf(o, _wide);      // (asked of every wall there is: core/piece.js)
+    return !!g.boundingSphere && g.boundingSphere.radius * Math.max(Math.abs(k.x), Math.abs(k.z)) >= COAT_MIN_R;
   }
   function wear(m) {
     if (!canWear(m) || m.transparent || WORN.has(m)) return;      // (a roof that is faded out later keeps its snow)

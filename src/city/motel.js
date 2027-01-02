@@ -817,6 +817,7 @@
         if (own && own.geos) own.geos.push(geo);
         start = end;
       }
+      list.length = 0;                       // (a build that is over still holds what it went through)
     }
     this.by = {};
     return made;

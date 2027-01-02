@@ -1504,6 +1504,7 @@
     if (!r || r.dead) return "";
     const hp = p.hp != null && p.maxHp ? p.hp / p.maxHp : 1;
     if (bloodFor(p, r)) return "blood";
+    if (CBZ.cityHitLately(p)) return "fear";
     if (isPlayerActor(r)) return playerArmed() || hp < 0.5 || (g.wanted | 0) >= 3 ? "fear" : "";
     if (r.armed && (r.rage === p || r.rampage)) return "fear";
     return hp < 0.3 && hash01(p, 0xFEA7) < 0.34 ? "fear" : "";
