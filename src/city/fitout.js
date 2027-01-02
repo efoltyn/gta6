@@ -1046,7 +1046,7 @@
     const FULL = [];                 // the square bodies nothing is seen through: x0 x1 y0 y1 z0 z1 (seenOnly)
     function bucket(key) {
       let k = buckets[key];
-      if (!k) k = buckets[key] = { key: key, pos: new Row(), nor: new Row(), col: new Row(), uv: new Row(), idx: new Row(), full: key === "glass" || key === "glow" || key === "set" ? null : FULL, tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
+      if (!k) k = buckets[key] = { key: key, pos: new Row(Float64Array), nor: new Row(Float64Array), col: new Row(Float32Array), uv: new Row(Float32Array), idx: new Row(Uint32Array), full: key === "glass" || key === "glow" || key === "set" ? null : FULL, tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
       return k;
     }
     // WHAT STANDS IN THE ROOM'S LIGHT: every body drawn here, and what others stood on this floor (B.shade: a counter, a run of
@@ -2443,19 +2443,23 @@
   const CUTS = Object.create(null);
   /* A LONG ROW OF NUMBERS that grows (a floor's corners). As an ordinary list each floor's five rows were made again and again
      while they grew, some megabytes a floor. The room they stand in is handed on to the next floor, and is nobody's when no
-     floor comes: it is held weakly (six megabytes stood empty all through play). a: the numbers, length: how many */
+     floor comes: it is held weakly (six megabytes stood empty all through play). It is handed on as bare bytes, a row lays its
+     own kind over them. Paint and uv end in Float32 in any case and the indices are whole numbers: as doubles they took twice
+     the room while a floor was made. Places and normals stay doubles: which faces are seen, and which lie in one plane, is decided
+     on them, and faces lie exactly on those limits. a: the numbers, length: how many */
   let spare = new WeakRef([]);
-  function rooms() { let r = spare.deref(); if (!r) spare = new WeakRef(r = []); return r; }
-  function Row() { this.a = null; this.length = 0; }
+  function spares() { let r = spare.deref(); if (!r) spare = new WeakRef(r = []); return r; }
+  const gone = function (a) { if (a.buffer.transfer) a.buffer.transfer(0); };      // (nobody else holds it: given back now, not at the next collection)
+  function Row(Kind) { this.Kind = Kind; this.a = null; this.length = 0; }
   Row.prototype.push = function (p, q, r, s, t, u) {
     const n = this.length, k = arguments.length;
-    if (this.a === null) this.a = rooms().pop() || new Float64Array(3000);
-    if (n + 6 > this.a.length) { const was = this.a; this.a = new Float64Array(was.length * 2); this.a.set(was); }
+    if (this.a === null) this.a = new this.Kind(spares().pop() || new ArrayBuffer(12000));
+    if (n + 6 > this.a.length) { const was = this.a; this.a = new this.Kind(was.length * 2); this.a.set(was); gone(was); }
     const a = this.a; a[n] = p; a[n + 1] = q; a[n + 2] = r; a[n + 3] = s; a[n + 4] = t; a[n + 5] = u;
     return (this.length = n + k);
   };
   Row.prototype.all = function () { return this.a ? this.a.subarray(0, this.length) : []; };
-  Row.prototype.over = function () { const r = this.a && this.a.length <= 200000 ? rooms() : null; if (r && r.length < 24) r.push(this.a); this.a = null; this.length = 0; };
+  Row.prototype.over = function () { const r = this.a && this.a.byteLength <= 1600000 ? spares() : null; if (r && r.length < 24) r.push(this.a.buffer); else if (this.a) gone(this.a); this.a = null; this.length = 0; };
   function cuts(h, up) {
     const L = 2 * h; if (L < 1.5 && !up) return CUT1;
     const k = Math.round(L * 20) * 2 + (up ? 1 : 0); if (CUTS[k]) return CUTS[k];

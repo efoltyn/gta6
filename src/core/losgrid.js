@@ -677,12 +677,21 @@
     return true;
   };
 
-  CBZ.losRaycast = function (raycaster, blockers) {
+  /* IS THE WAY CUT? Whoever only asks whether anything an eye does not go through (nothing see-through: a fence, a glass) stands
+     between two points (core/sight.js walled) needs the first such thing and no list. As a list, twelve looks at a sale board
+     through a whole town were 400,000 hits of half a kilobyte each, two hundred megabytes in one frame (Frontier, 2 Jan 2027).
+     The grid's boxes first, along the way from the eye, then the odd shapes; the first one ends it, and nothing is made for it. */
+  CBZ.losCut = function (raycaster) { return cast(raycaster, CBZ.losBlockers, true); };
+  CBZ.losRaycast = function (raycaster, blockers) { return cast(raycaster, blockers, false); };
+  const stops = (m) => { const t = m && m.material; return !(t && (t.transparent || t.opacity < 1)); };
+  const cutHit = { distance: 0, point: new THREE.Vector3(), face: { normal: new THREE.Vector3() }, object: null }, cutHits = [];
+  // (cut: true | false; else the list of hits)
+  function cast(raycaster, blockers, cut) {
     if (PEND.size && (!blockers || blockers === CBZ.losBlockers)) flushInner();
     const blk = blockers || CBZ.losBlockers;
-    if (!blk || !blk.length) { outHits.length = 0; return outHits; }
+    if (!blk || !blk.length) { outHits.length = 0; return cut ? false : outHits; }
     if (!(CBZ.CONFIG && CBZ.CONFIG.LOS_GRID) || blk !== CBZ.losBlockers) {
-      return raycaster.intersectObjects(blk, false);
+      const L = raycaster.intersectObjects(blk, false); return cut ? L.some((h) => stops(h.object)) : L;
     }
     if (dirty || later || blk !== builtFor || blk.length !== builtLen || blk[builtLen - 1] !== builtTail) sync(blk);
     const o = raycaster.ray.origin, d = raycaster.ray.direction;
@@ -702,6 +711,7 @@
       // vertical ray: one cell column holds every blocker whose AABB overlaps it
       nHits = testCell(Math.floor(ox / CELL) * 100003 + Math.floor(oz / CELL),
         ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far, nHits);
+      if (cut) for (let k = 0; k < nHits; k++) if (stops(outHits[k].object)) return true;
     } else {
       let cx = Math.floor(ox / CELL), cz = Math.floor(oz / CELL);
       const stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
@@ -716,7 +726,9 @@
       const tEnd = far + CELL;
       let guard = 0;
       while (t <= tEnd && guard++ < 4096) {
+        const had = nHits;
         nHits = testCell(cx * 100003 + cz, ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far, nHits);
+        if (cut) for (let k = had; k < nHits; k++) if (stops(outHits[k].object)) return true;
         if (tMaxX < tMaxZ) { t = tMaxX; tMaxX += tDeltaX; cx += stepX; }
         else { t = tMaxZ; tMaxZ += tDeltaZ; cz += stepZ; }
       }
@@ -735,30 +747,36 @@
         const seen = exSeen[i] === 1;
         if (seen && (exAabb[a] > x1 || exAabb[a + 3] < x0 || exAabb[a + 2] > z1 || exAabb[a + 5] < z0 || exAabb[a + 1] > y1 || exAabb[a + 4] < y0 ||
           !exHitsBox(i, ox, oy, oz, dx, dy, dz, near, far))) continue;   // (unmeasurable → never reject)
+        if (cut && !stops(exact[i])) continue;
         const big = exact[i], bg = big.geometry, fast = bg && bg.attributes && plainMesh(big);
         let C = fast ? packsOf(bg, false) : null;
         if (C && !crossed(C, big, ox, oy, oz, dx, dy, dz, near, far)) continue;
-        if (vertsGone(exact[i].geometry) && !vertsBack(exact[i])) { if (seen) nHits = goneHit(i, ox, oy, oz, dx, dy, dz, near, far, nHits); continue; }
+        if (vertsGone(exact[i].geometry) && !vertsBack(exact[i])) { if (seen) { const had = nHits; nHits = goneHit(i, ox, oy, oz, dx, dy, dz, near, far, nHits); if (cut && nHits > had) return true; } continue; }
         if (fast && !C) { C = packsOf(bg, true); if (C && !crossed(C, big, ox, oy, oz, dx, dy, dz, near, far)) continue; }
         if (!C) { exList.push(big); continue; }
         if (!big.layers.test(_ray.layers)) continue;
         _ray.ray.origin.copy(o); _ray.ray.direction.copy(d); _ray.near = near; _ray.far = far;
+        if (cut && big.material && !Array.isArray(big.material) && big.getVertexPosition === THREE.Mesh.prototype.getVertexPosition) {
+          cutHits.length = 0; nearestFace(big, _ray, cutHits, cutHit, C); if (cutHits.length) return true; continue;
+        }
         const r = bg.drawRange, h0 = bigHits.length = 0;
         try { for (let k = 0; k < _rng.length; k += 2) { r.start = _rng[k]; r.count = _rng[k + 1]; big.raycast(_ray, bigHits); } }
         finally { r.start = 0; r.count = Infinity; }
+        if (cut && bigHits.length) return true;
         for (let k = h0; k < bigHits.length; k++) outHits[nHits++] = bigHits[k];
       }
       if (exList.length) {
         _ray.ray.origin.copy(o); _ray.ray.direction.copy(d);
         _ray.near = near; _ray.far = far;
-        const ex = _ray.intersectObjects(exList, false);
+        const ex = _ray.intersectObjects(exList, false); if (cut) return ex.some((h) => stops(h.object));
         for (let i = 0; i < ex.length; i++) outHits[nHits++] = ex[i];
       }
     }
+    if (cut) return false;
     outHits.length = nHits;
     if (nHits > 1) outHits.sort(byDist);
     return outHits;
-  };
+  }
 
   // Many short blood-drop chords can cross the same panel in one step.
   // They only consume the nearest face. Reuse the pack pass's inverse,

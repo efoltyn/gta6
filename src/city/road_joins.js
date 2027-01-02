@@ -1134,10 +1134,10 @@
   function run(city) {
     world = city || world; done = true;
     if (CBZ.cityHighways) { find(false, world); lay(world); }
-    trim();
+    noSpare();
   }
   // no room kept for more, in the table or in the cells' lists: a street that comes later makes its own, and is trimmed after
-  function trim() {
+  function noSpare() {
     if (TRI.length > floors * 9) TRI = TRI.slice(0, floors * 9);
     cells.forEach(function (q, k) { cells.set(k, q.slice()); });
   }
@@ -1147,7 +1147,7 @@
     if (!done) return;
     // a join that went with a freed district, while its roads stand, is laid again
     for (const j of list) if (j.laid && j.mesh && freed(j.mesh) && !recsOf(j).some(function (r) { return freed(r.group); })) { drop(j); j.laid = false; j.mesh = null; }
-    find(true, world); lay(world); trim();
+    find(true, world); lay(world); noSpare();
   }
 
   // Gang City: before the decks are drawn (97.5), and after

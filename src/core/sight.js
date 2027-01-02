@@ -358,13 +358,12 @@
   // all of it behind walls, for an eye there: its foot and its top, every two metres across
   function walled(ex, ey, ez, q) {
     const L = CBZ.losBlockers, dx = q.x - ex, dz = q.z - ez, d = Math.hypot(dx, dz);
-    if (!L || !L.length || !CBZ.losRaycast || d < q.r + 0.5) return false;
+    if (!L || !L.length || !CBZ.losCut || d < q.r + 0.5) return false;
     const n = Math.max(1, Math.min(6, Math.ceil(q.r / 2))), R = _ur || (_ur = new THREE.Raycaster());
     for (let i = -n; i <= n; i++) for (let k = 0; k < 2; k++) {
       const a = q.r * i / n; _uv.set(ex, ey, ez); _ud.set(q.x - dz / d * a - ex, q.y + q.h * (k ? 0.08 : 1) - ey, q.z + dx / d * a - ez);
       const l = _ud.length(); R.set(_uv, _ud.multiplyScalar(1 / l)); R.near = 0; R.far = l - 0.05;
-      let cut = false; for (const h of CBZ.losRaycast(R, L)) { const m = h.object && h.object.material; if (!(m && (m.transparent || m.opacity < 1))) { cut = true; break; } }
-      if (!cut) return false;
+      if (!CBZ.losCut(R)) return false;      // (nothing see-through cuts it: core/losgrid.js)
     }
     return true;
   }
