@@ -1312,6 +1312,15 @@
     o.clerk = { x: S * Math.min(o.hx - 1.6, 6.4), z: o.hz + 2.5 };
     return o;
   }
+  /* THE PARTITION BEFORE THE RECORDS IS A WALL OF THE HOUSE, as B.runs has them (city/fitout_rooms.js stood): whoever finishes the
+     hall's walls finishes this one with them, its two ends as well, whether the chamber stands already or is still to come. */
+  const PART_T = 0.25;
+  CBZ.councilWall = function (lot) {
+    const b = lot && lot._gamePkg === "government" && lot.building; if (!b) return null;
+    const o = siteRoom({ lot: lot }), across = Math.abs(o.s) > 0.5, bx = lot.cx - (b.ox || 0), bz = lot.cz - (b.oz || 0);
+    const at = function (z) { return across ? bx + o.cx + o.partX * o.c + z * o.s : bz + o.cz - o.partX * o.s + z * o.c; }, p = at(o.partZ0), q = at(o.partZ1);
+    return { axis: across ? "x" : "z", at: across ? bz + o.cz - o.partX * o.s : bx + o.cx + o.partX * o.c, t: PART_T, lo: Math.min(p, q), hi: Math.max(p, q), top: o.fy + o.clear + 0.24, gaps: [], ends: 3 };
+  };
 
   /* ======================= THE FURNITURE ==================================
      Real furniture in real metres on the merged store fixture kit
@@ -1403,7 +1412,7 @@
   function dressChamber(ctx, R) {
     const K = CBZ.storeFixtureKit;
     if (!K) return;
-    const k = K.create();
+    const k = K.create({ seen: true });              // (its colours are the ones meant: oxblood was pink and walnut was sand)
     const mob = !!CBZ.isMobileDevice;
     const W = 0x4a3826, WD = 0x2e2216, BR = 0xc9a24a, LEA = 0x5a1a1e, LEAd = 0x3a0e12;
     const S = L.S, BL = L.BL, bz = L.zBench;
@@ -1474,17 +1483,9 @@
     k.box(0.32, 1.12, -0.2, 0.12, 0.03, 0.12, WD, "gloss");                  // the gavel block
     k.cyl(0.32, 1.165, -0.2, 0.028, 0.028, 0.11, WD, "gloss", 0, 0, Math.PI / 2, 10);   // gavel head
     k.cyl(0.32, 1.16, -0.09, 0.01, 0.012, 0.2, 0x553f2a, "gloss", Math.PI / 2, 0, 0, 8);
-    // ---- the records side: a partition (plaster over a wood dado) -----------
-    {
-      const len = L.partZ1 - L.partZ0, ph = Math.min(2.6, L.clear - 0.05);
-      k.frame(L.partX, 0, (L.partZ0 + L.partZ1) / 2, 0);
-      k.box(0, ph / 2, 0, 0.25, ph, len, 0xb8b0a0);
-      for (const e of [-1, 1]) {
-        k.box(e * 0.13, 0.5, 0, 0.012, 1.0, len, W, "gloss");
-        k.box(e * 0.135, 1.0, 0, 0.02, 0.05, len, WD, "gloss");
-        k.box(e * 0.135, 0.06, 0, 0.02, 0.12, len, WD, "gloss");
-      }
-    }
+    // ---- the records side: a partition. Its stone, its plaster and its mouldings are the hall's own (councilWall, above) ----
+    k.frame(L.partX, 0, (L.partZ0 + L.partZ1) / 2, 0);
+    k.box(0, L.clear / 2, 0, PART_T, L.clear, L.partZ1 - L.partZ0, 0xe6e1d5);
     // the records desk against it: a clerk's standing desk, the gift register
     // open on its slope, a brass lamp (the page you tear out is its own mesh)
     k.frame(L.reg.x, 0, L.reg.z, S * Math.PI / 2);                           // local +z = where you stand
@@ -1640,7 +1641,7 @@
       },
     };
     for (const id in L.sup) {
-      const p = L.sup[id], k = K.create(), grp = new THREE.Group();
+      const p = L.sup[id], k = K.create({ seen: true }), grp = new THREE.Group();
       grp.name = "want-" + id;
       k.frame(0, 0, 0, 0);
       make[id](k);
