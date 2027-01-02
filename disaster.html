@@ -498,7 +498,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- 0. namespace + constants -->
 <script src="src/config.js?v=p127+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1+stories1226+career1226+liftoff1+speed2"></script>
 <!-- the programs of the last visit, linked before the world asks for them (core/programbook.js): behind config.js, its book is on the way while the rest is read -->
-<script src="src/core/programbook.js?v=p127+liftoff1+speed2+saf1230+rider1231+rally31"></script>
+<script src="src/core/programbook.js?v=p139+liftoff1+speed2+saf1230+rider1231+rally31"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=p118+mem1220c+mem1220f+shell1222+keep1222+recover1+saf1230+duel1231"></script>
@@ -512,7 +512,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=p127+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=p138+jail4+latency1226c+climb4+recover1+rider1231"></script>
+<script src="src/core/citystream.js?v=p139+jail4+latency1226c+climb4+recover1+rider1231"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1789,7 +1789,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      control hands over (and the reverse on exit). Wired behind the existing
      board/enter APIs — militaryvehicles.js + playeraircraft.js call into it,
      island_airport.js panel/airstair easing honours its open flag. -->
-<script src="src/city/aircraft_doors.js?v=air1224+b2fix1+air24+aviation1226"></script>
+<script src="src/city/aircraft_doors.js?v=p139+b2fix1+air24+aviation1226"></script>
 <!-- THE DISASTER ISLAND'S REAL MACHINES: a share of the parked cars become real
      cars (vehicles.js), a rooftop helipad with a flyable helicopter
      (playeraircraft.js CBZ.airParkFlyable), the island's weather fed into both.
@@ -2078,7 +2078,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/outfitter.js?v=p104"></script>
 <script src="src/city/outfitter_goods.js?v=real1227c"></script>
 <!-- A STABLE AT YOUR HOUSE (homestable.js): ordered at the address post, stood where the lot has room; your horses look out of it. -->
-<script src="src/city/homestable.js?v=p131"></script>
+<script src="src/city/homestable.js?v=p139"></script>
 <!-- ITS PAPERS (horse_papers.js): you write the name yourself, choose your racing colours, enter it in a race -->
 <script src="src/city/horse_papers.js?v=horse1226"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
@@ -2128,7 +2128,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
 <script src="src/city/roomshade.js?v=shade1"></script>
-<script src="src/city/fitout.js?v=p137+book1224+career1226+harbor1226"></script>
+<script src="src/city/fitout.js?v=p139+book1224+career1226+harbor1226"></script>
 <script src="src/city/fitout_parts.js?v=p126"></script>
 <script src="src/city/fitout_plans.js?v=settle0102+harbor1226"></script>
 <script src="src/city/fitout_block.js?v=20261230k+harbor1226"></script>
@@ -2207,9 +2207,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/market_square.js?v=p115"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=real1228"></script>
-<script src="src/city/metro_fabric.js?v=p132+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=p139+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=p138+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=p133+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221+recover1"></script>
+<script src="src/city/metro.js?v=p139+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221+recover1"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=flick1230"></script>
 <script src="src/city/metro_structs.js?v=flick1230+l3d2veh+l3d3m"></script>
@@ -2988,7 +2988,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/lair.js?v=deeds1226+career1226"></script>
 <script src="src/city/development.js?v=land1230+career1226"></script>
 <!-- what can be built on your own land, and the building of it: CBZ.homes -->
-<script src="src/city/homes.js?v=p131"></script>
+<script src="src/city/homes.js?v=p139"></script>
 <!-- LAND BETWEEN PLAYERS (net/netland.js): one owner a lot in a room, his houses and walls on everybody's screen and
      everybody's bombs in them. After homes.js, walls.js, plots.js, zillow.js. -->
 <script src="src/net/netland.js?v=land1"></script>
@@ -3113,7 +3113,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/world/detail_kit.js?v=p134+grass1206+career1226"></script>
 <!-- what is bolted to a wall (lanterns, wall packs, hoods, downpipes, meters, shutter boxes): one model of each, drawn as instances -->
 <script src="src/world/wallfix.js?v=flick1230"></script>
-<script src="src/core/farcull.js?v=p138+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
+<script src="src/core/farcull.js?v=p139+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226+dawn1226"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220+latency1226c"></script>
@@ -3237,7 +3237,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a ladder over a border wall, a tunnel under it (src/frontier/breach.js) -->
 <script src="src/frontier/breach.js?v=p131"></script>
 <!-- what a country keeps under the ground: tanks, missiles, the room the war is led from (src/frontier/under.js) -->
-<script src="src/frontier/under.js?v=p131"></script>
+<script src="src/frontier/under.js?v=p139"></script>
 <!-- a quadcopter one flies by its own camera (src/systems/quadcopter.js); what it finds, who sends them, and what they hit (src/frontier/recon.js) -->
 <script src="src/systems/quadcopter.js?v=blast1227"></script>
 <script src="src/frontier/recon.js?v=talk1231"></script>

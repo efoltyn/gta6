@@ -732,7 +732,7 @@
   }
   /* one fabric material. opts.plain: the ordinary fog (a far copy of a
      shell that fogs like the shell), else the ground's scaled fog + air;
-     opts.raw: MF_RAW colours (above) */
+     opts.raw: MF_RAW colours (above); opts.ready: a facade cell's (FACADE CELLS), whose relief comes out of its wall */
   function makeMaterial(opts) {
     opts = opts || {};
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -740,17 +740,18 @@
     m.fog = true;
     m.extensions = { derivatives: true };           // WebGL1: fwidth (r128 reads material.extensions.derivatives)
     m.userData.metroFabric = true;
-    m.userData.cbzInstanceBounded = true;      // (its shader reads where a corner is and never moves one: core/drawpack.js may divide a tile)
+    m.userData.cbzInstanceBounded = true;      // (its shader never moves a corner, a facade cell's by no more than its relief: core/drawpack.js may divide a tile)
     if (opts.raw) m.defines = { MF_RAW: "" };
     m.onBeforeCompile = function (sh) {
       if (!okShader(sh)) return;
       injectFrag(sh);
+      if (opts.ready) kitVertex(sh, opts.ready);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec4 aMfC;\nattribute vec4 aMfG;\nattribute vec4 aMfP;\nattribute vec4 aMfU;\n" + MF_VARY)
         .replace("#include <project_vertex>", [
           "#include <project_vertex>",
           "vMfC = aMfC; vMfG = aMfG; vMfP = aMfP;",
-          "vMfU = vec4( aMfU.x / 32.0, aMfU.y / 16.0, aMfU.z / 16.0, aMfU.w );",
+          opts.ready ? "vMfU = vec4( aMfU.x / 32.0, aMfU.y / 16.0, 0.0, 0.0 );" : "vMfU = vec4( aMfU.x / 32.0, aMfU.y / 16.0, aMfU.z / 16.0, aMfU.w );",
           "vec4 mfW = modelMatrix * vec4( transformed, 1.0 );",
           // the eye from viewMatrix: r128 never uploads cameraPosition to a
           // Lambert program (WebGLRenderer.setProgram), so it read (0,0,0)
@@ -760,7 +761,7 @@
           "vMfN = normalize( mat3( modelMatrix ) * objectNormal );",
         ].join("\n"));
     };
-    const key = "cbzMetroFabric8" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
+    const key = "cbzMetroFabric8" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "") + (opts.ready ? "k" : "");
     m.customProgramCacheKey = function () { return key; };
     // atmospheric perspective of the land it stands on (see the header):
     // the fog's scale, and with it the air (terrain_overhaul.js aerialHaze)
@@ -769,6 +770,21 @@
     if (!opts.plain && CBZ.terrainFogScale) CBZ.terrainFogScale(m, FOG_SCALE);
     hook();
     return m;
+  }
+  /* THE RELIEF COMES OUT OF THE WALL BY DISTANCE. uMfKit: full at x metres, all of it behind the painted wall at y and beyond, where
+     its cell is built and dropped; z the eye's height as the cells' distances count it (city/metro.js). `ready` is for a cell that
+     was late: it does the same in a second and a half. A corner's way back into the wall is in aMfU.zw (vert). */
+  const KIT_U = { value: new THREE.Vector3(95, 136, 0) };
+  function kitRange(r, lift) { KIT_U.value.set(r * 0.68, r * 0.97, lift); return KIT_U.value; }
+  function kitVertex(sh, ready) {
+    sh.uniforms.uMfKit = KIT_U; sh.uniforms.uMfReady = ready;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uMfKit;\nuniform float uMfReady;").replace("#include <project_vertex>", [
+      "vec2 mfE = ( modelMatrix * vec4( transformed, 1.0 ) ).xz + ( viewMatrix[ 3 ].xyz * mat3( viewMatrix ) ).xz;",
+      "float mfIn = 1.0 - uMfReady * ( 1.0 - smoothstep( uMfKit.x, uMfKit.y, length( vec3( mfE, uMfKit.z ) ) ) );",
+      "float mfO = aMfU.z + 32768.0;",
+      "transformed -= vec3( mod( mfO, 256.0 ) - 128.0, aMfU.w, floor( mfO / 256.0 ) - 128.0 ) * mfIn / ( 64.0 * length( modelMatrix[ 0 ].xyz ) );",
+      "#include <project_vertex>",
+    ].join("\n"));
   }
   function material() {
     if (mat) return mat;
@@ -852,9 +868,13 @@
   // building onto its own ground (a plan building's `y`; the metro's lots
   // are all at 0)
   let tX = 0, tZ = 0, tC = 1, tS = 0, oX = 0, oZ = 0, tY = 0;
-  function frame(x, z, rot) { tX = x; tZ = z; tC = Math.cos(rot || 0); tS = Math.sin(rot || 0); }
+  // KF: the part of a facade cell being written (kitStep), null for everything else: its corners carry their way back into the wall
+  let KF = null;
+  function frame(x, z, rot, kit) { tX = x; tZ = z; tC = Math.cos(rot || 0); tS = Math.sin(rot || 0); KF = kit || null; }
   function i16(x) { x = Math.round(x); return x < -32768 ? -32768 : x > 32767 ? 32767 : x; }
   function n8(x) { return (x * 127 + (x < 0 ? -0.5 : 0.5)) | 0; }
+
+  function back8(m) { m = Math.round(m * 64) + 128; return m < 0 ? 0 : m > 255 ? 255 : m; }
 
   function vert(lx, ly, lz, nx, ny, nz, u, v) {
     const k = nv++;
@@ -865,7 +885,11 @@
     AC[k4] = bC0; AC[k4 + 1] = bC1; AC[k4 + 2] = bC2; AC[k4 + 3] = bSeed;
     AG[k4] = bG0; AG[k4 + 1] = bG1; AG[k4 + 2] = bG2; AG[k4 + 3] = bFl;
     AP[k4] = bMode; AP[k4 + 1] = bFh; AP[k4 + 2] = bBay; AP[k4 + 3] = bDoor;
-    AU[k4] = i16(u * 32); AU[k4 + 1] = i16(v * 16); AU[k4 + 2] = bTop; AU[k4 + 3] = (bBays & 255) + 256 * bVar;
+    AU[k4] = i16(u * 32); AU[k4 + 1] = i16(v * 16);
+    if (KF) {
+      const hw = KF.w / 2 - KIT_SINK, hd = KF.d / 2 - KIT_SINK, a = lx > hw ? lx - hw : lx < -hw ? lx + hw : 0, b = lz > hd ? lz - hd : lz < -hd ? lz + hd : 0;
+      AU[k4 + 2] = back8(a * tC + b * tS) + 256 * back8(b * tC - a * tS) - 32768; AU[k4 + 3] = i16(Math.max(0, ly - GY - KF.wallTop + KIT_SINK) * 64);
+    } else { AU[k4 + 2] = bTop; AU[k4 + 3] = (bBays & 255) + 256 * bVar; }
     return k;
   }
   // a planar quad a,b,c,d (in order round the edge) with uv (u0,v0)..(u1,v1);
@@ -3145,6 +3169,7 @@
   // nothing past a wall further than this: the strip every street wall owns
   // in front of it (metroplan.js FRONTAGE), so the relief ends on its own land
   const KIT_REACH = (CBZ.metroPlanLib && CBZ.metroPlanLib.FRONTAGE) || 1.2;
+  const KIT_SINK = 0.05;          // how far behind its wall the relief lies where it is not to be seen yet
   const KIT_TOPLIP = 0.6;         // a cornice may lip this far over the parapet top
   const KMAP = [1, 3, 0, 2];      // fabric face FK[k] -> kit side (0 -z, 1 +z, 2 -x, 3 +x)
   /* LEVELS OF DETAIL. A cell is built for the nearest distance the camera
@@ -3699,7 +3724,7 @@
     const g = S.g, seed = S.seed;
     while (S.wi < parts.length) {
       const pt = parts[S.wi], K = pt.kept;
-      frame(pt.x, pt.z, pt.rot);
+      frame(pt.x, pt.z, pt.rot, pt);
       if (!S.idx) {
         S.idx = kitIndex(K);
         if (K.length > KIT_CHUNK && now() >= end) { frame(0, 0, 0); return false; }
@@ -3794,16 +3819,16 @@
     cell.signs = list.map(function (l) { return [l[0], signFor(P, l[0], l[1], l[2])]; });
     for (const q of cell.signs) { q[1].visible = false; cell.root.add(q[1]); }
   }
-  function lightSigns(cell) {
+  // (its letters stand on the relief: where that is out of the wall. x, z: the eye)
+  function lightSigns(cell, x, z) {
     const cut = cell.plan && cell.plan.__cut;
-    for (const q of cell.signs || []) q[1].visible = !!cell.shown && !(cut && cut.has(q[0]));
+    for (const q of cell.signs || []) {
+      if (x != null) q[2] = Math.hypot(q[1].position.x - x, q[1].position.z - z, KIT_U.value.z) < KIT_U.value.x + 4;
+      q[1].visible = !!cell.shown && !!q[2] && !(cut && cut.has(q[0]));
+    }
   }
-  const KIT_SWAP = { value: 1e9 };
   function kitMesh(cell, k) {
-    /* THE RELIEF COMES OUT OF THE WALL. A cell's window frames, sills and cornices stood there from one picture to the next, on
-       a whole block, 150 to 215 m from a plane (seen by a second camera that stood still, 2026-12-23). Its `ready` runs up when
-       it is built and down before it goes (city/metro.js kitFade); its distance has no say. */
-    if (!cell.readyU) { cell.readyU = { value: 0 }; cell.mat = fadeMaterial("near", { ready: cell.readyU, swap: KIT_SWAP }); }
+    if (!cell.readyU) { cell.readyU = { value: 0 }; cell.mat = makeMaterial({ ready: cell.readyU }); }
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), cell.mat);
     mesh.name = "metro-facades:" + cell.name + ":" + cell.key + ":" + k;
     mesh.position.set(((cell.ix + 0.5) * KIT_CELL), 0, ((cell.iz + 0.5) * KIT_CELL));
@@ -4597,7 +4622,7 @@
     // the fabric's view of every building of a plan (variants; the plan's own
     // object where the building is drawn as planned)
     variants: planVariants,
-    disposeKit: disposeKit, showKit: showKit, kitGrammar: kitGrammar, worksDress: worksDress, worksName: worksName, shellSign: shellSign, doorFace: function (P, b) { const k = doorK(P, b); return k >= 0 ? "nesw"[k] : null; }, kitParts: kitParts, kitStats: KSTAT, KIT_CELL: KIT_CELL, KIT_REACH: KIT_REACH, KIT_LOD_R: KIT_LOD_R,
+    disposeKit: disposeKit, showKit: showKit, kitRange: kitRange, kitSigns: lightSigns, kitGrammar: kitGrammar, worksDress: worksDress, worksName: worksName, shellSign: shellSign, doorFace: function (P, b) { const k = doorK(P, b); return k >= 0 ? "nesw"[k] : null; }, kitParts: kitParts, kitStats: KSTAT, KIT_CELL: KIT_CELL, KIT_REACH: KIT_REACH, KIT_LOD_R: KIT_LOD_R,
     setFreeFar: function (on) { FREE_FAR = !!on; },
     _glsl: { pars: MF_PARS, main: MF_MAIN },
   };

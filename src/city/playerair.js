@@ -380,9 +380,17 @@
          side         "ours" | "enemy" (bookkeeping for callers)
          onImpact(im, flight, n)  each store landing, n = 1 for the first
          onDone(flight)           every aeroplane is clear and every store has landed
-     The aeroplanes spawn far enough back down the heading to be seen running
-     in (an F-35 RUNIN 1.4 km; a heavy its release lead plus ~10 s), so a
-     strike across the map still has its aeroplanes: they fly there.
+     A flight's time runs over a run-in (an F-35 RUNIN 1.4 km; a heavy its
+     release lead plus ~10 s) and ends past the mark (RUNOUT), so a strike
+     across the map still has its aeroplanes: they fly there.
+
+     NOBODY SEES ONE COME INTO THE SKY, OR GO OUT OF IT. That clock is the
+     strike's, not the aeroplane's. Where its first place on the run-in can be
+     seen, a fighter comes from further back and faster, and is on its line and
+     at its speed before its bays open (farther); a heavy comes into being at the
+     first moment on the run-in that nobody looks there. Past the mark the
+     strike is over for whoever ordered it, and the aeroplanes fly on, out of
+     sight, before they are let go (flyOut).
 
      THE LEAD IS SOLVED, PER AIMPOINT, OFF THE SAME SOLVER THE BOMB FLIES
      (CBZ.strategicFall): the flight is straight and level at constant speed,
@@ -419,6 +427,7 @@
     b2:  { model: "b2", jets: 3, per: 16, per0: 16, alt: 900, spd: 200, lat: 60, back: 520, step: 45,
       spacing: 30, residual: 1, eject: 2.0, radius: 24, heavy: true, kind: "bomb", label: "B-2A" },
   };
+  const FAST = 545, CALM = 3;        // m/s: a fighter in a hurry; s: it is at its run speed this long before its first release
   const DOOR_LEAD = 5.5;             // s: a heavy's doors start to swing this long before its first release
   const DOOR_HOLD = 1.5;             // s: and start to close this long after its last
   /* THE BREAKAWAY. A heavy does not hold the bomb-run heading over its own
@@ -589,9 +598,11 @@
       const jt = { group: null, rig: null, veh: null, pos: pos, aims: aims, next: 0, flight: f, lat: L.lat,
         door: 0, lastRel: -1e9, doorTgt: { pos: { x: tx, y: floorAt(tx, tz), z: tz }, dead: false },
         yaw: f.yaw, hx: h.x, hz: h.z, bank: 0 };
-      seatJet(jt);
       f.jets.push(jt);
     }
+    f.calm = (runin - stick / 2 - f.jets[0].aims[0].lead) / spd - (af.heavy ? DOOR_LEAD + 1 : CALM);
+    f.more = af.heavy || seenAt(f, f.jets[0], 0) === false ? 0 : Math.max(0, (FAST - spd) * f.calm / 2);
+    for (const jt of f.jets) seatJet(jt);
     // the first store lands this long from now (the lead aeroplane's first)
     const a0 = f.jets[0].aims[0];
     f.eta = (runin - (stick / 2) - a0.lead) / spd + a0.tf;
@@ -600,18 +611,28 @@
     return f;
   }
 
+  // how far behind its place on the line it is still drawn
+  function farther(f) { const k = f.more > 0 && f.t < f.calm ? 1 - f.t / f.calm : 0; return f.more * k * k; }
+  function seenAt(f, jt, back) { return !(CBZ.unseen && CBZ.unseen({ x: jt.pos.x - f.hx * back, y: jt.pos.y - 3, z: jt.pos.z - f.hz * back, r: f.af.heavy ? 28 : 8, h: 6 })); }
   // the airframe on its track (now, or the frame its file lands)
   function seatJet(jt) {
     if (jt.group) return true;
-    const f = jt.flight, af = f.af;
+    const f = jt.flight, af = f.af, back = farther(f);
+    // (where it would be more than a dot it has until its doors must open to find a moment when nobody looks there)
+    if (f.t < f.calm) {
+      if (f.t < (jt.ask || 0)) return false;
+      jt.ask = f.t + 0.2;
+      const E = CBZ.sight && CBZ.sight();
+      if (E && Math.hypot(jt.pos.x - f.hx * back - E.x, jt.pos.y - E.y, jt.pos.z - f.hz * back - E.z) < CBZ.sightTo(af.heavy ? 52 : 11, 5) && seenAt(f, jt, back)) { wantModel(af); return false; }
+    }
     const built = buildStrikeJet(af);
     if (!built) return false;
-    built.grp.position.copy(jt.pos);
+    built.grp.position.set(jt.pos.x - f.hx * back, jt.pos.y, jt.pos.z - f.hz * back);
     built.grp.rotation.order = "YXZ";
     built.grp.rotation.set(0, jt.yaw != null ? jt.yaw : f.yaw, 0);
     built.grp.userData.dynamic = true;
     f.root.add(built.grp);
-    jt.group = built.grp; jt.rig = built.rig; jt.veh = built.veh; jt.pos = built.grp.position;
+    jt.group = built.grp; jt.rig = built.rig; jt.veh = built.veh; if (!f.more) jt.pos = built.grp.position;
     const R = jt.rig && jt.rig.state;
     if (f.airframe === "b52") {
       // the load: the bay's clips hold this stick (or nothing, if the stick
@@ -736,27 +757,45 @@
     if (CBZ.cityExplosion) { try { CBZ.cityExplosion(im.x, im.z, { power: 2.6, radius: 13, byPlayer: f.byPlayer }); } catch (e) {} }
   }
 
-  function despawnFlight(f) {
-    for (let i = 0; i < f.jets.length; i++) {
-      const jt = f.jets[i];
-      // a B-52's smoke trail is a world-space ribbon in the scene, not on the airframe
-      const T = jt.rig && jt.rig.state && jt.rig.state.trails;
-      if (T && T.mesh) {
-        if (T.mesh.parent) T.mesh.parent.remove(T.mesh);
-        if (T.g && T.g.dispose) { try { T.g.dispose(); } catch (e) {} }
-        T.added = true;                                // never re-added by a stray tick
-      }
-      // a skinned airframe (the B-52's nine bones) owns its skeleton's texture
-      if (jt.group) jt.group.traverse(function (o) { if (o.isSkinnedMesh && o.skeleton && o.skeleton.dispose) { try { o.skeleton.dispose(); } catch (e) {} } });
-      if (jt.group && jt.group.parent) jt.group.parent.remove(jt.group);
-      disposeGroup(jt.group);
-      jt.group = null;
+  function letGoJet(jt) {
+    // a B-52's smoke trail is a world-space ribbon in the scene, not on the airframe
+    const T = jt.rig && jt.rig.state && jt.rig.state.trails;
+    if (T && T.mesh) {
+      if (T.mesh.parent) T.mesh.parent.remove(T.mesh);
+      if (T.g && T.g.dispose) { try { T.g.dispose(); } catch (e) {} }
+      T.added = true;                                // never re-added by a stray tick
     }
+    // a skinned airframe (the B-52's nine bones) owns its skeleton's texture
+    if (jt.group) jt.group.traverse(function (o) { if (o.isSkinnedMesh && o.skeleton && o.skeleton.dispose) { try { o.skeleton.dispose(); } catch (e) {} } });
+    if (jt.group && jt.group.parent) jt.group.parent.remove(jt.group);
+    disposeGroup(jt.group);
+    jt.group = null;
+  }
+  // the strike is over; its aeroplanes go at once (teardown) or fly on out of sight
+  function despawnFlight(f, flyOn) {
+    for (const jt of f.jets) if (flyOn && jt.group && CBZ.unseen) { jt.pos = jt.group.position; jt.out = 0; jt.spd = f.spd; jt.climb = 0; LEAVING.push(jt); } else letGoJet(jt);
+    while (LEAVING.length > 12) letGoJet(LEAVING.shift());
     f.gone = true;
     const i = flights.indexOf(f);
     if (i >= 0) flights.splice(i, 1);
   }
-  function despawnAllFlights() { while (flights.length) despawnFlight(flights[flights.length - 1]); }
+  function despawnAllFlights() { while (flights.length) despawnFlight(flights[flights.length - 1]); while (LEAVING.length) letGoJet(LEAVING.pop()); }
+  const LEAVING = [];
+  function flyOut(dt) {
+    for (let i = LEAVING.length - 1; i >= 0; i--) {
+      const jt = LEAVING[i], f = jt.flight, heavy = f.af.heavy, n = Math.floor(jt.out * 2);
+      jt.out += dt;
+      if (!heavy) { jt.spd = Math.min(FAST * 0.75, jt.spd + 32 * dt); jt.climb = Math.min(0.3, jt.climb + 0.16 * dt); }
+      jt.bank += Math.max(-BREAK.ROLL * dt, Math.min(BREAK.ROLL * dt, -jt.bank));
+      if (jt.bank) { jt.yaw += G_TURN * Math.tan(jt.bank) / jt.spd * dt; jt.hx = Math.sin(jt.yaw); jt.hz = Math.cos(jt.yaw); }
+      const c = Math.cos(jt.climb) * jt.spd * dt;
+      jt.pos.x += jt.hx * c; jt.pos.z += jt.hz * c; jt.pos.y += Math.sin(jt.climb) * jt.spd * dt;
+      jt.group.rotation.set(-jt.climb, jt.yaw, f.airframe === "b52" ? -jt.bank : 0);
+      if (CBZ.milAirDrive) { _drive.agl = jt.pos.y - floorAt(jt.pos.x, jt.pos.z); _drive.speed = jt.spd; CBZ.milAirDrive(jt.group, _drive, dt); }
+      if (f.airframe === "b2" && jt.group.userData.setBay) jt.group.userData.setBay(jt.door = Math.max(0, jt.door - dt / 2.2));
+      if (Math.floor(jt.out * 2) !== n && (jt.out > 120 || CBZ.unseen({ x: jt.pos.x, y: jt.pos.y - 3, z: jt.pos.z, r: heavy ? 28 : 8, h: 6 }))) { LEAVING.splice(i, 1); letGoJet(jt); }
+    }
+  }
 
   // a heavy's bay doors: open from DOOR_LEAD s before its first release until
   // DOOR_HOLD s after its last (the B-52 rig swings them itself, ~2.2 s)
@@ -792,7 +831,10 @@
       }
       jt.pos.x += jt.hx * step; jt.pos.z += jt.hz * step;
       if (!jt.group) seatJet(jt);
-      else if (f.af.heavy) {
+      else if (jt.pos !== jt.group.position) {
+        const back = farther(f); jt.group.position.set(jt.pos.x - f.hx * back, jt.pos.y, jt.pos.z - f.hz * back);
+        if (!back) jt.pos = jt.group.position;
+      } else if (f.af.heavy) {
         // the B-52 banks its own airframe (port wing down: -z roll on a +Z
         // nose); the B-2's rig leans into the coordinated angle off its yaw
         // rate by itself
@@ -852,7 +894,7 @@
     f.sndT -= dt;
     if (f.sndT <= 0 && CBZ.sfx && f.jets[0]) {
       f.sndT = 0.55;
-      const P = CBZ.player, lp = f.jets[0].pos;
+      const P = CBZ.player, lp = f.jets[0].group ? f.jets[0].group.position : f.jets[0].pos;
       const d = P && P.pos ? Math.hypot(lp.x - P.pos.x, lp.z - P.pos.z, f.af.heavy ? lp.y - P.pos.y : 0) : 999;
       CBZ.sfx("rumble", { dist: d, volume: f.af.heavy ? 1.0 : 0.9, force: true, ghost: true });
       if (d < 55) CBZ.sfx("wind", { dist: d, volume: 1.0, force: true, ghost: true });  // close pass: the air itself tears
@@ -864,7 +906,7 @@
       const f = flights[i];
       if (!tickFlight(f, dt)) continue;
       f.finished = true;
-      despawnFlight(f);
+      despawnFlight(f, true);
       if (f.onDone) { try { f.onDone(f); } catch (e) {} }
     }
   }
@@ -881,26 +923,26 @@
   function airLockSeek(rec) {
     if (!rec._lockSeek) {
       rec._lockSeek = function () {
-        return rec.pos && rec.group && rec.group.parent
-          ? { x: rec.pos.x, y: rec.pos.y, z: rec.pos.z }
-          : null;
+        const p = rec.group && rec.group.parent && rec.group.position;
+        return p ? { x: p.x, y: p.y, z: p.z } : null;
       };
     }
     return rec._lockSeek;
+  }
+  function offerJets(js, cb) {
+    for (const jt of js) {
+      if (!jt.group || !jt.group.parent) continue;
+      const p = jt.group.position;
+      if (cb(jt, airLockSeek(jt), p.x, p.y, p.z, jt.flight.af.radius || 3.2, "aircraft") === false) return false;
+    }
   }
   CBZ.cityPlayerAirEnumTargets = function (cb) {
     if (chopper && chopper.pos && chopper.group && chopper.group.parent) {
       if (cb(chopper, airLockSeek(chopper), chopper.pos.x, chopper.pos.y, chopper.pos.z, 3.0, "aircraft") === false) return;
     }
     // every jet of every strike flight — yours, the state's, the enemy's
-    for (let i = 0; i < flights.length; i++) {
-      const js = flights[i].jets;
-      for (let j = 0; j < js.length; j++) {
-        const jt = js[j];
-        if (!jt.group || !jt.group.parent) continue;
-        if (cb(jt, airLockSeek(jt), jt.pos.x, jt.pos.y, jt.pos.z, (flights[i].af && flights[i].af.radius) || 3.2, "aircraft") === false) return;
-      }
-    }
+    for (const f of flights) if (offerJets(f.jets, cb) === false) return;
+    offerJets(LEAVING, cb);
   };
 
   // ============================================================ API ===========
@@ -967,11 +1009,12 @@
 
   // ---- tick (after player physics @10 so the ride pos override wins) ---------
   CBZ.onUpdate(42.5, function (dt) {
-    if (g.mode !== "city") { if (chopper || flights.length) teardown(); return; }
+    if (g.mode !== "city") { if (chopper || flights.length || LEAVING.length) teardown(); return; }
     if (chopperCD > 0) chopperCD = Math.max(0, chopperCD - dt);
     if (strikeCD > 0) strikeCD = Math.max(0, strikeCD - dt);
     if (g.state !== "playing") return;
     updateChopper(dt);
+    if (LEAVING.length) flyOut(dt);
     updateFlights(dt);
   });
 })();

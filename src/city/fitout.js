@@ -2905,6 +2905,7 @@
   }
   CBZ.roomAtDoor = function (dr) {
     if (CFG.FITOUT === false || dr.doorY != null) return -1;
+    const hall = CBZ.casinoHall ? CBZ.casinoHall(dr.wx, dr.wz) : -1; if (hall >= 0) return hall;
     const s = behind(dr), f = s && s.floors[0]; if (!f || !(PLANS[f.prog] || f.prog === "base") || isSiteDown(s)) return -1;
     const L = s.live[0]; return L && L.empty ? -1 : L && whole(s, 0) ? 1 : 0;
   };

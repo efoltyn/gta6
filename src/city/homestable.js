@@ -111,12 +111,65 @@
 
   /* ---- THE BUILDING ---------------------------------------------------------- */
   const LOOK = [null, { wall: 0x8d7355, trim: 0x8d7355, door: 0x7a5f42, fence: 0x94805f }, { wall: 0x7c2f22, trim: 0xeee6d2, door: 0x7c2f22, fence: 0xe9e4d6 }, { wall: 0x4a4f47, trim: 0xefe8d6, door: 0x2f4a3a, fence: 0xf0ece0 }];
-  // (in steps: a stable was 60 ms in one, on the drive past somebody's house)
+  /* Two forms of one shape. From as far as the house stands: its walls, doors, roof, posts and rails as single pieces, with all that
+     stops a body. Where a board can be told from a board (nearBy): every plank, the racks, the names over the doors, the horses; the
+     plain one is put out of sight meanwhile.
+     (in steps: a stable was 60 ms in one, on the drive past somebody's house) */
   const drain = (it) => { let r; while (!(r = it.next()).done); return r.value; }, raise = (lot, at) => drain(raiseSteps(lot, at));
+  const NOTHING = () => ({});
+  function madeOf(at, root) {
+    const o = { root, x: at.x, y: at.y, z: at.z, q: at.q, tone: LOOK[at.level] }, F = K.frame(o), M = K.mats(o), look = LOOK[at.level];
+    Object.assign(M, { door: K.wood(K.dim(look.door, .8)), stone: CBZ.outskirts.mats().conc(0x6d6a62), roofS: CBZ.outskirts.mats().corr(at.level === 3 ? 0x3c4a45 : 0x5d5148), straw: CBZ.outskirts.mats().paint(0x9a803f), brick: CBZ.outskirts.mats().paint(0x4e3027), brass: CBZ.outskirts.mats().paint(0xa8863f), lamp: CBZ.outskirts.mats().glow(0xffdca0, 1.2) });
+    return { F, M };
+  }
   function* raiseSteps(lot, at) {
-    const o = { root: rootOf(lot), x: at.x, y: at.y, z: at.z, q: at.q, tone: LOOK[at.level] }, F = K.frame(o), k = at.level, n = at.n, L = at.L, T = KINDS[k].tack, x0 = -L / 2, xs = x0 + T + .15, x1 = L / 2, M = K.mats(o), hi = k > 1 ? 2.75 : 2.7, lo = k > 1 ? 2.75 : 2.2, B = K.Boards(1024, 512), look = LOOK[k];
-    Object.assign(M, { door: K.wood(K.dim(look.door, .8)), stone: CBZ.outskirts.mats().conc(0x6d6a62), roofS: CBZ.outskirts.mats().corr(k === 3 ? 0x3c4a45 : 0x5d5148), straw: CBZ.outskirts.mats().paint(0x9a803f), brick: CBZ.outskirts.mats().paint(0x4e3027), brass: CBZ.outskirts.mats().paint(0xa8863f), lamp: CBZ.outskirts.mats().glow(0xffdca0, 1.2) });
-    const H = { lot, at, F, k, n, root: o.root, key: keyOf(lot), stalls: [], horses: [], B, sig: "" }, box = F.box, midS = (i) => xs + W * (i + .5);
+    const k = at.level, n = at.n, L = at.L, x0 = -L / 2, x1 = L / 2, root = rootOf(lot), { F, M } = madeOf(at, root), H = { lot, at, F, k, n, root, key: keyOf(lot), stalls: [], horses: [], B: null, fine: null, sig: "" };
+    // (what stops a body is the whole stable's, and nothing of that is drawn here)
+    F.put = (key, G) => G; yield* partsSteps(H, F, null); delete F.put; F.solid = F.plat = NOTHING;
+    plain(H, F); yield;
+    const grp = F.finish(M, { straw: false, water: false }), e = -PORCH - at.run; delete F.solid; delete F.plat; grp.name = "home stable"; grp.userData.dynamic = true; H.plain = grp.children.slice();
+    grp.add(K.ground(root, F, [{ x0: x0 - .2, x1: x1 + .2, z0: e - .3, z1: -PORCH + .65, hex: CBZ.FRONTIER ? 0x4c3822 : 0x45341f, y: .012 }])); grp.updateMatrixWorld(true); H.grp = grp; H.cx = at.x; H.cz = at.z; weed(H); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); return H;
+  }
+  // the same boxes, the boards of a wall as one
+  function plain(H, F) {
+    const at = H.at, k = H.k, n = H.n, L = at.L, T = KINDS[k].tack, x0 = -L / 2, xs = x0 + T + .15, x1 = L / 2, hi = k > 1 ? 2.75 : 2.7, lo = k > 1 ? 2.75 : 2.2, box = F.box, dw = 1.36, top = 2.3, RZ = D * .5, RY = hi + 1.55;
+    const wall = (a, b, y0, y1, z) => box("wall", (a + b) / 2, (y0 + y1) / 2, z, b - a, y1 - y0, .066);
+    box("straw", (xs + x1) / 2, .03, D / 2, x1 - xs, .06, D); if (T) box("deck", x0 + T / 2, .05, D / 2, T, .1, D); box(k === 3 ? "brick" : "conc", 0, .04, -PORCH / 2, L, .08, PORCH);
+    wall(x0, x1, 0, lo, D); for (const x of [x0, x1]) box("wall", x, hi / 2, D / 2, .07, hi, D + .1); if (k === 3) { box("stone", 0, .32, D + .06, L + .2, .64, .1); for (const s of [x0 - .06, x1 + .06]) box("stone", s, .32, D / 2, .1, .64, D + .2); }
+    for (let i = 0; i <= n; i++) { const x = xs + W * i; if (i && i < n) box("boards", x, .77, D / 2, .07, 1.54, D); else if (!i && T) box("boards", x, hi / 2, D / 2, .07, hi, D); box("trim", x, hi / 2, 0, .16, hi, .15); }
+    for (let i = 0; i < n; i++) {
+      const a = xs + W * i, c = a + W / 2, ox = c + (i % 2 ? 1 : -1) * (dw + .1); wall(a, c - dw / 2, 0, hi, 0); wall(c + dw / 2, a + W, 0, hi, 0); wall(c - dw / 2, c + dw / 2, top, hi, 0);
+      for (const s of [-1, 1]) box("trim", c + s * (dw / 2 + .05), top / 2, -.05, .1, top, .06); box("trim", c, top + .06, -.05, dw + .3, .13, .07); box("door", c, .64, 0, dw, 1.18, .05); box("door", ox, 1.78, -.1, dw, .98, .045); for (const [x, y, z, h] of [[c, .14, -.04, .12], [c, 1.15, -.04, .12], [ox, 1.36, -.135, .1], [ox, 2.2, -.135, .1]]) box("trim", x, y, z, dw - .02, h, .03); box(k === 3 ? "brass" : "trim", c, top + .3, -.06, .82, .27, .03);
+    }
+    if (T) { const c = x0 + T / 2, w = 1.1; wall(x0, c - w / 2, 0, hi, 0); wall(c + w / 2, xs, 0, hi, 0); wall(c - w / 2, c + w / 2, 2.16, hi, 0); for (const s of [-1, 1]) box("trim", c + s * (w / 2 + .05), 1.08, -.05, .1, 2.16, .06); box("trim", c, 2.2, -.05, w + .3, .12, .07); box("panel", c + w / 2 + .52, 1.06, -.14, 1, 2.1, .045); box(k === 3 ? "brass" : "trim", c, 2.5, -.06, .74, .24, .03); }
+    roof(H, F, true);
+    const e = -PORCH - at.run, W1 = x1 - .1, W0 = x0 + .1, rail = (ax, az, bx, bz, s) => { const len = Math.hypot(bx - ax, bz - az), N = Math.max(1, Math.round(len / 2.5)), al = Math.abs(bx - ax) > Math.abs(bz - az), X = (ax + bx) / 2, Z = (az + bz) / 2; for (let i = 0; i <= N; i++) box("fence", ax + (bx - ax) * i / N, .84, az + (bz - az) * i / N, .16, 1.68, .16); for (const h of [.38, .78, 1.16, 1.5]) box("fence", X + (al ? 0 : .1 * s), h, Z + (al ? .1 * s : 0), al ? len : .045, .15, al ? .045 : len); };
+    rail(W0, -PORCH, W0, e, 1); rail(W1, -PORCH, W1, e, -1); rail(W0, e, W1 - 3.1, e, -1); for (const y of [.32, .56, .82, 1.1, 1.4]) box("steel", W1 - 1.55, y, e, 2.8, .035, .035); for (const x of [W1 - 2.9, W1 - 1.5, W1 - .2]) box("steel", x, .86, e, .04, 1.12, .04);
+    if (at.run > 4) { F.cyl("galv", W0 + 1.1, .31, e + 1.1, .7, .7, .62, 12, 0, 0, true); F.cyl("water", W0 + 1.1, .53, e + 1.1, .68, .68, .01, 12); } if (T) K.bales(F, x0 + .55, -.45, 1, 2, 1, true);
+  }
+  // what one sees from the next hill and from the air is the same in both
+  function roof(H, F, far) {
+    const k = H.k, n = H.n, L = H.at.L, x0 = -L / 2, xs = x0 + KINDS[k].tack + .15, x1 = L / 2, hi = k > 1 ? 2.75 : 2.7, lo = k > 1 ? 2.75 : 2.2, box = F.box;
+    if (k === 1) { const a = Math.atan2(.55, D + PORCH + .5), len = Math.hypot(.55, D + PORCH + .5); box("tin", 0, (hi + lo) / 2 + .16, (D - PORCH) / 2, L + .7, .035, len + .1, 0, a); if (!far) for (let i = 0; i <= n; i++) F.bar("timber", xs + W * i, hi + .16, -PORCH, xs + W * i, lo + .02, D, .08, .14); for (const x of [x0, 0, x1]) { box("timber", x, 1.42, -PORCH + .1, .14, 2.84, .14); F.solid(x - .08, x + .08, -PORCH + .02, -PORCH + .18, 0, 2.8); } box("timber", 0, hi + .06, -PORCH + .1, L + .3, .14, .1); F.solid(x0, x1, 0, D, lo, hi); }
+    else {
+      const RZ = D * .5, RY = hi + 1.55, ex = .45, slope = (z0, y0, z1, y1) => { const len = Math.hypot(z1 - z0, y1 - y0); box("roofS", 0, (y0 + y1) / 2, (z0 + z1) / 2, L + ex * 2, .05, len + .06, 0, -Math.atan2(y1 - y0, z1 - z0)); }; slope(-PORCH - .25, hi + .02, RZ, RY); slope(RZ, RY, D + .5, hi - .3); box("iron", 0, RY + .03, RZ, L + ex * 2, .06, .3);
+      for (const s of [-1, 1]) { const G = CBZ.airfieldParts.prism([[-D, hi - .1], [0, hi - .1], [-RZ, RY - .1]], .08).rotateY(PI / 2).translate(s * (L / 2) - .04, 0, 0); F.put("wall", G); for (const [za, ya, zb, yb] of [[-PORCH - .25, hi, RZ, RY], [RZ, RY, D + .5, hi - .3]]) F.bar("trim", s * (L / 2 + ex), ya - .02, za, s * (L / 2 + ex), yb - .02, zb, .05, .2); } F.solid(x0 - .3, x1 + .3, 0, D, hi, RY - .4);
+      const P = Math.max(2, Math.round(L / 4.2)); for (let i = 0; i <= P; i++) { const x = x0 + .1 + (L - .2) * i / P; box("trim", x, (hi - .06) / 2, -PORCH + .1, .15, hi - .06, .15); if (k === 3) box("stone", x, .3, -PORCH + .1, .34, .6, .34); F.solid(x - .1, x + .1, -PORCH, -PORCH + .2, 0, hi); for (const s of [-1, 1]) if ((i || s > 0) && (i < P || s < 0)) F.bar("trim", x, hi - .7, -PORCH + .1, x + s * .5, hi - .14, -PORCH + .1, .07); } box("trim", 0, hi - .06, -PORCH + .1, L, .16, .12);
+      if (k === 3) cupola(F, RY, RZ, far);
+      if (k === 2) { box("trim", 0, RY + .3, RZ, .06, .5, .06); if (!far) vane(F, 0, RY + .5, RZ, .5); }
+    }
+  }
+  function* detailSteps(H) {
+    const at = H.at, hold = new THREE.Group(), { F, M } = madeOf(at, hold), B = K.Boards(1024, 512); F.solid = F.plat = NOTHING;
+    yield* partsSteps(H, F, B); const done = F.finishSteps(M, { straw: false, water: false, lamp: false }, CBZ.pacer ? CBZ.pacer(3) : null); let r; while (!(r = done.next()).done) yield;
+    const grp = r.value, board = B.mesh(0); if (LOTS.get(H.key) !== H) { scrap(grp); scrap(board); board.material.map.dispose(); return; }
+    grp.name = "home stable, near"; grp.userData.dynamic = true; grp.add(board); H.B = B; H.board = board; H.fine = grp; H.sig = ""; H.root.add(grp); grp.updateMatrixWorld(true); for (const m of H.plain) m.visible = false;
+  }
+  const scrap = (q) => { if (q.parent) q.parent.remove(q); q.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); };
+  function coarse(H) { empty(H); if (!H.fine) return; for (const m of H.plain) m.visible = true; scrap(H.fine); H.board.material.map.dispose(); H.fine = H.board = H.B = null; }
+  // every board of it (B: the names over its doors), and what stops a body
+  function* partsSteps(H, F, B) {
+    const at = H.at, k = H.k, n = H.n, L = at.L, T = KINDS[k].tack, x0 = -L / 2, xs = x0 + T + .15, x1 = L / 2, hi = k > 1 ? 2.75 : 2.7, lo = k > 1 ? 2.75 : 2.2, box = F.box, midS = (i) => xs + W * (i + .5);
     // ---- floor: straw in the boxes, paving under the roof before them
     box("straw", (xs + x1) / 2, .03, D / 2, x1 - xs, .06, D); if (T) box("deck", x0 + T / 2, .05, D / 2, T, .1, D); box(k === 3 ? "brick" : "conc", 0, .04, -PORCH / 2, L, .08, PORCH); if (k === 3) for (let i = 1; i < L / .5; i++) box("stone", x0 + i * .5, .082, -PORCH / 2, .02, .004, PORCH);
     for (let i = 0; i < n * 14; i++) box("hay", xs + hash(i, 1) * (x1 - xs), .075, .2 + hash(i, 2) * (D - .4), .34, .02, .05, hash(i, 3) * 3);
@@ -130,14 +183,13 @@
     for (let i = 0; i <= n; i++) { const x = xs + W * i; if (i && i < n || (i === 0 && T)) { for (let y = .14; y < 1.45; y += .27) box("boards", x, y, D / 2, .06, .262, D); box("timber", x, 1.5, D / 2, .09, .09, D); if (k > 1 && !(i === 0 && T)) { for (let z = .2; z < D; z += .14) F.rod("iron", x, 1.54, z, x, 2.3, z, .012, 5); box("iron", x, 2.32, D / 2, .05, .04, D); } else if (T && !i) for (let y = 1.6; y < hi; y += .27) box("boards", x, y, D / 2, .06, .262, D); F.solid(x - .06, x + .06, 0, D, 0, 2.3); } box("trim", x, hi / 2, 0, .16, hi, .15); }
     yield;
     // ---- the front: a half door shut, the top one back against the wall, a name over it
-    const R = [];
     for (let i = 0; i < n; i++) { yield;
       const c = midS(i), a = xs + W * i, b = a + W, dw = 1.36, top = 2.3; plank(a, c - dw / 2, 0, hi); plank(c + dw / 2, b, 0, hi); for (let y = top + .14; y < hi; y += .27) box("wall", c, y, 0, dw, .262, .07); F.solid(a, c - dw / 2, -.08, .08, 0, hi); F.solid(c + dw / 2, b, -.08, .08, 0, hi); F.window(c - dw / 2, c + dw / 2, -.06, .06, 0, 1.24, .1, 1.2);
       box("trim", c - dw / 2 - .05, top / 2, -.05, .1, top, .06); box("trim", c + dw / 2 + .05, top / 2, -.05, .1, top, .06); box("trim", c, top + .06, -.05, dw + .3, .13, .07);
       for (let j = 0; j < 5; j++) box("door", c - dw / 2 + dw * (j + .5) / 5, .64, 0, dw / 5 - .012, 1.16, .05); box("trim", c, .14, -.04, dw - .02, .12, .03); box("trim", c, 1.15, -.04, dw - .02, .12, .03); F.bar("trim", c - dw / 2 + .08, .18, -.04, c + dw / 2 - .08, 1.12, -.04, .03, .1); box("iron", c, 1.235, 0, dw, .02, .08);      // (iron on the edge: they chew)
       const s = i % 2 ? 1 : -1, ox = c + s * (dw + .1); for (let j = 0; j < 5; j++) box("door", ox - dw / 2 + dw * (j + .5) / 5, 1.78, -.1, dw / 5 - .012, .98, .045); box("trim", ox, 1.36, -.135, dw - .02, .1, .03); box("trim", ox, 2.2, -.135, dw - .02, .1, .03); F.bar("trim", ox - s * (dw / 2 - .08), 1.42, -.135, ox + s * (dw / 2 - .08), 2.14, -.135, .03, .09);
       F.rod(k === 3 ? "brass" : "iron", c + dw / 2 - .1, .96, -.07, c + dw / 2 + .1, .96, -.07, .012, 6); F.cyl("galv", b - .45, 1, D - .3, .17, .13, .3, 14, 0, 0, true); F.cyl("water", b - .45, 1.1, D - .3, .15, .15, .01, 12); K.hayrack(F, a + 1.1, D - .46, true, true);
-      const r = [(i % 4) * 256, Math.floor(i / 4) * 80, 256, 80]; R.push(r); box(k === 3 ? "brass" : "trim", c, top + .3, -.06, .82, .27, .03); B.quad(c, top + .3, -.079, .78, .24, PI, r); const q = F.w(c, 0), h = F.w(c, .92), g0 = F.w(c, -2.2); H.stalls.push({ H, i, x: q[0], z: q[1], y: at.y + 1.45, ay: at.y + 1.7, ar: .8, hx: h[0], hz: h[1], out: { x: g0[0], z: g0[1] }, r });
+      const r = [(i % 4) * 256, Math.floor(i / 4) * 80, 256, 80]; box(k === 3 ? "brass" : "trim", c, top + .3, -.06, .82, .27, .03); if (B) B.quad(c, top + .3, -.079, .78, .24, PI, r); const q = F.w(c, 0), h = F.w(c, .92), g0 = F.w(c, -2.2); if (!B) H.stalls.push({ H, i, x: q[0], z: q[1], y: at.y + 1.45, ay: at.y + 1.7, ar: .8, hx: h[0], hz: h[1], out: { x: g0[0], z: g0[1] }, r });
       if (k === 3) { F.rod("brass", a + .02, 2.42, -.08, a + .02, 2.5, -.26, .012, 5); F.cyl("lamp", a + .02, 2.34, -.26, .05, .06, .13, 8); F.cyl("brass", a + .02, 2.43, -.26, .03, .09, .05, 8); }
     }
     yield;
@@ -145,27 +197,17 @@
     if (T) {
       const c = x0 + T / 2, dw = 1.1; plank(x0, c - dw / 2, 0, hi); plank(c + dw / 2, xs, 0, hi); for (let y = 2.3; y < hi; y += .27) box("wall", c, y, 0, dw, .262, .07); F.solid(x0, c - dw / 2, -.08, .08, 0, hi); F.solid(c + dw / 2, xs, -.08, .08, 0, hi); for (const s of [-1, 1]) box("trim", c + s * (dw / 2 + .05), 1.08, -.05, .1, 2.16, .06); box("trim", c, 2.2, -.05, dw + .3, .12, .07); box("panel", c + dw / 2 + .52, 1.06, -.14, 1, 2.1, .045);
       for (let i = 0; i < 4; i++) { const y = i % 2 ? .75 : 1.6, x = c + (i < 2 ? -.62 : .62); F.cyl("panel", x, y, D - .5, .15, .15, .7, 12, PI / 2); F.bar("timber", x, y - .4, D - .06, x, y - .1, D - .6, .06); } box("shelf", x0 + .5, .4, 1.3, .7, .55, 1.1); box("iron", x0 + .5, .69, 1.3, .74, .03, 1.14); F.solid(x0, x0 + .9, .7, 1.9, 0, .7); box("shelf", xs - .1, 1.9, 1.8, .04, .1, 2.2); for (let i = 0; i < 6; i++) F.rod("iron", xs - .12, 1.9, .9 + i * .36, xs - .24, 1.96, .9 + i * .36, .012, 5);
-      const r = [0, 200, 256, 64]; const X = B.x; X.fillStyle = k === 3 ? "#a8863f" : "#efe8d6"; X.fillRect(...r); K.letter(X, "TACK", 128, 233, 220, 44, "#2a1a12"); box(k === 3 ? "brass" : "trim", c, 2.5, -.06, .74, .24, .03); B.quad(c, 2.5, -.079, .7, .18, PI, r); H.tack = F.w(c, D - 1.5);
+      const r = [0, 200, 256, 64]; if (B) { const X = B.x; X.fillStyle = k === 3 ? "#a8863f" : "#efe8d6"; X.fillRect(...r); K.letter(X, "TACK", 128, 233, 220, 44, "#2a1a12"); B.quad(c, 2.5, -.079, .7, .18, PI, r); } box(k === 3 ? "brass" : "trim", c, 2.5, -.06, .74, .24, .03); H.tack = F.w(c, D - 1.5);
     }
     yield;
-    // ---- the roof
-    if (k === 1) { const a = Math.atan2(.55, D + PORCH + .5), len = Math.hypot(.55, D + PORCH + .5); box("tin", 0, (hi + lo) / 2 + .16, (D - PORCH) / 2, L + .7, .035, len + .1, 0, a); for (let i = 0; i <= n; i++) F.bar("timber", xs + W * i, hi + .16, -PORCH, xs + W * i, lo + .02, D, .08, .14); for (const x of [x0, 0, x1]) { box("timber", x, 1.42, -PORCH + .1, .14, 2.84, .14); F.solid(x - .08, x + .08, -PORCH + .02, -PORCH + .18, 0, 2.8); } box("timber", 0, hi + .06, -PORCH + .1, L + .3, .14, .1); F.solid(x0, x1, 0, D, lo, hi); }
-    else {
-      const RZ = D * .5, RY = hi + 1.55, ex = .45, slope = (z0, y0, z1, y1) => { const len = Math.hypot(z1 - z0, y1 - y0); box("roofS", 0, (y0 + y1) / 2, (z0 + z1) / 2, L + ex * 2, .05, len + .06, 0, -Math.atan2(y1 - y0, z1 - z0)); }; slope(-PORCH - .25, hi + .02, RZ, RY); slope(RZ, RY, D + .5, hi - .3); box("iron", 0, RY + .03, RZ, L + ex * 2, .06, .3);
-      for (const s of [-1, 1]) { const G = CBZ.airfieldParts.prism([[-D, hi - .1], [0, hi - .1], [-RZ, RY - .1]], .08).rotateY(PI / 2).translate(s * (L / 2) - .04, 0, 0); F.put("wall", G); for (const [za, ya, zb, yb] of [[-PORCH - .25, hi, RZ, RY], [RZ, RY, D + .5, hi - .3]]) F.bar("trim", s * (L / 2 + ex), ya - .02, za, s * (L / 2 + ex), yb - .02, zb, .05, .2); } F.solid(x0 - .3, x1 + .3, 0, D, hi, RY - .4);
-      const P = Math.max(2, Math.round(L / 4.2)); for (let i = 0; i <= P; i++) { const x = x0 + .1 + (L - .2) * i / P; box("trim", x, (hi - .06) / 2, -PORCH + .1, .15, hi - .06, .15); if (k === 3) box("stone", x, .3, -PORCH + .1, .34, .6, .34); F.solid(x - .1, x + .1, -PORCH, -PORCH + .2, 0, hi); for (const s of [-1, 1]) if ((i || s > 0) && (i < P || s < 0)) F.bar("trim", x, hi - .7, -PORCH + .1, x + s * .5, hi - .14, -PORCH + .1, .07); } box("trim", 0, hi - .06, -PORCH + .1, L, .16, .12);
-      if (k === 3) cupola(F, RY, RZ);
-      if (k === 2) { box("trim", 0, RY + .3, RZ, .06, .5, .06); vane(F, 0, RY + .5, RZ, .5); }
-    }
+    roof(H, F);
     yield;
     // ---- the paddock: rails on three sides, a gate, water, bales by the wall
     const e = -PORCH - at.run, W1 = x1 - .1, W0 = x0 + .1; K.rails(F, W0, -PORCH, W0, e); K.rails(F, W1, -PORCH, W1, e, { side: -1 }); K.rails(F, W0, e, W1 - 3.1, e, { side: -1 }); K.gate(F, W1 - 3, e, W1 - .1, e); if (at.run > 4) K.tank(F, W0 + 1.1, e + 1.1, .7); if (T) K.bales(F, x0 + .55, -.45, 1, 2, 1, true);
     F.plat(x0, x1, e, -PORCH, .035); F.plat(x0, x1, -PORCH, D, .08);
-    yield;
-    const grp = F.finish(M, { straw: false, water: false, lamp: false }); grp.name = "home stable"; grp.userData.dynamic = true; const land = K.ground(o.root, F, [{ x0: x0 - .2, x1: x1 + .2, z0: e - .3, z1: -PORCH + .65, hex: CBZ.FRONTIER ? 0x4c3822 : 0x45341f, y: .012 }]); grp.add(land); H.board = B.mesh(0); grp.add(H.board); grp.updateMatrixWorld(true); H.grp = grp; H.cx = at.x; H.cz = at.z; weed(H); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); return H;
   }
-  function cupola(F, RY, RZ) {
-    F.box("trim", 0, RY + .3, RZ, 1.3, .8, 1.3); for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { F.box("wall", s * .66, RY + .12 + i * .12, RZ, .02, .05, .9); F.box("wall", 0, RY + .12 + i * .12, RZ + s * .66, .9, .05, .02); } } const G = new THREE.ConeGeometry(1.15, .75, 4, 1); G.rotateY(PI / 4); G.translate(0, RY + 1.07, RZ); F.put("roofS", G); vane(F, 0, RY + 1.4, RZ, .8);
+  function cupola(F, RY, RZ, far) {
+    F.box("trim", 0, RY + .3, RZ, 1.3, .8, 1.3); for (const s of [-1, 1]) if (far) { F.box("wall", s * .655, RY + .36, RZ, .02, .53, .9); F.box("wall", 0, RY + .36, RZ + s * .655, .9, .53, .02); } else { for (let i = 0; i < 5; i++) { F.box("wall", s * .66, RY + .12 + i * .12, RZ, .02, .05, .9); F.box("wall", 0, RY + .12 + i * .12, RZ + s * .66, .9, .05, .02); } } const G = new THREE.ConeGeometry(1.15, .75, 4, 1); G.rotateY(PI / 4); G.translate(0, RY + 1.07, RZ); F.put("roofS", G); if (!far) vane(F, 0, RY + 1.4, RZ, .8);
   }
   // a running horse on a rod, over the points of the compass
   function vane(F, x, y, z, s) {
@@ -210,7 +252,7 @@
   const planFor = (lot, k) => drain(planSteps(lot, k)), stand = (lot, level) => { settle(); return drain(standSteps(lot, level)); };
   function* planSteps(lot, k) { const id = keyOf(lot) + "|" + k; if (PLAN.has(id)) return PLAN.get(id); const at = yield* fitSteps(lot, k); if (!(lot._yard && lot._yard.mesh) || garden(lot)) PLAN.set(id, at); return at; }
   function* standSteps(lot, level) { const k = keyOf(lot), at = yield* planSteps(lot, level); if (!at) return null; yield; drop(k); const H = yield* raiseSteps(lot, at); LOTS.set(k, H); return H; }
-  function drop(k) { const H = LOTS.get(k); if (!H) return; LOTS.delete(k); empty(H); regrow(H); if (H.grp.parent) H.grp.parent.remove(H.grp); H.grp.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); H.board.material.map.dispose(); const cs = new Set(H.F.cols), ps = new Set(H.F.plats); if (CBZ.colliders) for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (cs.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); if (CBZ.platforms) for (let i = CBZ.platforms.length - 1; i >= 0; i--) if (ps.has(CBZ.platforms[i])) CBZ.platforms.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+  function drop(k) { const H = LOTS.get(k); if (!H) return; LOTS.delete(k); coarse(H); regrow(H); scrap(H.grp); const cs = new Set(H.F.cols), ps = new Set(H.F.plats); if (CBZ.colliders) for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (cs.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); if (CBZ.platforms) for (let i = CBZ.platforms.length - 1; i >= 0; i--) if (ps.has(CBZ.platforms[i])) CBZ.platforms.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
   const A = () => CBZ.city && CBZ.city.arena;
   function lots() { const L = [], a = A(); if (!a || !a.lots) return L; for (const l of a.lots) if (HAVE[nameOf(l)] && l.building && !l.demolished) L.push(l); if (CBZ.cityPlots && CBZ.cityPlots.list) for (const p of CBZ.cityPlots.list()) if (p.lot && !L.includes(p.lot)) L.push(p.lot); return L; }
   function listed(lot, k) {                                                    // the horses' own list of where they can stand
@@ -219,19 +261,27 @@
   // one at a time, begun when you come into its neighbourhood; what is begun is always finished, and only then taken down again
   let rising = null;
   const settle = () => { const J = rising; rising = null; if (J) J.finish(); };
-  function rise(lot, level) { if (CBZ.inPieces && !CBZ.cardUp) rising = CBZ.inPieces(standSteps(lot, level), { name: "a stable", near: true }); else stand(lot, level); }
+  function rise(lot, level, P) { if (CBZ.inPieces && !CBZ.cardUp) rising = CBZ.inPieces(standSteps(lot, level), { name: "a stable", near: true }); else whole(lot, level, P); }
+  function whole(lot, level, P) { const H = stand(lot, level); if (H && P && Math.hypot(H.cx - P.x, H.cz - P.z) < nearBy()) drain(detailSteps(H)); return H; }
+  // how far a stable is drawn: until it is a line on the ground, no further than its house stands (a roof seen from the air is more than a wall)
+  const reach = (P) => { const s = CBZ.sight && CBZ.sight(), t = CBZ.sightTo; return Math.min(s && s.build || 1000, Math.max(480, t ? t(CBZ.aloft && CBZ.aloft(P.y) ? 8 : 5.5) : 0)); };
+  // where a horse's head over its door, or a board of that door, is to be made out
+  const nearBy = () => Math.max(120, CBZ.sightTo ? CBZ.sightTo(.7) : 0);
+  const stands = (l) => { const q = l.building && l.building.group; return !q || !!q.parent; };
   let slow = 0, of = null;
   function look(P) {
     if (rising) { if (!rising.done && rootOf() === of) return; settle(); }
     const root = rootOf(); if (of !== root) { of = root; forgetOrders(); for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); }
-    for (const l of lots()) { const k = levelOf(l), id = keyOf(l), d = Math.hypot(l.cx - P.x, l.cz - P.z), H = LOTS.get(id); if (k && own(l)) listed(l, k); if (ORDER.has(id)) { if (H) weed(H); } else if (H && (H.k !== k || d > 540)) { if (!CBZ.unseen || CBZ.unseen(H.grp)) drop(id); } else if (H) weed(H); else if (k && d < 480) { rise(l, k); return; } }
+    // (one he comes near to has its boards first)
+    const R = reach(P), R1 = nearBy(); for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (H.fine ? d > R1 * 1.35 : d < R1) { if (H.fine) coarse(H); else if (CBZ.inPieces && !CBZ.cardUp) { rising = CBZ.inPieces(detailSteps(H), { name: "a stable's boards", near: true }); return; } else drain(detailSteps(H)); } }
+    for (const l of lots()) { const k = levelOf(l), id = keyOf(l), d = Math.hypot(l.cx - P.x, l.cz - P.z), H = LOTS.get(id); if (k && own(l)) listed(l, k); if (ORDER.has(id)) { if (H) weed(H); } else if (H && (H.k !== k || d > R * 1.12)) { if (!CBZ.unseen || CBZ.unseen(H.grp)) drop(id); } else if (H) weed(H); else if (k && d < R && stands(l)) { rise(l, k, P); return; } }
     // (a house you no longer own: his horses wait for him outside it)
     for (const h of S.owned()) if (String(h.where).startsWith("home:")) { const p = h.where.slice(5).split(",").map(Number); if (!S.places().some((q) => q.id === h.where) && Math.hypot(p[0] - P.x, p[1] - P.z) < 170 && ready > 8) { h.where = "out"; h.at = { x: p[0] + 4, z: p[1] + 4 }; const a = A(), l = a && a.lots && a.lots.find((q) => keyOf(q) === "home:" + p.join(",")), f = l && CBZ.cityLotFront && CBZ.cityLotFront(l); if (f) h.at = { x: f.x + f.ox * 6, z: f.z + f.oz * 6 }; S.keep(); } }
   }
   let ready = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(54.5, function (dt) {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos || !CBZ.outskirts || !CBZ.horses) return; const P = CBZ.player.pos; ready += dt; slow -= dt; if (slow <= 0 && ready > 1) { slow = .6; look(P); }
-    for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (d < 330) { fill(H); live(H, dt, P); } else if (d > 370 && H.horses.length) { empty(H); H.sig = ""; } }
+    for (const H of LOTS.values()) if (H.fine) { fill(H); live(H, dt, P); }
   });
   if (CBZ.onReset) CBZ.onReset(() => { settle(); forgetOrders(); for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); ready = 0; });
 
@@ -245,7 +295,7 @@
     const k = keyOf(lot), was = ORDER.get(k); if (was) { was.off(); ORDER.delete(k); }
     if (level) listed(lot, level);
     settle();
-    const root = rootOf(); let made = null; const swap = () => { ORDER.delete(k); if (rootOf() !== root) return; if (level && !lot.demolished) made = stand(lot, level); else drop(k); };
+    const root = rootOf(); let made = null; const swap = () => { ORDER.delete(k); if (rootOf() !== root) return; settle(); if (level && !lot.demolished) made = whole(lot, level, CBZ.player && CBZ.player.pos); else drop(k); };
     const H = LOTS.get(k), at = level ? planFor(lot, level) : null;
     if (!CBZ.unseen || (!H && !at)) { swap(); return made; }
     // what stands there now and what is to stand there, asked as one
@@ -290,5 +340,5 @@
     if (I.describe) I.describe("home-stall", (s) => ({ label: his(s) ? s.h.name : "Empty stall", note: his(s) ? S.status(s.h.id) : "" }));
   }
   wire(); if (CBZ.onUpdate) CBZ.onUpdate(46.95, () => { if (!wire.done || !wired) wire(); });
-  CBZ.homeStable = { KINDS, HAVE, fit, build, remove: (lot) => build(lot, 0), order, section, deeds, down, levelOf, keyOf, plan: planFor, stand, drop, raise, all: () => Array.from(LOTS.values()), forget: () => PLAN.clear(), _fill: fill, _live: live };
+  CBZ.homeStable = { KINDS, HAVE, fit, build, remove: (lot) => build(lot, 0), order, section, deeds, down, levelOf, keyOf, plan: planFor, stand, drop, raise: (lot, at) => { const H = raise(lot, at); LOTS.set(H.key, H); drain(detailSteps(H)); return H; }, all: () => Array.from(LOTS.values()), forget: () => PLAN.clear(), _fill: fill, _live: live };
 })();

@@ -768,7 +768,6 @@
      of doors, bumpers, bonnets and seats, stacked tyres and leaning doors.
      ========================================================================== */
   let FLOORM = null; const afterDark = function () { const h = CBZ.citySunHour ? CBZ.citySunHour() : 12; return h >= 19.5 || h < 5; };
-  const GAR = { built: null, group: null, bounds: null, stats: null, cols: null };
   function isModHostDown(lot, b) {
     const bb = b || (lot && lot.building);
     const g0 = bb && bb.group;
@@ -804,11 +803,10 @@
   function buildGarage(lot, out) { const it = garageSteps(lot, out); let r; while (!(r = it.next()).done) {} return r.value; }
   // as one comes near, a part between the steps (60 ms it was in one); let go of meanwhile, it stops
   function garageSoon(lot, out) {
-    if (!CBZ.inPieces || !CBZ.isMobileDevice || CBZ.cardUp) return buildGarage(lot, out);
+    if (!CBZ.inPieces || CBZ.cardUp) return buildGarage(lot, out);
     out.making = CBZ.inPieces((function* () { try { yield* garageSteps(lot, out); } finally { out.making = null; } })(), { name: "a garage" });
   }
   function* garageSteps(lot, out) {
-    out = out || GAR;
     if (isModHostDown(lot, lot && lot.building)) return false;
     const KIT = CBZ.storeFixtureKit;
     const b = lot.building;
@@ -1334,8 +1332,6 @@
       group.add(v);
       (out.cars = out.cars || []).push(v);                 // (a car's geometry is the car cache's: never disposed here)
     }
-    // seen from as far as anybody can look in at that door: it was hidden 3 m outside, and a car on the lift stood on air
-    out.bounds = { minX: ox - b.w / 2 - 3 - (inx > 0.5 ? 45 : 0), maxX: ox + b.w / 2 + 3 + (inx < -0.5 ? 45 : 0), minZ: oz - b.d / 2 - 3 - (inz > 0.5 ? 45 : 0), maxZ: oz + b.d / 2 + 3 + (inz < -0.5 ? 45 : 0) };
     out.lot = lot;
     if (out.bay && CBZ.chopShop) CBZ.chopShop.open(lot, out.bay);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
@@ -1345,96 +1341,61 @@
     out.stats = { meshes: meshes, verts: verts, lift: lift, colliders: cols.length };
     return true;
   }
-  (CBZ.onThird || CBZ.onUpdate)(99.8, function () {
-    if (g.mode !== "city") { if (GAR.group) GAR.group.visible = false; return; }
-    const A = CBZ.city && CBZ.city.arena;
-    if (!A) return;
-    if (GAR.built && GAR.built !== A) { freeGarage(GAR); dropGarCols(GAR.cols); GAR.built = null; GAR.bounds = null; GAR.lot = null; }
-    const lot = A.chopShop, P = CBZ.player;
-    if (!lot || !lot.building || !P || !P.pos) return;
-    if (isModHostDown(lot, lot.building)) {
-      if (GAR.group || (GAR.cols && GAR.cols.length)) {
-        freeGarage(GAR); dropGarCols(GAR.cols); GAR.built = null; GAR.bounds = null; GAR.lot = null;
-      }
-      return;
-    }
-    if (!GAR.built) {
-      const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
-      if (dx * dx + dz * dz > 50 * 50) return;
-      GAR.built = A;
-      try { garageSoon(lot, GAR); } catch (e) { /* the bay zone still works without the dressing */ }
-    }
-    if (GAR.group && GAR.bounds) {
-      const B = GAR.bounds, x = P.pos.x, z = P.pos.z;
-      const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
-      if (GAR.group.visible !== vis) GAR.group.visible = vis;
-      if (vis && GAR.night) GAR.night(afterDark());
-    }
-  });
-  /* THE TOWNS' CHOP SHOPS (Foundry Flats builds one): the same working
-     garage on their own lot, built when you come within 50 m and freed past
-     140 m (the town's shell goes and comes with the town). Gang City's keeps
-     its mod bay and its chop bay; a town's has the garage without them. */
-  const TGAR = new Map();
-  let tgarT = 0, tgarArena = null;
+  /* THE GARAGES: Gang City's own and the towns' (Foundry Flats builds one), one keeper for all. Gang City's keeps its mod bay and
+     its chop bay; a town's has the garage without them.
+     HOW FAR ONE SEES INTO IT. The drive-in bay in its front stands open and its panes are clear, so what is inside is seen from
+     the street long before he is there: a car up on the lift as far as a car in that hole is a few dots (SEEN.front), what stands
+     under the strip windows of the other walls nearer by (SEEN.side). From there on the room stands, whichever way he comes, and it
+     is let go further off, when nobody sees it. (It was made at 50 m, and shown 3 m from the walls or 45 m before the bay.) */
+  const GARS = new Map(), SEEN = { front: 1.3, side: 0.6 };
+  let garT = 0, garArena = null;
   function freeGarage(R) {
-    if (R && R.making) { R.making.drop(); R.making = null; }
+    if (R.making) { R.making.drop(); R.making = null; }
     if (R.bay && R.lot && CBZ.chopShop) { const down = isModHostDown(R.lot, R.lot.building); CBZ.chopShop[down ? "forget" : "close"](R.lot); } R.bay = null;
     if (R.group && R.cars) for (const v of R.cars) if (v.parent) v.parent.remove(v);
     if (R.group) { if (R.group.parent) R.group.parent.remove(R.group); R.group.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
-    R.group = null;
+    R.group = null; dropGarCols(R.cols);
   }
-  CBZ.onUpdate(99.81, function (dt) {
+  // how far he is from it, in parts of the way from which he sees into it (1: just)
+  function garageOff(lot) {
+    const b = lot.building, dr = b.localDoor || b.door || {}, P = CBZ.player.pos, E = CBZ.sight ? CBZ.sight() : P, x = (b.ox != null ? b.ox : lot.cx), z = (b.oz != null ? b.oz : lot.cz);
+    const to = function (size) { return CBZ.sightTo ? Math.max(50, Math.min(CBZ.sight().build, CBZ.sightTo(size))) : 50; };
+    const nx = dr.nx || 0, nz = dr.nz || 0, out = -((E.x - x) * nx + (E.z - z) * nz) - (Math.abs(nx) > 0.5 ? b.w : b.d) / 2, lat = Math.abs((E.z - z) * nx - (E.x - x) * nz);
+    // (before the bay, and not so far to the side or so high up that its jamb or its head hides the room)
+    const before = out > 0 && lat < out * 2.5 + 8 && (E.y || 0) - ((b.floorTops && b.floorTops[0]) || 0) < out * 0.7 + 8;
+    return (CBZ.houseOff ? CBZ.houseOff(b, x, z) : Math.hypot(P.x - x, P.z - z)) / to(before ? SEEN.front : SEEN.side);
+  }
+  CBZ.onUpdate(99.8, function (dt) {
     const A = CBZ.city && CBZ.city.arena, P = CBZ.player;
-    if (g.mode !== "city" || !A || !P || !P.pos) { TGAR.forEach(function (R) { if (R.group) R.group.visible = false; }); return; }
-    if (tgarArena !== A) { TGAR.forEach(freeGarage); TGAR.clear(); tgarArena = A; }
-    TGAR.forEach(function (R, lot) {
-      if (!R.group || !R.bounds) return;
-      if (isModHostDown(lot, lot.building)) { R.group.visible = false; return; }
-      const B = R.bounds, x = P.pos.x, z = P.pos.z;
-      const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
-      if (R.group.visible !== vis) R.group.visible = vis;
-      if (vis && R.night) R.night(afterDark());
-    });
-    tgarT -= dt || 0;
-    if (tgarT > 0) return;
-    tgarT = 0.7;
-    TGAR.forEach(function (R, lot) {
+    if (g.mode !== "city" || !A || !P || !P.pos) { GARS.forEach(function (R) { if (R.group) R.group.visible = false; }); return; }
+    if (garArena !== A) { GARS.forEach(freeGarage); GARS.clear(); garArena = A; garT = 0; }
+    garT -= dt || 0;
+    if (garT > 0) return;
+    garT = 0.5;
+    const dark = afterDark();
+    GARS.forEach(function (R, lot) {
       const b = lot.building, gone = !b || !b.group || !b.group.parent || isModHostDown(lot, b);
-      if (gone || Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) > 140) {
-        freeGarage(R);
-        dropGarCols(R.cols);
-        TGAR.delete(lot);
-      }
+      if (gone || garageOff(lot) > 1.25 && (!CBZ.unseen || CBZ.unseen({ x: b.ox != null ? b.ox : lot.cx, z: b.oz != null ? b.oz : lot.cz, y: 2, r: Math.hypot(b.w, b.d) / 2, h: 4 }))) { freeGarage(R); GARS.delete(lot); return; }
+      if (R.group) { R.group.visible = true; if (R.night) R.night(dark); }
     });
-    const lots = A.shopLots || [];
-    for (let i = 0; i < lots.length; i++) {
-      const L = lots[i];
-      if (!L || !L.town || L === A.chopShop || TGAR.has(L) || L.kind !== "chop") continue;
+    const near = function (L) {
+      if (!L || GARS.has(L)) return;
       const b = L.building;
-      if (!b || !b.group || !b.group.parent || !b.w || isModHostDown(L, b)) continue;
-      if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > 50) continue;
-      const R = { group: null, bounds: null, stats: null, cols: null };
-      TGAR.set(L, R);
-      try { garageSoon(L, R); } catch (e) { /* the shell still stands */ }
-    }
+      if (!b || !b.group || !b.group.parent || !b.w || isModHostDown(L, b) || garageOff(L) > 1) return;
+      const R = { lot: L, group: null, stats: null, cols: null, making: null };
+      GARS.set(L, R);
+      try { garageSoon(L, R); } catch (e) { /* the shell still stands, and the bay works without the dressing */ }
+    };
+    near(A.chopShop);
+    for (const L of A.shopLots || []) if (L && L.town && L.kind === "chop") near(L);
   });
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
-    const matchB = function (lb, bx, bz) {
-      return (b && (lb === b || (Math.abs((lb.ox != null ? lb.ox : bx) - (b.ox || 0)) < 0.05 && Math.abs((lb.oz != null ? lb.oz : bz) - (b.oz || 0)) < 0.05))) ||
-        (realB && (lb === realB || (Math.abs((lb.ox != null ? lb.ox : bx) - (realB.ox || 0)) < 0.05 && Math.abs((lb.oz != null ? lb.oz : bz) - (realB.oz || 0)) < 0.05)));
-    };
-    const A = CBZ.city && CBZ.city.arena;
-    const cl = GAR.lot || (A && A.chopShop);
-    if (GAR.built && cl && ((lot && cl === lot) || (cl.building && matchB(cl.building, cl.cx, cl.cz)) || isModHostDown(cl, cl.building))) {
-      freeGarage(GAR); dropGarCols(GAR.cols); GAR.built = null; GAR.bounds = null; GAR.lot = null;
-    }
-    TGAR.forEach(function (R, tl) {
-      if ((lot && tl === lot) || (tl.building && matchB(tl.building, tl.cx, tl.cz)) || isModHostDown(tl, tl.building)) {
-        freeGarage(R); dropGarCols(R.cols); TGAR.delete(tl);
-      }
+    const same = function (a, c, x, z) { return !!c && (a === c || Math.abs((a.ox != null ? a.ox : x) - (c.ox || 0)) < 0.05 && Math.abs((a.oz != null ? a.oz : z) - (c.oz || 0)) < 0.05); };
+    GARS.forEach(function (R, L) {
+      const a = L.building;
+      if (lot && L === lot || a && (same(a, b, L.cx, L.cz) || same(a, realB, L.cx, L.cz)) || isModHostDown(L, a)) { freeGarage(R); GARS.delete(L); }
     });
   });
-  CBZ.cityModGarageAudit = function () { return GAR.stats ? Object.assign({ built: !!GAR.group }, GAR.stats) : null; };
+  CBZ.cityModGarageAudit = function () { const A = CBZ.city && CBZ.city.arena, R = A && GARS.get(A.chopShop); return R && R.stats ? Object.assign({ built: !!R.group }, R.stats) : null; };
 
 })();

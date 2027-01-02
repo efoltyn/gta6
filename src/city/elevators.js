@@ -58,8 +58,8 @@
   // THE LIFT'S LOOK is city/lift_cab.js (one geometry a landing, instanced).
   // The boxes it stands for stay as the colliders' and sight lines' refs.
   const LC = CBZ.liftCab || null;
-  function refOnly(m) {
-    if (!LC) return m;
+  function refOnly(m) { return LC ? asRef(m) : m; }
+  function asRef(m) {
     m.visible = false; m.castShadow = false; m.updateMatrix(); m.matrixAutoUpdate = false;
     if (_col && _col[_col.length - 1] === m) _col.pop();
     return m;
@@ -212,6 +212,7 @@
     if (lf) leafs.forEach((L, i) => { L.im = lf; L.ii = i; });
     el.leafIM = lf;
     const rf = pool(roofLeafs.map((L) => L.m), "lift-roof-leafs");
+    el.roofIM = rf;
     if (rf) { rf.userData.liftRoof = true; roofLeafs.forEach((L, i) => { L.im = rf; L.ii = i; }); }
     el.btnIM = pool(btns.map((s) => s.btn), "lift-buttons");
     if (el.btnIM) btns.forEach((s) => { s.btnIn = true; });
@@ -310,12 +311,6 @@
   // the roof end's ELEVATOR PENTHOUSE: rendered masonry, metal coping, a
   // painted steel door frame, dark louvre plenum, galvanised ladder
   const PH_RENDER = 0xa29c91, PH_COPING = 0x7c8084, PH_FRAME = 0x2f3337, PH_LOUVRE = 0x2a2d30, PH_LADDER = 0x8a8f93;
-  let _phMat = null;
-  function phMat() {
-    if (!_phMat) { _phMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); _phMat._shared = true; }
-    return _phMat;
-  }
-
   // outward face info for a wall side (0:-z 1:+z 2:-x 3:+x), in building-local coords
   function faceInfo(side, w, d) {
     if (side === 0) return { nx: 0, nz: -1, px: 0, pz: -d / 2, span: w, tx: 1, tz: 0 };
@@ -751,14 +746,12 @@
            lift draws, its merged still meshes, its live pools and any live
            piece still drawing itself (a floor's own landing). Never an
            original a pool stands in for: those stay hidden, or the gate would
-           draw them over their own instances. Never the roof end's front (its
-           cheeks, header and doors, liftRoof): that is the penthouse's front
-           wall, seen from every roof round it and from the air, and stays
-           drawn with the penthouse. */
+           draw them over their own instances. The roof end's doors go too:
+           the penthouse has its painted ones then (penthouseShut). */
         const gate = [];
-        for (const m of merged) if (m && !(m.userData && m.userData.liftRoof)) gate.push(m);
-        for (const im of [el.leafIM, el.btnIM, el.lampIM].concat(el.look || [])) if (im) gate.push(im);
-        live.forEach(function (m) { if (m.visible !== false && !(m.userData && m.userData.liftRoof)) gate.push(m); });
+        for (const m of merged) if (m) gate.push(m);
+        for (const im of [el.leafIM, el.roofIM, el.btnIM, el.lampIM].concat(el.look || [])) if (im) gate.push(im);
+        live.forEach(function (m) { if (m.visible !== false) gate.push(m); });
         el._liftMeshes = gate;
         el._liftVis = true;
       }
@@ -777,16 +770,6 @@
   function* liftSteps(lot) {
     const b = lot.building, w = b.w, d = b.d, grp = b.group, ox = b.ox, oz = b.oz, h = b.h;
     const S = slabInfo(b);
-    /* THE PENTHOUSE'S WALLS ARE THE BUILDING'S OWN: the colour of the skin
-       the facade below wears (brick red, ashlar, stucco), a shade darker for
-       the weathering a roof structure takes. A cream render on every roof
-       read from above as a row of identical white boxes. */
-    const PH_WALL = (function () {
-      try {
-        const base = b.skin && b.skin.hex != null ? b.skin.hex : (b.wallColor != null ? b.wallColor : null);
-        return base != null ? new THREE.Color(base).multiplyScalar(0.86).getHex() : PH_RENDER;
-      } catch (e) { return PH_RENDER; }
-    })();
     const spot = pickLobby(b);
     if (!spot) { console.warn("[elevator] no clear interior wall on", b.name || "lot"); return; }
     const f = spot.f, off = spot.lat;
@@ -866,9 +849,8 @@
       }
       for (const s of [-1, 1]) {  // door frame cheeks (the roof end: the penthouse front wall)
         const p = P(s * FRAMELAT, GDOOR + 0.04), sz = tn(0.6, 0.55);
-        const m = box(grp, p.x, RBASE + 1.6, p.z, sz.w, 3.2, sz.d, roof ? PH_WALL : STEEL, { cast: true });
-        if (roof) m.userData.liftRoof = true;             // (drawn from afar: see the proximity gate)
-        else refOnly(m);
+        const m = box(grp, p.x, RBASE + 1.6, p.z, sz.w, 3.2, sz.d, STEEL, { cast: true });
+        if (roof) asRef(m); else refOnly(m);               // (the roof end's are the penthouse's wall: roofHouses)
         solidAt(p, sz, RBASE, RBASE + 3.2, m);
         addLos(b, m);
       }
@@ -876,9 +858,8 @@
         // next landing's sill: a storey above stands its own frame on it.
         const hTop = Math.min(3.24, (headTop != null ? headTop : 3.24));
         const p = P(0, GDOOR + 0.04), sz = tn(IW + 0.58, 0.55);
-        const m = box(grp, p.x, RBASE + (2.4 + hTop) / 2, p.z, sz.w, hTop - 2.4, sz.d, roof ? PH_WALL : STEEL, { cast: true });
-        if (roof) m.userData.liftRoof = true;
-        else refOnly(m);
+        const m = box(grp, p.x, RBASE + (2.4 + hTop) / 2, p.z, sz.w, hTop - 2.4, sz.d, STEEL, { cast: true });
+        if (roof) asRef(m); else refOnly(m);
         solidAt(p, sz, RBASE + 2.4, RBASE + hTop, m);
         addLos(b, m);
       }
@@ -1018,88 +999,22 @@
     yield 2;
 
     // ---- THE ELEVATOR PENTHOUSE (only when this lift serves the roof) -----
+    // its solids; what one sees of it has stood since the house did (roofHouses)
     if (hasRoofStop) {
-      const parts = [];
-      const _c = new THREE.Color();
-      // a box from lateral [l0,l1] x depth [d0,d1] x height [y0,y1] (roof-relative)
-      // (its render is the building's own wall colour: PH_WALL, above)
-      const pb = (l0, l1, d0, d1, y0, y1, col) => {
-        if (col === PH_RENDER) col = PH_WALL;
+      const at = function (l0, l1, d0, d1, y0, y1, f) {        // lateral x depth x height over the roof
         const c = P((l0 + l1) / 2, (d0 + d1) / 2), sz = tn(Math.abs(l1 - l0), Math.abs(d1 - d0));
-        const gg = new THREE.BoxGeometry(sz.w, y1 - y0, sz.d);
-        gg.translate(c.x, RBASE + (y0 + y1) / 2, c.z);
-        _c.setHex(col);
-        const n = gg.attributes.position.count, arr = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) { arr[i * 3] = _c.r; arr[i * 3 + 1] = _c.g; arr[i * 3 + 2] = _c.b; }
-        gg.setAttribute("color", new THREE.BufferAttribute(arr, 3));
-        parts.push(gg);
-        return { c: c, sz: sz };
+        f(RBASE + y0, RBASE + y1, ox + c.x - sz.w / 2, ox + c.x + sz.w / 2, oz + c.z - sz.d / 2, oz + c.z + sz.d / 2);
       };
-      const LO = FRAMELAT + 0.3;                          // outer lateral face (flush with the cheeks)
-      const LI = SIDE + 0.08;                             // outer face of the cab side walls
-      const DB = -S.wt + 0.03;                            // back face, just inside the facade plane
-      const DF = RDOOR + 0.04 - 0.275;                    // back face of the front wall (cheeks)
-      const DFF = RDOOR + 0.04 + 0.275;                   // street face of the front wall
-      const TOP = 3.45;
-      for (const s of [-1, 1]) {                          // side walls
-        const l0 = s > 0 ? LI : -LO, l1 = s > 0 ? LO : -LI;
-        const r = pb(l0, l1, DB, DF, 0, TOP, PH_RENDER);
-        solid(RBASE, RBASE + TOP, ox + r.c.x - r.sz.w / 2, ox + r.c.x + r.sz.w / 2, oz + r.c.z - r.sz.d / 2, oz + r.c.z + r.sz.d / 2, null, b);
-      }
-      { // back wall: solid so neither player nor camera can leave the rooftop penthouse out its rear
-        const rb = pb(-LO, LO, DB, 0.02, 0, TOP, PH_RENDER);
-        solid(RBASE, RBASE + TOP, ox + rb.c.x - rb.sz.w / 2, ox + rb.c.x + rb.sz.w / 2, oz + rb.c.z - rb.sz.d / 2, oz + rb.c.z + rb.sz.d / 2, null, b);
-      }
-      {
-        const rf = pb(-LO, LO, DF, DFF, 3.24, TOP, PH_RENDER);        // front wall above the header
-        solid(RBASE + 3.24, RBASE + TOP, ox + rf.c.x - rf.sz.w / 2, ox + rf.c.x + rf.sz.w / 2, oz + rf.c.z - rf.sz.d / 2, oz + rf.c.z + rf.sz.d / 2, null, b);
-      }
-      {
-        const rr = pb(-LO - 0.05, LO + 0.05, DB - 0.02, DFF + 0.05, TOP, TOP + 0.16, PH_RENDER);        // roof slab
-        camSolid(RBASE + TOP - 0.04, RBASE + TOP + 0.24, ox + rr.c.x - rr.sz.w / 2, ox + rr.c.x + rr.sz.w / 2, oz + rr.c.z - rr.sz.d / 2, oz + rr.c.z + rr.sz.d / 2);
-        plat(ox + rr.c.x - rr.sz.w / 2, ox + rr.c.x + rr.sz.w / 2, oz + rr.c.z - rr.sz.d / 2, oz + rr.c.z + rr.sz.d / 2, RBASE + TOP + 0.16, null, b);
-      }
-      pb(-LO - 0.1, LO + 0.1, DB - 0.05, DFF + 0.1, TOP + 0.16, TOP + 0.22, PH_COPING);   // coping
-      pb(-LO - 0.1, LO + 0.1, DFF + 0.04, DFF + 0.1, TOP + 0.02, TOP + 0.22, PH_COPING);  // coping drip, door face
-      // painted steel door frame round the lift opening + a drip canopy
-      for (const s of [-1, 1]) pb(s * (DHW + 0.0), s * (DHW + 0.11), DFF, DFF + 0.05, 0, 2.5, PH_FRAME);
-      pb(-DHW - 0.11, DHW + 0.11, DFF, DFF + 0.05, 2.4, 2.5, PH_FRAME);
-      pb(-DHW - 0.35, DHW + 0.35, DFF, DFF + 0.55, 2.62, 2.68, PH_COPING);                // canopy
-      // louvred vent on the +lateral flank: dark plenum, five blades
-      {
-        const dv0 = Math.max(DB + 0.3, 0.35), dv1 = Math.min(DF - 0.3, dv0 + 0.8);
-        if (dv1 - dv0 > 0.3) {
-          pb(LO, LO + 0.02, dv0, dv1, 2.05, 2.75, PH_LOUVRE);
-          for (let k = 0; k < 5; k++) pb(LO, LO + 0.06, dv0, dv1, 2.1 + k * 0.14, 2.13 + k * 0.14, PH_COPING);
-          pb(LO, LO + 0.07, dv0 - 0.04, dv1 + 0.04, 2.75, 2.8, PH_COPING);                // head flashing
-        }
-      }
-      // access ladder to the penthouse roof on the -lateral flank, with a
-      // stiles carried 1 m past the coping and stand-off brackets into the render
-      {
-        const dl = Math.max(DB + 0.35, Math.min(DF - 0.5, (DB + DF) / 2)), lw = 0.2;
-        const lo = -LO - 0.16;
-        for (const s of [-1, 1]) {
-          pb(lo - 0.02, lo + 0.02, dl + s * lw - 0.02, dl + s * lw + 0.02, 0, TOP + 1.0, PH_LADDER);
-          for (const y of [1.2, 2.6]) pb(lo, -LO, dl + s * lw - 0.02, dl + s * lw + 0.02, y, y + 0.04, PH_LADDER);
-        }
-        for (let y = 0.6; y < TOP; y += 0.3) pb(lo - 0.015, lo + 0.015, dl - lw, dl + lw, y, y + 0.03, PH_LADDER);
-      }
-      const BGU = THREE.BufferGeometryUtils;
-      if (BGU && BGU.mergeBufferGeometries) {
-        const merged = BGU.mergeBufferGeometries(parts, false);
-        for (const gg of parts) gg.dispose();
-        if (merged) {
-          const ph = new THREE.Mesh(merged, phMat());
-          ph.castShadow = false; ph.receiveShadow = true;
-          ph.name = "lift-penthouse";
-          grp.add(ph);
-          if (CBZ.deviceClass === "phone") {
-            if (CBZ.quantizeStaticAttrs) CBZ.quantizeStaticAttrs(ph);
-            if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(merged, ["normal", "color", "uv"]);
-          }
-        }
-      }
+      const wall = function (y0, y1, x0, x1, z0, z1) { solid(y0, y1, x0, x1, z0, z1, null, b); };
+      const H = penthouseSize(V, S.wt);
+      for (const s of [-1, 1]) at(s * H.LI, s * H.LO, H.DB, H.DF, 0, H.TOP, wall);
+      at(-H.LO, H.LO, H.DB, 0.02, 0, H.TOP, wall);             // the back: neither player nor camera leaves by the rear
+      at(-H.LO, H.LO, H.DF, H.DFF, 3.24, H.TOP, wall);
+      at(-H.LO - 0.05, H.LO + 0.05, H.DB - 0.02, H.DFF + 0.05, H.TOP, H.TOP + 0.16, function (y0, y1, x0, x1, z0, z1) {
+        camSolid(y0 - 0.04, y1 + 0.08, x0, x1, z0, z1);
+        plat(x0, x1, z0, z1, y1, null, b);
+      });
+      penthouseBuilt(b, spot, S.wt);
     }
 
     yield 3;
@@ -2125,6 +2040,7 @@
       if (want !== el._liftVis) {
         el._liftVis = want;
         for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = want;
+        penthouseShut(b, !want);
       }
     }
   }
@@ -2151,7 +2067,7 @@
 
     const P = CBZ.player;
     // Proximity visibility gate for indoor elevator shafts/alcoves/doors:
-    // the rooftop masonry penthouse (lift-penthouse) stays visible on the skyline,
+    // the rooftop masonry penthouse (roofHouses) stays visible on the skyline,
     // while indoor cab rooms & buttons hide past 42 m outside the building edge.
     if (P && P.pos && (_liftVisT -= dt) <= 0) liftsSeen(P);
     // door animation + collider gate (cheap: only moves while a target differs)
@@ -2349,142 +2265,259 @@
      coping round its top, its roof membrane turned up its foot, a steel door
      in a frame with a threshold, a drip canopy and a wall light over the
      door, a louvre for the stair's air and a vent stack on its roof.
-       hutRuns  [d0, d1, l0, l1, y0, y1] the core's walls above the roof, in
-                the plan's frame (cityStairCore laid their colliders)
-       H        { roofY, top, D0, D1, L0, L1, latMid, side } the hut's extents
-     Two draws: the walls in the building's own skin (brick / ashlar, world-
-     metre coursing, so it runs on from the facade below), and the fittings
-     as one vertex-coloured mesh; the door is a real street door (it swings
-     for whoever comes at it, its collider pulled while it is open). */
+     All of that stands with the house (roofHouses, below). The stair brings
+     what one runs into, and the door that opens (a real street door: it
+     swings for whoever comes at it, its collider pulled while it is open). */
   const HUT = { coping: 0x8b9095, deck: 0x3d4043, soffit: 0x8f9499, upstand: 0x2d3033, frame: 0x30363b,
     sill: 0x9ea3a8, louvre: 0x2a2d30, stack: 0x6d7378 };
-  function stairHut(b, P, runs, H) {
-    const BGU = THREE.BufferGeometryUtils;
-    if (!BGU || !BGU.mergeBufferGeometries || !runs.length) return;
-    const s = H.side, y0 = H.roofY, top = H.top;
-    const DF = H.D0 - 0.09, DB = H.D1, LA = H.L0, LB = H.L1, LM = H.latMid;
-    const lat = function (v) { return v * s; };      // a lateral offset toward the hut's outer side
-    // ---- the walls, in the building's skin ----
-    const mid = P.pt((DF + DB) / 2, (LA + LB) / 2);
-    let wallMat = null, tile = null;
+  function stairHut(b, P, y0, cols) {
+    if (CBZ.losWalls && cols.length) CBZ.losWalls(b.group, cols);
+    hutBuilt(b, P, y0);
+    if (!CBZ.cityDoorPanel) return;
+    const dp = P.pt(P.D0 - 0.09, P.latMid);
     try {
-      const flat = CBZ.citySkin ? CBZ.citySkin(b, b.ox + mid.x, b.oz + mid.z) : null;
-      const tex = flat && flat.userData && flat.userData.debrisSkin;
-      if (tex && tex.map) {
-        wallMat = tex;
-        const T = (tex.userData && tex.userData.tile) || CBZ.masonryTile;
-        tile = { u: (T && (T.u || T.w || T.x)) || 1.6, v: (T && (T.v || T.h || T.y)) || 0.8 };
-      } else if (flat) wallMat = flat;
-    } catch (e) { wallMat = null; }
-    if (!wallMat) wallMat = cmat(b.wallColor != null ? b.wallColor : 0x8a8276);
-    const walls = [];
-    for (const r of runs) {
-      const q = P.rect2(r[0], r[1], r[2], r[3]);
-      const lo = r[4] < y0 + 0.004 ? r[4] - 0.012 : r[4];      // (a foot goes 12 mm into the roof: at the wall's edge its underside was the coping's)
-      const g = new THREE.BoxGeometry(Math.max(0.05, q.x1 - q.x0), r[5] - lo, Math.max(0.05, q.z1 - q.z0));
-      g.translate((q.x0 + q.x1) / 2, (lo + r[5]) / 2, (q.z0 + q.z1) / 2);
-      if (tile) {
-        // world-metre UVs: the coursing runs on across every run and the facade
-        const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-        for (let i = 0; i < p.count; i++) {
-          const X = p.getX(i) + b.ox, Y = p.getY(i), Z = p.getZ(i) + b.oz;
-          if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, X / tile.u, Z / tile.v);
-          else if (Math.abs(n.getX(i)) > 0.5) uv.setXY(i, Z / tile.u, Y / tile.v);
-          else uv.setXY(i, X / tile.u, Y / tile.v);
-        }
+      const dr = CBZ.cityDoorPanel(b.group, b.ox, b.oz, { x: dp.x, z: dp.z, nx: P.nx, nz: P.nz }, 2 * ROOF_DOORHALF,
+        { y0: y0 + 0.03, y1: y0 + CORE_DOORH - 0.03, recess: 0.06 });
+      // (the building's own door list: demolition takes it with the shell)
+      if (dr) { dr.building = b; if (b.doors) b.doors.push(dr); }
+    } catch (e) { console.warn("[stair hut door]", e); }
+  }
+
+  /* ---- WHAT STANDS ON A ROOF BELONGS TO THE HOUSE --------------------------
+     The hut over a stair was drawn when the stair was built, fourteen metres
+     from the house, and the penthouse over a lift when the lift was, at forty:
+     from a roof across the street, and from the air, both came out of nothing.
+     They stand as soon as the house does, near or far, and stay when it gives
+     way to its far copy. Every one of a kind is a place in a pool (about 250
+     bytes a house): the walls in the house's own colour and stuff, which
+     core/wallskin.js draws as it draws the facade below, near and far alike;
+     what is fixed to them; and the shut door, which goes when the stair hangs
+     the one that opens, and while the lift's own are drawn. */
+  const ROOF_CAP = 96, ROOF_MS = 1.5;
+  let roofRoot = null, roofPools = [], roofUp = [], roofOf = new WeakMap(), roofT = 0;
+  // the penthouse's measures in the lift's own frame: lateral, inward from the wall's inner face, over the roof
+  function penthouseSize(V, wt) {
+    return { LO: V.frameLat + 0.3, LI: V.side + 0.08, DB: -wt + 0.03, DF: V.gdoor + 0.04 - 0.275, DFF: V.gdoor + 0.04 + 0.275, TOP: 3.45 };
+  }
+  const HUT_W = 2.345, HUT_D = 5.89;      // half its width, its depth: a core of 4.4 x 5.6 m with the walls round it
+  /* The shapes, each about the middle of its front at the roof's height; +z runs into the hut, or out of the penthouse's wall
+     onto the roof. Lists of boxes [x0, x1, y0, y1, z0, z1, colour]. */
+  const both = function (q) { return [q, [-q[1], -q[0], q[2], q[3], q[4], q[5], q[6]]]; };
+  const ROOF_SHAPE = {
+    hutWall: function () {
+      const W = HUT_W, D = HUT_D, T = 0.19, H = CORE_BULK_H, O = ROOF_DOORHALF;      // (a foot goes 12 mm into the roof)
+      return [].concat(both([W - T, W, -0.012, H, 0, D]), both([O, W - T, -0.012, H, 0, 0.18]), [[-O, O, CORE_DOORH, H, 0, 0.18], [T - W, W - T, -0.012, H, D - 0.212, D]]);
+    },
+    hutTrim: function () {
+      const W = HUT_W, D = HUT_D, H = CORE_BULK_H, O = ROOF_DOORHALF, C = HUT;
+      const L = [[0.17 - W, W - 0.17, H - 0.2, H - 0.02, 0.17, D - 0.17, C.soffit], [0.17 - W, W - 0.17, H - 0.02, H + 0.02, 0.17, D - 0.17, C.deck],      // slab, membrane
+        [-W - 0.05, W + 0.05, H, H + 0.09, -0.05, 0.28, C.coping], [-W - 0.05, W + 0.05, H, H + 0.09, D - 0.28, D + 0.05, C.coping],
+        [-O - 0.09, O + 0.09, CORE_DOORH - 0.02, CORE_DOORH + 0.07, -0.06, 0.02, C.frame], [-O, O, 0, 0.02, -0.12, 0.2, C.sill]];
+      L.push(...both([W - 0.28, W + 0.05, H, H + 0.09, 0.28, D - 0.28, C.coping]), ...both([O - 0.01, O + 0.09, 0, CORE_DOORH - 0.02, -0.06, 0.02, C.frame]),
+        ...both([O + 0.1, W, 0, 0.3, -0.025, 0, C.upstand]), ...both([W, W + 0.025, 0, 0.3, 0, D, C.upstand]),                // the membrane turned up its foot
+        ...both([W, W + 0.02, 1.55, 2.2, 0.6, 1.5, C.louvre]), ...both([W, W + 0.08, 2.2, 2.25, 0.56, 1.54, C.coping]));       // the louvre for the stair's air
+      for (let k = 0; k < 5; k++) L.push(...both([W, W + 0.07, 1.6 + k * 0.13, 1.63 + k * 0.13, 0.6, 1.5, C.coping]));
+      // the steel hood over the door on its two brackets, the light over that
+      const y = CORE_DOORH + 0.2, x = O + 0.3, P = 0x5a5f64, B = 0x4a4e52;
+      L.push([-x, x, y + 0.07, y + 0.085, -0.6, 0.005, P, -0.25], [-x, x, y - 0.046, y + 0.01, -0.601, -0.589, P], [-x, x, y + 0.14, y + 0.25, -0.012, 0, B],
+        ...both([x - 0.15, x - 0.124, y - 0.03, y - 0.004, -0.56, 0, B]), ...both([x - 0.15, x - 0.124, y - 0.21, y + 0.15, -0.01, 0, B]),
+        [-0.075, 0.075, CORE_DOORH + 0.445, CORE_DOORH + 0.595, -0.05, 0, 0x5d6266], [-0.05, 0.05, CORE_DOORH + 0.47, CORE_DOORH + 0.57, -0.17, -0.05, 0xf7e6c2, 0, 1]);
+      return L;
+    },
+    // (the street door's own leaf, as city/buildings.js makeDoorPanel cuts it for this opening; the pull at +x)
+    hutDoor: function () {
+      const w = 2 * ROOF_DOORHALF - 0.16, h = CORE_DOORH - 0.06, st = Math.min(0.15, w * 0.14), vw = w * 0.5, vh = h * 0.26, gy = h * 0.2, t = 0.05, z = 0.11, y = 0.03 + h / 2, lip = 0.038, x = w / 2 - Math.min((w - vw) / 4, 0.115);
+      const q = function (x0, x1, y0, y1, d, c) { return [x0, x1, y + y0, y + y1, z - d, z + d, c]; }, LEAFC = 0x4a5560, RAILS = 0x6a7683, BAR = 0xc8ccd2;
+      const L = [q(-vw / 2, vw / 2, gy + vh / 2, h / 2, t, LEAFC), q(-vw / 2, vw / 2, -h / 2, gy - vh / 2, t, LEAFC), q(-vw / 2, vw / 2, gy - vh / 2, gy + vh / 2, 0.009, 0x56656b), q(-(w - 0.11) / 2, (w - 0.11) / 2, -h * 0.44, -h * 0.28, t + 0.008, RAILS)];
+      L.push(...both(q(vw / 2, w / 2, -h / 2, h / 2, t, LEAFC)), ...both(q(vw / 2 - 0.004, vw / 2 + lip, gy - vh / 2, gy + vh / 2, t + 0.017, RAILS)));
+      for (const s of [-1, 1]) {
+        L.push(q(-vw / 2 - lip, vw / 2 + lip, gy + s * (vh + lip) / 2 - 0.023, gy + s * (vh + lip) / 2 + 0.023, t + 0.017, RAILS));
+        const at = function (x0, x1, y0, y1, a, c) { return [x0, x1, y + y0, y + y1, z + Math.min(s * a, s * c), z + Math.max(s * a, s * c), BAR]; };
+        L.push(at(x - 0.0165, x + 0.0165, -0.02 - h * 0.18, -0.02 + h * 0.18, t + 0.058, t + 0.094));
+        for (const j of [-1, 1]) L.push(at(x - 0.016, x + 0.016, -0.0415 + j * h * 0.144, 0.0015 + j * h * 0.144, t, t + 0.058));
       }
-      walls.push(g);
-    }
-    const wg = BGU.mergeBufferGeometries(walls, false);
-    for (const g of walls) g.dispose();
-    if (wg) {
-      const wm = new THREE.Mesh(wg, wallMat);
-      wm.name = "stair-hut"; wm.castShadow = true; wm.receiveShadow = true;
-      b.group.add(wm);
-      if (CBZ.losBlockers) CBZ.losBlockers.push(wm);
-      if (b.losMeshes) b.losMeshes.push(wm);
-    }
-    // ---- the fittings: one vertex-coloured mesh ----
-    const parts = [], _c = new THREE.Color();
-    const hb = function (d0, d1, l0, l1, ya, yb, col) {       // a box in the plan's frame
-      const q = P.rect2(d0, d1, l0, l1);
-      const g = new THREE.BoxGeometry(Math.max(0.01, q.x1 - q.x0), Math.max(0.01, yb - ya), Math.max(0.01, q.z1 - q.z0));
-      g.translate((q.x0 + q.x1) / 2, (ya + yb) / 2, (q.z0 + q.z1) / 2);
-      _c.setHex(col);
-      const n = g.attributes.position.count, a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
-      g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-      if (g.attributes.uv) g.deleteAttribute("uv");
-      parts.push(g);
+      return L;
+    },
+    penWall: function (V, wt) {
+      const H = penthouseSize(V, wt), T = H.TOP, c = V.frameLat - 0.3;
+      return [].concat(both([H.LI, H.LO, 0, T, H.DB, H.DF]), both([c, H.LO, 0, T, H.DF, H.DFF]),
+        [[-H.LI, H.LI, 0, T, H.DB, 0.02], [-c, c, 2.4, T, H.DF, H.DFF], [-H.LO - 0.05, H.LO + 0.05, T, T + 0.16, H.DB - 0.02, H.DFF + 0.05]]);
+    },
+    penTrim: function (V, wt) {
+      const H = penthouseSize(V, wt), T = H.TOP, LO = H.LO, F = H.DFF, D = V.dhw;
+      const L = [[-LO - 0.1, LO + 0.1, T + 0.16, T + 0.22, H.DB - 0.05, F + 0.1, PH_COPING], [-LO - 0.1, LO + 0.1, T + 0.02, T + 0.16, F + 0.05, F + 0.1, PH_COPING],      // coping, its drip over the door
+        [-D - 0.11, D + 0.11, 2.4, 2.5, F, F + 0.05, PH_FRAME], [-D - 0.35, D + 0.35, 2.62, 2.68, F, F + 0.55, PH_COPING]];                                          // the frame's head, the canopy
+      L.push(...both([D, D + 0.11, 0, 2.4, F, F + 0.05, PH_FRAME]));
+      const a = Math.max(H.DB + 0.3, 0.35), e = Math.min(H.DF - 0.3, a + 0.8);      // the louvre on one flank
+      if (e - a > 0.3) {
+        L.push([LO, LO + 0.02, 2.05, 2.75, a, e, PH_LOUVRE], [LO, LO + 0.07, 2.75, 2.8, a - 0.04, e + 0.04, PH_COPING]);
+        for (let k = 0; k < 5; k++) L.push([LO, LO + 0.06, 2.1 + k * 0.14, 2.13 + k * 0.14, a, e, PH_COPING]);
+      }
+      const dl = Math.max(H.DB + 0.35, Math.min(H.DF - 0.5, (H.DB + H.DF) / 2)), lw = 0.2, x = -LO - 0.16;      // the ladder on the other, a metre past the coping
+      for (const s of [-1, 1]) {
+        L.push([x - 0.02, x + 0.02, 0, T + 1, dl + s * lw - 0.02, dl + s * lw + 0.02, PH_LADDER]);
+        for (const y of [1.2, 2.6]) L.push([x, -LO, y, y + 0.04, dl + s * lw - 0.02, dl + s * lw + 0.02, PH_LADDER]);
+      }
+      for (let y = 0.6; y < T; y += 0.3) L.push([x - 0.015, x + 0.015, y, y + 0.03, dl - lw, dl + lw, PH_LADDER]);
+      return L;
+    },
+    // (the car's own four panels, shut, in their steel: city/lift_cab.js leaf)
+    penDoor: function (V) {
+      const c = V.frameLat - 0.3, w = c / 2 + 0.013, L = [];
+      for (const q of [[0.001, w + 0.001, V.gdoor - 0.021], [c + 0.02 - w, c + 0.02, V.gdoor + 0.021]]) L.push(...both([q[0], q[1], 0.165, 2.435, q[2] - 0.017, q[2] + 0.017, 0xa5aaae]));
+      return L;
+    },
+  };
+  function roofShape(kind, V, wt) {
+    const plain = /Wall$/.test(kind), L = ROOF_SHAPE[kind](V, wt), P = [], N = [], K = [], U = [], I = [], c = new THREE.Color();
+    const add = function (g, hex, x, y, z, lamp) {
+      const p = g.attributes.position, n = g.attributes.normal, o = P.length / 3; c.setHex(hex == null ? 0xffffff : hex);
+      for (let i = 0; i < p.count; i++) {
+        P.push(x + p.getX(i), y + p.getY(i), z + p.getZ(i)); N.push(Math.round(n.getX(i) * 127), Math.round(n.getY(i) * 127), Math.round(n.getZ(i) * 127));
+        if (!plain) { K.push(Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)); U.push(lamp ? 0.5 : 0.167, 0.5); }      // (wallfix.js material: that corner of its strip is lit at night)
+      }
+      for (let i = 0; i < g.index.count; i++) I.push(o + g.index.getX(i));
     };
-    const DO = ROOF_DOORHALF;
-    // the roof: a concrete slab across the walls (its underside the hut's
-    // ceiling), the membrane on it, and a pressed-metal coping round the edge
-    hb(DF + 0.17, DB - 0.17, LA + lat(0.17), LB - lat(0.17), top - 0.2, top - 0.02, HUT.soffit);
-    hb(DF + 0.17, DB - 0.17, LA + lat(0.17), LB - lat(0.17), top - 0.02, top + 0.02, HUT.deck);
-    hb(DF - 0.05, DF + 0.28, LA - lat(0.05), LB + lat(0.05), top, top + 0.09, HUT.coping);
-    hb(DB - 0.28, DB + 0.05, LA - lat(0.05), LB + lat(0.05), top, top + 0.09, HUT.coping);
-    hb(DF + 0.28, DB - 0.28, LA - lat(0.05), LA + lat(0.28), top, top + 0.09, HUT.coping);
-    hb(DF + 0.28, DB - 0.28, LB - lat(0.28), LB + lat(0.05), top, top + 0.09, HUT.coping);
-    // the roof membrane turned 0.3 m up the hut's two faces on the roof
-    // (not across the door's threshold)
-    hb(DF - 0.025, DF, LA, LM - lat(DO + 0.1), y0, y0 + 0.3, HUT.upstand);
-    hb(DF - 0.025, DF, LM + lat(DO + 0.1), LB, y0, y0 + 0.3, HUT.upstand);
-    hb(DF, DB, LA - lat(0.025), LA, y0, y0 + 0.3, HUT.upstand);
-    // the door: a steel frame proud of the wall, a threshold plate, a hood
-    // and a bulkhead light over it (world/wallfix.js)
-    hb(DF - 0.06, DF + 0.02, LM - lat(DO + 0.09), LM - lat(DO - 0.01), y0, y0 + CORE_DOORH + 0.07, HUT.frame);
-    hb(DF - 0.06, DF + 0.02, LM + lat(DO - 0.01), LM + lat(DO + 0.09), y0, y0 + CORE_DOORH + 0.07, HUT.frame);
-    hb(DF - 0.06, DF + 0.02, LM - lat(DO + 0.09), LM + lat(DO + 0.09), y0 + CORE_DOORH - 0.02, y0 + CORE_DOORH + 0.07, HUT.frame);
-    hb(DF - 0.12, DF + 0.2, LM - lat(DO), LM + lat(DO), y0, y0 + 0.02, HUT.sill);
-    if (CBZ.wallFix) {
-      const c = P.pt(DF, LM), gy = b.group.position.y || 0;            // (the plan's normal runs into the building)
-      CBZ.wallFix.fit(b.group, "hood", b.ox + c.x, gy + y0 + CORE_DOORH + 0.2, b.oz + c.z, -P.nx, -P.nz, { w: 2 * DO + 0.6, d: 0.95, tint: 0x5a5f64 });
-      CBZ.wallFix.fit(b.group, "bulkhead", b.ox + c.x, gy + y0 + CORE_DOORH + 0.52, b.oz + c.z, -P.nx, -P.nz);
+    for (const q of L) {
+      const g = new THREE.BoxGeometry(q[1] - q[0], q[3] - q[2], q[5] - q[4]); if (q[7]) g.rotateX(q[7]);      // (q[7]: how it slopes; q[8]: it is a lamp)
+      add(g, q[6], (q[0] + q[1]) / 2, (q[2] + q[3]) / 2, (q[4] + q[5]) / 2, q[8]); g.dispose();
     }
-    // a louvre for the stair's air on the side face that looks over the roof
-    {
-      const dv0 = DF + 0.6, dv1 = Math.min(DB - 0.5, dv0 + 0.9);
-      if (dv1 - dv0 > 0.4) {
-        hb(dv0, dv1, LA - lat(0.02), LA, y0 + 1.55, y0 + 2.2, HUT.louvre);
-        for (let k = 0; k < 5; k++) hb(dv0, dv1, LA - lat(0.07), LA, y0 + 1.6 + k * 0.13, y0 + 1.63 + k * 0.13, HUT.coping);
-        hb(dv0 - 0.04, dv1 + 0.04, LA - lat(0.08), LA, y0 + 2.2, y0 + 2.25, HUT.coping);
+    // the stair's smoke vent, with its rain cap
+    if (kind === "hutTrim") for (const q of [[0.07, 0.62, 0.31], [0.13, 0.04, 0.66]]) { const g = new THREE.CylinderGeometry(q[0], q[0], q[1], 8); add(g, HUT.stack, 0, CORE_BULK_H + q[2], HUT_D / 2 + 0.6); g.dispose(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(N), 3, true));
+    if (!plain) { g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(K), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2)); }
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); g.computeBoundingSphere(); g._shared = true;
+    return g;
+  }
+  // ---- the pools: a place that is given back is taken by the next house, and no place ever moves (buildings.js
+  // hideBuildingWorldPools keeps their numbers while a house is down)
+  const _rm = new THREE.Matrix4(), _rl = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rp = new THREE.Vector3(), _rs = new THREE.Vector3(), _rY = new THREE.Vector3(0, 1, 0), _rc = new THREE.Color(), _rz = new Float32Array(16);
+  const roofGeo = {};
+  function roofPut(kind, skin, V, wt, m, hex) {
+    const shape = kind + (V ? "|" + V.half + "|" + wt : ""), key = shape + "|" + skin;
+    let p = null;
+    for (const q of roofPools) if (q.key === key && q.left) { p = q; break; }
+    if (!p) {
+      const WS = CBZ.wallSkin, mat = /Wall$/.test(kind) ? (WS ? WS.mat(0xffffff, skin) : cmat(0xffffff)) : CBZ.wallFix ? CBZ.wallFix.material() : cmat(0xffffff, { vc: true });
+      const im = new THREE.InstancedMesh(roofGeo[shape] || (roofGeo[shape] = roofShape(kind, V, wt)), mat, ROOF_CAP);
+      im.name = "roof-" + kind; im.receiveShadow = true; im.castShadow = /Wall$/.test(kind); im.count = 0;
+      im.userData.worldSpacePool = "roofHouses";
+      im.matrixAutoUpdate = false;
+      roofPools.push(p = { key: key, im: im, left: ROOF_CAP, used: new Uint8Array(ROOF_CAP), at: roofPools.length * ROOF_CAP });
+      roofRoot.add(im);
+    }
+    let i = 0; while (p.used[i]) i++;
+    p.used[i] = 1; p.left--; p.im.count = Math.max(p.im.count, i + 1);
+    p.im.setMatrixAt(i, m); p.im.setColorAt(i, _rc.setHex(hex));
+    roofTold(p); p.im.instanceColor.needsUpdate = true;
+    return p.at + i;
+  }
+  function roofTold(p) { p.im.instanceMatrix.needsUpdate = true; p.im.boundingSphere = null; }
+  function roofOff(at) {
+    if (at < 0) return;
+    const p = roofPools[Math.floor(at / ROOF_CAP)], i = at % ROOF_CAP;
+    p.im.instanceMatrix.array.set(_rz, i * 16); p.used[i] = 0; p.left++; roofTold(p);
+  }
+  // what stands of a house: the numbers of its places, -1 where there is none (walls, what is on them, the painted door)
+  function roofClear(R, pen) { const A = pen ? R.pen : R.hut; if (A) for (let i = 0; i < 3; i++) { roofOff(A[i]); A[i] = -1; } return A || (pen ? (R.pen = [-1, -1, -1]) : (R.hut = [-1, -1, -1])); }
+  // the matrix of a shape that stands at (x, y, z) of the house, its +z along (nx, nz)
+  function roofAt(b, x, y, z, nx, nz, sx, sz) {
+    b.group.updateWorldMatrix(true, false);
+    return _rm.multiplyMatrices(b.group.matrixWorld, _rl.compose(_rp.set(x, y, z), _rq.setFromAxisAngle(_rY, Math.atan2(nx, nz)), _rs.set(sx || 1, 1, sz || 1)));
+  }
+  // the colour of its wall and what it is made of: the facade's own (the face next to the point, or the most of it)
+  const light = function (h) { return 0.3 * (h >> 16 & 255) + 0.59 * (h >> 8 & 255) + 0.11 * (h & 255); };
+  function roofSkin(b, x, z) {
+    const s = b.skin, K = CBZ.wallSkin && CBZ.wallSkin.KIND; let hex = s ? s.hex : null;
+    if (s && x != null) { const e = [Math.abs(z + b.d / 2), Math.abs(z - b.d / 2), Math.abs(x + b.w / 2), Math.abs(x - b.w / 2)]; hex = s.faces[e.indexOf(Math.min(e[0], e[1], e[2], e[3]))]; }
+    // (a front of glass: most of it is the dark frame and the panels between the floors. Nobody builds the hut behind it in those: it
+    // stood black on a cream roof)
+    if (hex != null && !(s && s.pattern) && b.wallColor != null && light(hex) < 0.6 * light(b.wallColor)) hex = b.wallColor;
+    return { hex: hex != null ? hex : b.wallColor != null ? b.wallColor : PH_RENDER, kind: !K ? 0 : hex != null && s.pattern === "brick" ? K.brick : hex != null && s.pattern === "ashlar" ? K.ashlar : K.render };
+  }
+  function hutUp(R, P, y0, shut) {
+    const b = R.b, w = (P.CW + 0.29) / (2 * HUT_W), c = P.pt(P.D0 - 0.09, P.latMid), q = P.pt((P.D0 + P.D1) / 2, P.latMid), S = roofSkin(b, q.x, q.z);
+    const A = roofClear(R, false);
+    const m = roofAt(b, c.x, y0, c.z, P.nx, P.nz, w, (P.CD + 0.29) / HUT_D);
+    A[0] = roofPut("hutWall", S.kind, null, 0, m, S.hex); A[1] = roofPut("hutTrim", 0, null, 0, m, 0xffffff);
+    // (the pull is on the side the street doors have it: a leaf turned round has it on the other, and is the same leaf)
+    if (shut) { const f = (P.nx !== 0 ? P.nx : P.nz) >= 0 ? 1 : -1, d = 0.22; A[2] = roofPut("hutDoor", 0, null, 0, f > 0 ? roofAt(b, c.x, y0, c.z, P.nx, P.nz) : roofAt(b, c.x + P.nx * d, y0, c.z + P.nz * d, -P.nx, -P.nz), 0xffffff); }
+  }
+  function penUp(R, spot, wt, shut) {
+    const b = R.b, f = spot.f, V = spot.V || CAB_STD, S = roofSkin(b);
+    const A = roofClear(R, true);
+    const m = roofAt(b, f.px - f.nx * wt + f.tx * spot.lat, b.h, f.pz - f.nz * wt + f.tz * spot.lat, -f.nx, -f.nz);
+    // (a shade darker than the facade for the weathering a roof structure takes)
+    A[0] = roofPut("penWall", S.kind, V, wt, m, _rc.setHex(S.hex).multiplyScalar(0.86).getHex()); A[1] = roofPut("penTrim", 0, V, wt, m, 0xffffff);
+    R.V = V; R.wt = wt; if (shut) A[2] = roofPut("penDoor", 0, V, wt, m, 0xffffff);
+  }
+  // the stair (the lift) of this house is built: its own door hangs there now, and the house stands where the real one came
+  function hutBuilt(b, P, y0) { const R = roofRec(b); if (R) { R.askedHut = true; hutUp(R, P, y0, false); } }
+  function penthouseBuilt(b, spot, wt) { const R = roofRec(b); if (R) { R.askedPen = true; penUp(R, spot, wt, false); } }
+  // the painted door where the lift's own is not drawn (liftsSeen: forty metres and more from the house), in the same place, shut as that one is
+  function penthouseShut(b, on) {
+    const R = b && b.group && roofOf.get(b.group), A = R && R.pen; if (!A || A[0] < 0 || on === A[2] >= 0) return;
+    if (!on) { roofOff(A[2]); A[2] = -1; return; }
+    const m = new THREE.Matrix4(); roofPools[Math.floor(A[0] / ROOF_CAP)].im.getMatrixAt(A[0] % ROOF_CAP, m); A[2] = roofPut("penDoor", 0, R.V, R.wt, m, 0xffffff);
+  }
+  function roofRec(b) {
+    const A = CBZ.city && CBZ.city.arena, root = A && A.root;
+    if (!root || !b.group) return null;
+    if (root !== roofRoot) { roofRoot = root; roofPools = []; roofUp = []; roofOf = new WeakMap(); }
+    let R = roofOf.get(b.group);
+    if (!R) roofOf.set(b.group, R = { b: b, askedHut: false, askedPen: false, hut: null, pen: null }), roofUp.push(R);
+    return R;
+  }
+  function roofStands(g) { for (let p = g; p; p = p.parent) if (p === roofRoot) return true; return false; }
+  // who has come, who has gone: a little of it at a time
+  function* roofHouses() {
+    const A = CBZ.city && CBZ.city.arena, root = A && A.root, shells = root && root.userData.shells;
+    if (!shells || !built) return;
+    const isDown = function (l, b) { return !!(CBZ.isBuildingDown && CBZ.isBuildingDown(l, b)); };
+    if (root === roofRoot) {
+      let w = 0;
+      for (const R of roofUp) {
+        if (roofStands(R.b.group)) { roofUp[w++] = R; continue; }
+        if (R.hut) roofClear(R, false); if (R.pen) roofClear(R, true);
+        roofOf.delete(R.b.group);
       }
+      roofUp.length = w;
     }
-    // the stair's smoke vent: a stack through the hut roof with its rain cap
-    {
-      const c = P.pt((DF + DB) / 2 + 0.6, LB - lat(0.8));
-      const st = new THREE.CylinderGeometry(0.07, 0.07, 0.62, 10); st.translate(c.x, top + 0.31, c.z);
-      const cap = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10); cap.translate(c.x, top + 0.66, c.z);
-      for (const g of [st, cap]) {
-        _c.setHex(HUT.stack);
-        const n = g.attributes.position.count, a = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
-        g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-        if (g.attributes.uv) g.deleteAttribute("uv");
-        parts.push(g.index ? g.toNonIndexed() : g);
-      }
+    yield;
+    // ---- the huts: a stair that comes out on a flat roof (stairCore asks the same)
+    for (const b of shells.slice()) {
+      if (!b || !b.group || b.group.parent == null || b.w == null || b.d == null) continue;
+      const had = root === roofRoot && roofOf.get(b.group); if (had && had.askedHut) continue;
+      const core = coreOf(b), P = b.stairPlan, tops = b.floorTops;
+      const R = roofRec(b); R.askedHut = true;
+      if (!P || !Array.isArray(tops) || tops.length < 3 || b._stairCoreFailed || isDown(null, b) || !roofStands(b.group)) continue;
+      if (core ? !core.roof : b.roofCrowned || !b.roofSlab || coreBlocked(b, P)) continue;
+      hutUp(R, P, tops[tops.length - 1], !core);
+      yield;
     }
-    for (let i = 0; i < parts.length; i++) if (parts[i].index) parts[i] = parts[i].toNonIndexed();
-    const fg = BGU.mergeBufferGeometries(parts, false);
-    for (const g of parts) g.dispose();
-    if (fg) {
-      const fm = new THREE.Mesh(fg, phMat());
-      fm.name = "stair-hut-fittings"; fm.castShadow = true; fm.receiveShadow = true;
-      b.group.add(fm);
-      if (CBZ.losBlockers) CBZ.losBlockers.push(fm);
-      if (b.losMeshes) b.losMeshes.push(fm);
+    // ---- the penthouses: every lift that stops on its roof, built or to be built (lazyLift asks the same)
+    const ev = A.elevatorLots || [];
+    for (const list of [A.shopLots, A.lots, ev]) for (const l of (list || []).slice()) {
+      const b = l && l.building;
+      if (!b || !b.group || b.group.parent == null || (!b.lift && !tallLot(b))) continue;
+      const had = root === roofRoot && roofOf.get(b.group); if (had && had.askedPen) continue;
+      if (!b.lift && ev.indexOf(l) >= 0 && list !== ev) continue;
+      const R = roofRec(b); R.askedPen = true;
+      if (isDown(l, b) || !liftHasRoof(b) || (b.lift && !b.lift.roof) || !roofStands(b.group)) continue;
+      const spot = b.lift ? CBZ.cityLiftPeek(b) : pickLobby(b); yield;
+      if (spot && spot.f) { penUp(R, spot, slabInfo(b).wt, !b.lift); yield; }
     }
-    // the door itself: a steel leaf on its hinges, swung by whoever comes at it
-    if (CBZ.cityDoorPanel) {
-      const dp = P.pt(DF, LM);
-      try {
-        const dr = CBZ.cityDoorPanel(b.group, b.ox, b.oz, { x: dp.x, z: dp.z, nx: P.nx, nz: P.nz }, 2 * DO,
-          { y0: y0 + 0.03, y1: y0 + CORE_DOORH - 0.03, recess: 0.06 });
-        // (the building's own door list: demolition takes it with the shell)
-        if (dr) { dr.building = b; if (b.doors) b.doors.push(dr); }
-      } catch (e) { console.warn("[stair hut door]", e); }
-    }
+  }
+  if (CBZ.atStart) CBZ.atStart(roofHouses);
+  {
+    let it = null;
+    CBZ.onUpdate(36.66, function (dt) {
+      if (g.mode !== "city") return;
+      if (!it) { if ((roofT -= dt) > 0) return; roofT = 0.5; it = roofHouses(); }
+      const t0 = performance.now();
+      try { do { if (it.next().done) { it = null; return; } } while (CBZ.cardUp || performance.now() - t0 < ROOF_MS); } catch (e) { it = null; console.warn("[roof houses]", e); }
+    });
   }
 
   /* THE TWO QUESTIONS A STAIR CORE ANSWERS, with nothing round them. Written inside the
@@ -2520,6 +2553,15 @@
     if (!b || !b.group || b._stairCoreFailed || coreOf(b)) return stairCore(lot, opts);          // (nothing is built)
     return intoTower(b, function () { return stairCore(lot, opts); });
   };
+  // a lift chase (or anything else reserved) inside the core would be walked
+  // through: never build over one — the plan avoids them, this is the proof
+  function coreBlocked(b, P) {
+    for (const r of (b.shaftRects || [])) {
+      if (r === P.rect) continue;
+      if (r.x0 < P.hole.x1 - 0.01 && r.x1 > P.hole.x0 + 0.01 && r.z0 < P.hole.z1 - 0.01 && r.z1 > P.hole.z0 + 0.01) return true;
+    }
+    return false;
+  }
   function stairCore(lot, opts) {
     opts = opts || {};
     const b = lot && lot.building;
@@ -2550,14 +2592,7 @@
       }
     }
     if (!P) { b._stairCoreFailed = true; return null; }
-    // a lift chase (or anything else reserved) inside the core would be walked
-    // through: never build over one — the plan avoids them, this is the proof
-    for (const r of (b.shaftRects || [])) {
-      if (r === P.rect) continue;
-      if (r.x0 < P.hole.x1 - 0.01 && r.x1 > P.hole.x0 + 0.01 && r.z0 < P.hole.z1 - 0.01 && r.z1 > P.hole.z0 + 0.01) {
-        b._stairCoreFailed = true; return null;
-      }
-    }
+    if (coreBlocked(b, P)) { b._stairCoreFailed = true; return null; }
 
     const side = P.side, D0 = P.D0, D1 = P.D1, L0 = P.L0, L1 = P.L1, latMid = P.latMid;
     const laneA0 = L0, laneA1 = latMid - side * CORE_SEAM / 2, laneB0 = latMid + side * CORE_SEAM / 2, laneB1 = L1;
@@ -2630,13 +2665,12 @@
     const roofY = tops[nFloors];
     const wallTop = roofAccess ? roofY + CORE_BULK_H : roofY - 0.012;      // (under the roof's own top, not level with it)
     // with roof access, every wall above the roof belongs to the STAIR HUT:
-    // its collider is laid here, its masonry drawn as one building below
-    const hutRuns = [], shaft = [];
+    // its collider is laid here, its masonry stands with the house (roofHouses)
+    const hutCols = [], shaft = [];
     function wall(d0, d1, l0, l1, y0, y1, los) {
       if (roofAccess && y1 > roofY + 0.01) {
         const h0 = Math.max(y0, roofY);
-        hutRuns.push([d0, d1, l0, l1, h0, y1]);
-        addSolid(d0, d1, l0, l1, h0, y1, null);
+        hutCols.push(addSolid(d0, d1, l0, l1, h0, y1, null));
         if (y0 >= roofY - 0.01) return null;
         y1 = roofY - 0.012;                 // (under the roof's own top, not level with it)
       }
@@ -2673,8 +2707,7 @@
         wall(D0 - 0.09, D0 + 0.09, dL0, latMid - side * ROOF_DOORHALF, roofY, roofY + CORE_DOORH);
         wall(D0 - 0.09, D0 + 0.09, latMid + side * ROOF_DOORHALF, dL1, roofY, roofY + CORE_DOORH);
       }
-      try { stairHut(b, P, hutRuns, { roofY: roofY, top: wallTop, D0: D0, D1: D1 + ow, L0: L0 - side * 0.09, L1: L1 + side * ow, latMid: latMid, side: side }); }
-      catch (e) { console.warn("[stair hut]", e); }
+      try { stairHut(b, P, roofY, hutCols); } catch (e) { console.warn("[stair hut]", e); }
       addPlat(D0 - 0.09, D1 + ow, L0 - side * 0.09, L1 + side * ow, wallTop + 0.02);
     }
 
@@ -2985,6 +3018,9 @@
      time somebody comes within LIFT_R of it: the same rig, the same pick. */
   const LIFT_MIN = 5, LIFT_R = 40;
   const liftTried = new WeakSet();
+  function tallLot(b) {
+    return !(b.park || b.abandoned || b.hangar || b.fuelStation || b.w == null || b.d == null) && Array.isArray(b.floorTops) && b.floorTops.length - 1 >= LIFT_MIN;
+  }
   function lazyLift(A, px, pz, reach) {
     if (!built) return;
     const ev = A.elevatorLots || [];
@@ -2993,8 +3029,7 @@
         const b = l && l.building;
         if (!b || !b.group || b.group.parent == null || b.lift || liftTried.has(b.group)) continue;
         if (CBZ.isBuildingDown && CBZ.isBuildingDown(l, b)) continue;
-        if (b.park || b.abandoned || b.hangar || b.fuelStation || b.w == null || b.d == null) continue;
-        if (!Array.isArray(b.floorTops) || b.floorTops.length - 1 < LIFT_MIN) continue;
+        if (!tallLot(b)) continue;
         const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
         if (Math.hypot(dx, dz) > reach || ev.indexOf(l) >= 0) continue;
         liftTried.add(b.group);
@@ -3171,7 +3206,7 @@
         if (el.b && el.b.group && el.b.group.children) {
           for (let k = 0; k < el.b.group.children.length; k++) {
             const ch = el.b.group.children[k];
-            if (ch && (ch.name === "lift-penthouse" || ch.name === "lift-roof-leafs" || ch.name === "stair-hut" || ch.name === "stair-hut-fittings" || ch.name === "stair-core" || ch.name === "fire-escape" || (ch.userData && ch.userData.liftRoof))) {
+            if (ch && (ch.name === "lift-roof-leafs" || ch.name === "stair-core" || ch.name === "fire-escape" || (ch.userData && ch.userData.liftRoof))) {
               ch.visible = false;
             }
           }
