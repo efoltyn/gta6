@@ -1774,7 +1774,8 @@
       !CBZ.player?.driving && !CBZ.player?._vehicle;
   }
   // whom they are after: an enemy, or somebody who was called to stop, heard it, and keeps going
-  function runaway() { if (MS.gateHostile) return MS.gateHostile; const ch = MS.challenge; return ch && ch.order && ch.heard && !ch.hostile && ch.orderT > -0.4 && ch.v > 1.2 && !ch.out ? ch.who : null; }
+  const onWire = () => !!(CBZ.arrest && CBZ.arrest.subduedWhy && CBZ.arrest.subduedWhy() === "tased");
+  function runaway() { if (MS.gateHostile) return MS.gateHostile; const ch = MS.challenge; if (ch && isPlayerBody(ch.who) && onWire()) return ch.who; return ch && ch.order && ch.heard && !ch.hostile && ch.orderT > -0.4 && ch.v > 1.2 && !ch.out ? ch.who : null; }
   function pickCatchers() {
     const h = runaway(), L = []; if (!h || !canPursue(h)) { for (let i = 0; i < MS.units.length; i++) MS.units[i].after = false; return; }
     for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i], q = u.ped; const ok = (u.role === "gate" || u.role === "patrol") && q && !fallen(q) && !((q._subornT || 0) > 0) && !q._order; if (!ok) { u.after = false; continue; } const d = hyp(q.pos.x, q.pos.z, h.pos.x, h.pos.z) * (u.after ? 0.6 : 1); if (d < 110) L.push({ u: u, d: d }); else u.after = false; }
@@ -1791,8 +1792,8 @@
      the man's shoulder: he stood beside him pulling both ways for six seconds, and then the man was
      up and gone (r40). His goal is where he stands. */
   function still(q) { stopTravel(q); release(q); disengage(q); q.state = "idle"; q.speed = 0; q.path = null; q.finalGoal = null; if (q.target && q.target.set) q.target.set(q.pos.x, 0, q.pos.z); }
-  // has anybody got him? (then the gate has nothing to say to him: a man who lies still under another is not "doing as he is told")
-  function inHands() { const g = CBZ.game, A = CBZ.arrest; return !!((g && g.busted) || (A && A.active && A.active())); }
+  // has anybody got him? (then the gate has nothing to say to him: a man who shakes on the end of a wire is not "doing as he is told")
+  function inHands() { const g = CBZ.game, A = CBZ.arrest; return onWire() || !!((g && g.busted) || (A && A.active && A.active())); }
   // true while he is after him
   function chase(u, dt) {
     if (!u.after) return false; const q = u.ped, h = runaway(); if (!h || !canPursue(h)) { u.after = false; return false; }
@@ -1802,7 +1803,7 @@
     /* THE TASER, and the cuffs while he shakes; if he puts his hands up, the cuffs without it. (They used to dive at him and lie on him.) */
     const AR = CBZ.arrest;
     if (AR && isPlayerBody(h)) {
-      const tased = !!(AR.subduedWhy && AR.subduedWhy() === "tased"), up = !!(CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()); u.taseT = (u.taseT || 0) - dt;
+      const tased = onWire(), up = !!(CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()); u.taseT = (u.taseT || 0) - dt;
       if ((tased || up) && d < 2.4 && CBZ.cityArrestTake) { let L = null; try { L = CBZ.cityArrestTake(q, { violent: !up, surrender: up }); } catch (e) {} if (L) { letGo(h, MS.sec.gate, true); return true; } }
       else if (!tased && !up && d < 5 && u.taseT <= 0 && AR.tase && !(AR.tasePending && AR.tasePending())) { u.taseT = 3; u.downT = 0.5; still(q); turnTo(q, yawTo(q, h.pos.x, h.pos.z), dt); try { AR.tase(q); } catch (e) {} return true; }
     }
