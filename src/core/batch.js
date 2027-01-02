@@ -310,7 +310,7 @@
       if (this._cbzMake !== undefined) this._cbzMake = this._cbzDelta = undefined;
       this._cbzArr = v;
       if (!this._cbzHeld && !this._cbzGO) return;
-      this._cbzZ = null; this._cbzGone = !v;
+      if (this._cbzWas) CBZ.held.drop(this); this._cbzGone = !v;             // (what lay packed for it is nobody's any more)
       if (v && this._cbzGO) GO.live.add(this); else GO.live.delete(this);
     },
   };

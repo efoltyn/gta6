@@ -35,13 +35,14 @@ C.held.after = (h, flag) => {
 atlas.onUpdate(atlas);
 C.held.after = after;
 assert.ok(holder);
+// The original bytes count as collected from the start, so the decoder must restore them.
+const Weak = globalThis.WeakRef; globalThis.WeakRef = class { deref() {} };
 for (let i = 0; i < 200 && !holder._cbzZ; i++) C.held.frame(1/60);
+globalThis.WeakRef = Weak;
 assert.ok(holder._cbzZ);
-const packed = holder._cbzZ.z;
+const packed = C.held.size(holder)[1];
 assert.equal(holder._cbzArr, null);
 assert.ok(Object.getOwnPropertyDescriptor(bake, 'data').get);
-// Simulate collection of the original bytes so the decoder must restore them.
-holder._cbzZ.r = { deref: () => undefined };
 assert.deepEqual(new Uint8Array(bake.data.buffer), new Uint8Array(expected.buffer));
 assert.equal(bake.data, atlas.image.data);
 assert.deepEqual(errors, []);
