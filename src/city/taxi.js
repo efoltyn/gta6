@@ -393,8 +393,10 @@
   let dry = 0, acc = 0, lampAcc = 0;
   C.onUpdate(36.62, function (dt) {
     dt = Math.min(dt || 0, 0.1); clock += dt; if (g.mode !== "city" || !P() || g.state !== "playing") return;
-    // he has got into one that stood there (at the lights, in the rank): it is his
-    if (!S && P().driving && P()._vehicle && isCab(P()._vehicle) && C.cityPaxNpcRide && C.cityPaxNpcRide(P()._vehicle)) { const c = P()._vehicle; S = { car: c, phase: "wait", t: 0, moved: 0, out: true, lit: false, aboard: false, price: 0, paid: false, run: 0, at: { x: 0, z: 0 }, was: { persist: c._persist, baseV: c.baseV } }; c._persist = true; c._cab = S; c.onStopAsked = stopAsked; }
+    // he has got into one that stood there (at the lights, in the rank): it is his. (Not when his own people have laid him on the back
+    // seat of it: city/rescue.js. The cab drove off for the fare, over the man who was walking round to the wheel)
+    const rj = C.cityRescue && C.cityRescue.job ? C.cityRescue.job() : null;
+    if (!S && !(rj && rj.car === P()._vehicle) && P().driving && P()._vehicle && isCab(P()._vehicle) && C.cityPaxNpcRide && C.cityPaxNpcRide(P()._vehicle)) { const c = P()._vehicle; S = { car: c, phase: "wait", t: 0, moved: 0, out: true, lit: false, aboard: false, price: 0, paid: false, run: 0, at: { x: 0, z: 0 }, was: { persist: c._persist, baseV: c.baseV } }; c._persist = true; c._cab = S; c.onStopAsked = stopAsked; }
     if (S) step(dt); try { bring(dt); } catch (e) { if (!bring.e) { bring.e = true; console.error("[taxi] bring", e); } B = null; } if ((acc += dt) > 1.1) { fleet(acc); acc = 0; }
     if ((lampAcc += dt) > 0.4) { const gone = lampAcc; lampAcc = 0; const L = C.cityCars || [], q = C.camera && C.camera.position; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!isCab(c) || c.dead || c._deferred || !q || hyp(c.pos.x - q.x, c.pos.z - q.z) > 130) continue; lamp(c, free(c)); if (!S || S.car !== c) { if (c._cabTick) blink(c, 0); } meterFace(c, gone); } }
   });

@@ -1172,6 +1172,7 @@
     const door = lot.building.door, step = hospitalStep(lot);
     return { lot: lot, door: door, step: step, d: Math.hypot(door.x - x, door.z - z) };
   };
+  CBZ.cityLotStep = hospitalStep;              // (the same spot outside any other building's door)
   CBZ.cityHospitalBill = hospitalBill;
   CBZ.cityPlayerMended = mended;
   // facing along/toward the nearest road centre-line (the fallback when

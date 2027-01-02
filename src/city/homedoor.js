@@ -92,13 +92,20 @@
     for (const k in S.floors) { const L = S.floors[k].info && S.floors[k].info.units; if (L) for (const U of L) if (U && U.playerTenant && U.plan && U.plan.F) return U; }
     return null;
   }
+  // is that spot in the unit: between its own walls, on its own floor
+  const within = function (U, d) { const ox = d.ox || 0, oz = d.oz || 0, gy = d.floorY; return function (q) { const y = q.y || 0; return y > gy - 0.8 && y < gy + 2.8 && q.x > U.x0 + ox - 0.05 && q.x < U.x1 + ox + 0.05 && q.z > U.z0 + oz - 0.05 && q.z < U.z1 + oz + 0.05; }; };
+  // the same for the flat behind any door of a block (null: that door has no flat of its own)
+  function behindDoor(b, d) {
+    const S = b && d && CBZ.fitoutSiteOf ? CBZ.fitoutSiteOf(b) : null; if (!S || !S.floors) return null;
+    for (const k in S.floors) { const L = S.floors[k].info && S.floors[k].info.units; if (L) for (const U of L) if (U && U.id === d.id && isFinite(U.x0) && Math.abs(U.y - d.floorY) < 1.4) return within(U, d); }
+    return null;
+  }
   function tenant(lot) {
     const U = tenantUnit(lot), b = lot && lot.building; if (!U || !CBZ.cityUnitDoors) return null;
     const d = CBZ.cityUnitDoors.on(b, U.y, 1).filter(function (q) { return q.id === U.id; })[0]; if (!d) return null; if (U._night && U._night.door === d) return U._night;
     const pl = U.plan, F = pl.F, ox = d.ox || 0, oz = d.oz || 0, W = function (p) { return { x: p.x + ox, z: p.z + oz }; }, o = W(F.P(0, 0)), gy = d.floorY, L = pl.living || { d0: 1.5, d1: Math.max(3, F.D - 1) };
     const look = [W(F.P((L.d0 + L.d1) / 2, 0))]; if (pl.bed && pl.kind === "onebed") look.push(W(pl.bed)); if (pl.bath) look.push(W(F.P((pl.bath.d0 + pl.bath.d1) / 2, (pl.bath.tWall + pl.bath.tEdge) / 2)));
-    return (U._night = framed({ lot: lot, label: U.label, x: o.x, z: o.z, nx: -U.inX, nz: -U.inZ, gy: gy, door: d, look: look,
-      inside: function (q) { const y = q.y || 0; return y > gy - 0.8 && y < gy + 2.8 && q.x > U.x0 + ox - 0.05 && q.x < U.x1 + ox + 0.05 && q.z > U.z0 + oz - 0.05 && q.z < U.z1 + oz + 0.05; } }));
+    return (U._night = framed({ lot: lot, label: U.label, x: o.x, z: o.z, nx: -U.inX, nz: -U.inZ, gy: gy, door: d, look: look, inside: within(U, d) }));
   }
   function unit(lot) { const u = mine(lot) && lot.building && lot.building._flat ? lot.building._flat.unit : null; return u || tenantUnit(lot); }
   const lots = function () { const A = CBZ.city && CBZ.city.arena; return A ? (A.homeLots || []).concat(A.lots || []) : []; };
@@ -133,5 +140,5 @@
   }
   // somebody came through it: the bolt is torn out, a steel door hangs from its frame
   function broken(lot) { const k = lot && keyOf(lot); if (k && locks()[k]) { delete locks()[k]; save(); } }
-  CBZ.cityHomeDoor = { room: room, unit: unit, storey: storey, level: level, offer: offer, fit: fit, broken: broken, lotOf: lotOf, word: function (d) { const lot = lotOf(d); return lot ? ["", "Deadbolt", "Steel door"][level(lot)] : ""; } };
+  CBZ.cityHomeDoor = { room: room, behind: behindDoor, unit: unit, storey: storey, level: level, offer: offer, fit: fit, broken: broken, lotOf: lotOf, word: function (d) { const lot = lotOf(d); return lot ? ["", "Deadbolt", "Steel door"][level(lot)] : ""; } };
 })();

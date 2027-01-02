@@ -1797,6 +1797,7 @@
      pelvis rolls from the front of the shoulder to the back of it, and his
      torso ends hanging down the carrier's back. lk 0..1 walks that path (a
      set-down walks it backwards). */
+  const ANY_WALL = { any: true };
   function placeCarry(S, o, lk) {
     const C = (VP() && VP().CARRY) || { pitch: 1.6, back: 0.24 };
     o.lz = S.work; o.lx = 0; o.pitch = S.phase === "contact" ? 0.08 * smooth(S.k) : 0;
@@ -3496,6 +3497,13 @@
       if (o.anchor && o.anchorK > 0) { _holdO.feet = lerp(0.42, -0.2, o.anchorK); _holdO.height = lerp(1.7, 0.3, o.anchorK); }
       _holdO.clear = !o.anchor && !o.ground;
       CBZ.bodyMove(_R, x - T.pos.x, 0, z - T.pos.z, _holdO);
+      // (ON A SHOULDER his place is a metre ahead of the carrier's feet, and round a door post that metre stayed outside: he slid on into the
+      // flat next door, and the wall between kept him there and held the carrier against it. With a wall between the two he is brought
+      // from the carrier's side instead)
+      if (o.anchor && o.anchorK > 0.5 && CBZ.rayColliders && CBZ.rayColliders(A.pos.x, y, A.pos.z, _R.x - A.pos.x, 0, _R.z - A.pos.z, 1, null, ANY_WALL)) {
+        _R.set(A.pos.x, y, A.pos.z);
+        CBZ.bodyMove(_R, x - A.pos.x, 0, z - A.pos.z, _holdO);
+      }
       const ddx = _R.x - x, ddz = _R.z - z;
       if (Math.abs(ddx) + Math.abs(ddz) > 1e-4) {
         x = _R.x; z = _R.z;
@@ -4161,7 +4169,10 @@
   V.context = context;
   V.start = start;
   V.release = release;
-  V.sessionOf = sessionOf; V.owns = owns;
+  V.sessionOf = sessionOf;
+  /* (and while V.walk takes him somewhere with somebody in his hands: his own errand stepped the same legs in the same
+     picture, every turn began again from rest, and he carried you down a hall sideways at twenty degrees a second) */
+  V.owns = function (a) { const S = a && a._verbS; return owns(a) || !!S && !S.done && S.a === a && S.phase === "hold" && (CBZ.now || 0) - (S.walkAt || -1e9) < 90; };
   V.punchHold = punchHold;
   V.holding = holding;
   V.deed = deed;
@@ -4178,6 +4189,7 @@
     if (!S || S.done || !(dt > 0)) return 0;
     const A = body(S.a);
     if (!A.pos) return 0;
+    S.walkAt = CBZ.now || 0;
     const d = Math.hypot(gx - A.pos.x, gz - A.pos.z);
     if (d < 0.05) return 0;
     stepTo(S, A, S.a, gx, gz, face == null ? Math.atan2(gx - A.pos.x, gz - A.pos.z) : face, speed || 1.4, dt);

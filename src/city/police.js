@@ -4843,7 +4843,7 @@
         // re-confirm, the chopper beam as a "painted" sighting, and the brain's
         // memory.see() stamped on every confirmed look.
         const painted = isPlayer && CBZ.cityChopperPaints && CBZ.cityChopperPaints();
-        _losO.painted = painted; _losO.targetY = (tgt.pos.y || 0) + (isPlayer ? 1.55 : 1.3); _losO.rng = rng; _losO.target = tgt;
+        _losO.painted = painted; _losO.targetY = CBZ.chestY(tgt); _losO.rng = rng; _losO.target = tgt;
         const losRes = AT.updateLOS(c, tx, tz, dt, _losO);
         if (isPlayer && losRes.sees) g.cityLastKnown = { x: tx, z: tz, t: CBZ.now };
         if (losRes.justLost) {
