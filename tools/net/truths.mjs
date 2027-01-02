@@ -237,7 +237,11 @@ export const truths = [
     must(Array.isArray(took), took); const ok = await W.until(B, his.replace("return p &&", "const q = p &&") + `; return q && q.gun && q.hand && q.worn ? q : null`, 8000, nid); must(ok, "seen: " + JSON.stringify(await W.ask(B, his, nid)) + ", took " + took);
     must(ok.gun === took[2] && ok.kit.includes(took[3]), "he took " + took + ", seen " + JSON.stringify(ok));
     must(await W.until(B, "C.whArmoury.state().slots.filter((s) => V.includes(s.id)).every((s) => s.gone)", 4000, took), "they still hang on the guest's wall");
-    return "a " + ok.gun + " and a " + took[3] + ", off both walls, on him for both";
+    // and held the same: where the gun is, from his feet, on both pages
+    await W.wait(1500); const held = (who) => `const p = ${who}, w = p && p._weaponProp; if (!w) return null; p.group.updateWorldMatrix(true, true); const g = w.getWorldPosition(new THREE.Vector3()); p.group.worldToLocal(g); return [g.x, g.y, g.z]`;
+    const h = [await W.ask(A, held("window.__arm")), await W.ask(B, held("C.netPuppetByNid(V)"), nid)], off = h[0] && h[1] ? Math.hypot(...h[0].map((v, i) => v - h[1][i])) : 9;
+    must(off < 0.2, "the gun is " + off.toFixed(2) + " m from where the host has it: " + JSON.stringify(h));
+    return "a " + ok.gun + " and a " + took[3] + ", off both walls, on him for both, the gun in the same place to " + Math.round(off * 100) + " cm";
   } },
 ];
 
