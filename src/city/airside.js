@@ -669,7 +669,6 @@
             if (!rec || !rec.group) continue;
             rec.group.userData.airsideKerb = true;
             rec.group.userData.dynamic = true;
-            if (rec._occDriver) rec._occDriver.visible = true;
             const wheels = [];
             rec.group.traverse(function (o) { if (o.userData && o.userData.playerWheel) wheels.push(o); });
             V.push({

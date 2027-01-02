@@ -2659,7 +2659,7 @@
         variant: variant,
         blob: null, ped: null, spawned: false, react: null, armed: null,
       };
-      if (attachedRider(c, S.id)) continue;
+      if (SEATS().bodyIn(c, S.id)) continue;
       seats.push(st);
       SEATS().claim(c, S.id, { kind: "npc", ref: null, ambient: st });
     }
@@ -2721,10 +2721,10 @@
     const s = Math.max(0.55, Math.min(1.0, (ci.eye.y - ci.cushionY) / 0.83));
     c._occFrame = { fit: s, halfW: Math.max(0.7, (ci.w || 1.8) * 0.5) };
     const occ = occDecide(c);
-    // (nobody sits in a parked car: who would is made when he is wanted, syncOccupants. 60 to 130 ms a car)
-    c._occUnmade = bornParked && !bornSeated;
+    // (nobody sits in a car nobody drives: who would is made when he is wanted, syncOccupants. 60 to 130 ms a car)
+    c._occUnmade = bornParked ? !bornSeated : !occWanted(c);
     if (!c._occUnmade) for (const st of occ.seats) seatBody(c, st);
-    syncOccupants(c);
+    syncOccupants(c, true);
   }
   CBZ.cityOccGeo = occGeo; CBZ.cityOccMat = occMat;      // (tools/frontier-mid-cars.mjs takes the seated people from here)
   /* WHO IS SEEN IN A CAR WITHOUT ITS BODY: [seat, his name in occGeo], of these seats (carinstances.js carForms). The same
@@ -2761,14 +2761,8 @@
   // there got a real driver before anybody could say it was parked, he counted as
   // its driver from then on, and nobody could take the car (cityAddParkedCar).
   let bornParked = false, bornSeated = false;      // (seated: parked by the book, and somebody is seen in it all the same, airside.js)
-  function occWanted(c) {
-    if (bornParked) return false;
-    // _crewIn: a police unit's officers stay in their seats while police.js
-    // steers or brakes the car off the lane AI (a chase, a stop)
-    // _leaving: nobody drives it any more (he was shot, it is a wreck) and those in
-    // it have not got out yet. They sat in it the moment before, and sit there still.
-    return !!(c && !c.player && !c.dead && (c.ai || c.npcDriver || c._crewIn || c._leaving));
-  }
+  // (the painted crew is in its car: city/carseats.js has the rule, for the glass and for everybody who asks who sits there)
+  function occWanted(c) { return !bornParked && !!SEATS() && SEATS().crewed(c); }
 
   /* ---- REAL BODIES IN THE SEATS ------------------------------------------
      Near the player a seat stops being a blob and becomes a person. The body
@@ -2812,15 +2806,6 @@
   function seatFrame(c) {
     const grp = c && c.group;
     return grp ? ((grp.userData && grp.userData.carVisual) || grp) : null;
-  }
-  // Boarding and scripted crews hold their seats outside c.occ. A hidden
-  // SWAT officer or car thief still needs his painted stand-in. Only a
-  // rider physically attached to this cabin can take its place.
-  function attachedRider(c, slot) {
-    const p = c.seatOcc?.[slot]?.ref || (slot === "driver" && c.npcDriver);
-    if (!p || !p._npcAttached || !p.group || (p.group.parent !== c.group && p.group.parent !== seatFrame(c))) return null;
-    const id = p._npcAttached.anchor?.carSeat;
-    return !id || id === slot ? p : null;
   }
   // Distant cars start as an empty group. Refit anyone seated on that
   // temporary frame once the actual floor, wheel and suspension exist.
@@ -2906,7 +2891,7 @@
   const remoteCabin = c => !!(c._netNid || c._netCar);
   // (calm: nobody has touched the car. He is dressed in pieces and stays the painted one behind the glass until he is ready)
   function occPromoteSeat(c, seat, calm) {
-    if (seat.ped || !CBZ.npcLife || remoteCabin(c) || attachedRider(c, seat.slot)) return false;
+    if (seat.ped || !CBZ.npcLife || remoteCabin(c) || SEATS().bodyIn(c, seat.slot)) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
     // emergency units, armored trucks, or crew-owned vehicles — and never
     // overwrite a driver seat already owned by an external driver (SWAT/cab/etc.).
@@ -2993,7 +2978,7 @@
       // reads a vacated seat as an unfilled one and hands it a brand-new body —
       // measured: a car jacked once quietly refilled itself, 29 promotions
       // against 10 jacks, and the rig budget went to 12 cars against a cap of 3.
-      if (st.ped || st.gone) continue;
+      if (st.ped || !SEATS().there(c, st)) continue;
       if (occPromoteSeat(c, st, !all)) { n++; if (!all) break; }   // one seat per tick unless forced
     }
     if (!all && !n) c._occTryT = t + 420;
@@ -3042,7 +3027,7 @@
       const p = st.ped; if (!p) continue;
       if (p.dead && (p.culled || p.collected)) { seatLeft(c, st, p); continue; }              // (the morgue has had him: an empty seat)
       if (hurtStays(c, p)) { left++; continue; }
-      if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.armoredGuard || p.kind === "cop" || p._job || p._ride || p.recruited || st.frozen) { left++; continue; }
+      if (p.dead || p.hostage || p._dbRole || p._njCarjack || p._inUnitSeat || p.armoredGuard || p.kind === "cop" || p._job || p._ride || p.recruited || st.frozen) { left++; continue; }
       try {
         if (st.spawned && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
         else if (CBZ.npcLife.release) { CBZ.npcLife.release(p, { state: "walk" }); occHome(p); }
@@ -3087,19 +3072,21 @@
     const cur = p.char.driveSteer || 0;
     p.char.driveSteer = cur + (target - cur) * 0.18;
   }
-  function syncOccupants(c) {
+  // (fresh: it is being built. Whoever makes one says in the next line whether anybody drives it: a real driver sat in a car meant to be empty)
+  function syncOccupants(c, fresh) {
     if (c._bk === "motorcycle") {
       const rider = c.group?.userData?.carVisual?.userData?.leanRider;
       if (rider) rider.visible = !!(c.player || (c.npcDriver && !c.npcDriver.dead));
     }
     // Scripted drivers (including the motorcade) have no traffic seat record.
-    const driver = c.npcDriver && attachedRider(c, "driver");
+    const S = SEATS(), driver = c.npcDriver && c.npcDriver._npcAttached && S.bodyIn(c, "driver");
     if (driver) syncDriver(c, driver);
     if (!c._occDriver && !(c.occ && c.occ.seats.length)) return;
     const on = occWanted(c);
+    if (on && c._occUnmade) { c._occUnmade = false; if (c.occ) for (const st of c.occ.seats) if (!st.blob && !st.gone) seatBody(c, st); }
     if (!c.occ) {                                     // legacy path
-      if (c._occDriver) c._occDriver.visible = on && !attachedRider(c, "driver");
-      if (c._occPass) c._occPass.visible = on && !attachedRider(c, "shotgun");
+      if (c._occDriver) c._occDriver.visible = on && !S.bodyIn(c, "driver");
+      if (c._occPass) c._occPass.visible = on && !S.bodyIn(c, "shotgun");
       return;
     }
     const seats = c.occ.seats;
@@ -3108,7 +3095,7 @@
       const st = seats[i];
       if (st.ped) { if (st.ped.dead) dead++; else alive++; }
       if (st.ped && st.ped.dead && (st.ped.culled || st.ped.collected)) { seatLeft(c, st, st.ped); continue; }
-      const p = st.ped || (on && attachedRider(c, st.slot));
+      const in_ = !bornParked && S.there(c, st), p = st.ped || (in_ && S.bodyIn(c, st.slot));
       if (p && p !== driver && st.slot === "driver") syncDriver(c, p);
       // a promoted seat shows its rig, not its blob; a seat somebody LEFT is
       // empty for good — the fact changed, so the glass must change with it.
@@ -3119,13 +3106,12 @@
         p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
         CBZ.npcLife?.syncAttached?.(p, .25);
       }
-      const want = (on || c._burntIn) && !st.gone && (!p || !!(!p.dead && p._spawnHidden && !p.group?.visible));
-      if (want && on && !st.blob && c._occUnmade) seatBody(c, st);
+      const want = in_ && (!p || !!(!p.dead && p._spawnHidden && !p.group?.visible));
       if (!st.blob) continue;
       if (st.blob.visible !== want) st.blob.visible = want;
     }
     if (dead && !alive && c._occRigged) occDeadN++;
-    if (!on || remoteCabin(c)) return;
+    if (!on || fresh === true || remoteCabin(c)) return;
     // PROMOTION / DEMOTION. One seat per car per tick, bounded car count.
     const cm = CBZ.camera && CBZ.camera.position; if (!cm) return;
     const dx = c.pos.x - cm.x, dz = c.pos.z - cm.z, d2 = dx * dx + dz * dz;
@@ -5307,7 +5293,7 @@
     bornParked = true; bornSeated = !!opts.seated;
     try { c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined); } finally { bornParked = bornSeated = false; }
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;
-    c._persist = true; c._propParked = true; c._arenaRoot = root;
+    c._persist = true; c._propParked = true; c._arenaRoot = root; if (opts.seated) c._crewIn = true;      // (somebody steers it for its crew: airside.js)
     c._home = { x: x, z: z };             // where its owner left it (city/carthings.js: the same place, the same things in it)
     const dress = function (cc) {
       if (opts.color != null && cc.group) {
@@ -5473,6 +5459,7 @@
     if (car.npcDriver && car.npcDriver !== ped) ejectNpcDriver(car);
     if (!rejoinRoad(car, o && o.pad)) return false;
     if (CBZ.carBomb.start(car)) return false;
+    if (!emptySeat(car, "driver")) return false;
     car.npcDriver = ped; car.ai = true; car.stolen = true; car.reckless = true;
     car.abandoned = false; car._playerLeft = false; car.wreckT = 0; car._jackDone = false;
     car.driver = car.driver || { aggr: 0.2 };
@@ -5482,8 +5469,9 @@
     // Autonomous carjackers still create general traffic chaos without
     // magically knowing to target the player.
     car.roadRageTarget = target && target.pos ? target : null; car.roadRageT = car.roadRageTarget ? 12 : 0;
-    if (CBZ.carSeats) { CBZ.carSeats.release(car, "driver"); CBZ.carSeats.claim(car, "driver", { kind: "npc", ref: ped }); }
-    ped.inCar = car; ped.group.visible = false; ped.controlled = true;
+    // (he himself at the wheel. His rig was hidden and the car's painted driver stood in for him, another man; and in a car its people had got out of, nobody)
+    if (!CBZ.carOccupancySeat(car, "driver", ped)) { if (CBZ.carSeats) { CBZ.carSeats.release(car, "driver"); CBZ.carSeats.claim(car, "driver", { kind: "npc", ref: ped }); } ped.group.visible = false; }
+    ped.inCar = car; ped.controlled = true;
     ped._njCarjack = true;                        // whose eject decrements the cap
     npcDrivers++;
     return true;
@@ -5626,7 +5614,8 @@
     seat.ped = null; seat.spawned = false; seat.frozen = false;
     seat.gone = true;                                   // THE SEAT IS EMPTY NOW
     if (seat.blob) seat.blob.visible = false;
-    if (c.npcDriver === p && c._occOwnsDriver) { c.npcDriver = null; c._occOwnsDriver = false; }
+    if (c.npcDriver === p) { c.npcDriver = null; c._occOwnsDriver = false; }      // (whoever had put him there: he does not drive it from the road)
+    p._inUnitSeat = null;
     if (c.occ) c.occ.rigs = Math.max(0, c.occ.rigs - 1);
     // AN EMPTY CAR IS NOT A RIGGED CAR. The rig budget is a live count of cars
     // holding real bodies; a car everybody has climbed out of must give its
@@ -5797,18 +5786,20 @@
      or goes out (peds.js cityKillPed, carSeatDown): he is put in the record, in his
      own body, dressed and drawn. False: nothing to sit in (a bike, a boat), or he
      is on his way through the door. */
+  function noThief(p) { if (p._njCarjack) { p._njCarjack = false; npcDrivers = Math.max(0, npcDrivers - 1); } }
   CBZ.carKeepSeat = function (p) {
     const c = p && p.inCar; if (!c || !c.group || !c.group.parent || !p.group) return false;
     const held = occCorpseStays(c, p);
     if (!held) {
       if (c.dead || c._deferred || c._shed || remoteCabin(c) || !c._occFrame) return false;
-      const A = p._npcAttached; let id = "driver";
-      if (A) { id = A.anchor && A.anchor.carSeat; if (!id || (p.group.parent !== c.group && p.group.parent !== seatFrame(c))) return false; }
-      else if (c.player || c.npcDriver !== p || (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p))) return false;
-      if (!CBZ.carOccupancySeat(c, id, p)) return false;
-      if (!c._occRigged) { c._occRigged = true; occRigCars++; }
-      if (p._njCarjack) { p._njCarjack = false; npcDrivers = Math.max(0, npcDrivers - 1); }
+      if (p._npcAttached) { const id = SEATS() && SEATS().seatOf(c, p); if (!id || !writeDown(c, id, p)) return false; }
+      else {
+        if (c.player || c.npcDriver !== p || (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p))) return false;
+        if (!CBZ.carOccupancySeat(c, "driver", p)) return false;
+        if (!c._occRigged) { c._occRigged = true; occRigCars++; }
+      }
     }
+    noThief(p);
     if (p._tailorJ && !p._tailorJ.done && p._tailorJ.finish) p._tailorJ.finish();          // (what he still had to put on he never would: dead he is not dressed)
     p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
     if (p._occSeat.blob) p._occSeat.blob.visible = false;
@@ -5842,11 +5833,6 @@
   function turnOut(c) {
     if (!c || !c.occ || !c.group || !c.group.parent) return;
     for (const st of c.occ.seats.slice()) { const p = st.ped; if (!p || !p.dead) continue; if (p.culled || p.collected) seatLeft(c, st, p); else occDragCorpse(c, st); }
-  }
-  function occCorpseIn(c) {
-    if (!c || !c.occ) return false;
-    for (let i = 0; i < c.occ.seats.length; i++) { const p = c.occ.seats[i].ped; if (p && p.dead) return true; }
-    return false;
   }
   /* DRAGGED OUT. Nobody climbs out of a seat dead: the body is unhooked
      where it sits, set in the open door, and goes out of it limp (the verlet
@@ -5927,37 +5913,26 @@
         return 1;
       }
     }
-    // a corpse at the wheel of a dead car: drag it out, nobody else reacts
-    if (!occWanted(c) && !c.npcDriver && c.occ && occCorpseIn(c)) {
-      let n = 0;
-      for (let i = 0; i < c.occ.seats.length; i++) {
-        const st = c.occ.seats[i];
-        if (st.slot === "driver" && st.ped && st.ped.dead && occDragCorpse(c, st)) n++;
-      }
-      return n;
-    }
-    // A PARKED CAR HAS NOBODY IN IT. The seat record is decided at build time
-    // for every car (it is a fact about the vehicle, not about this frame);
-    // `occWanted` is the one query for whether that crew is aboard RIGHT NOW,
-    // and it is the same query the glass reads, so the two cannot disagree.
-    if (!occWanted(c) && !c.npcDriver) return 0;
-    if (!occOn() || !c.occ || CBZ.CONFIG.JACK_REACTIONS === false) {
-      if (c.npcDriver) {
-        notePulledDriver(victims, c.npcDriver);
-        ejectNpcDriver(c, true);
-      }
-      return 0;
-    }
-    // WHAT YOU SAW IS WHAT GETS OUT. Force every decided seat to a real body
-    // before anybody reacts — a blob cannot draw a gun or remember you.
-    occPromote(c, true);
-    const seats = c.occ.seats;
+    // WHO IS IN IT is the seats' own answer (city/carseats.js): the one the glass shows, the door's words say and the hand gets hold of.
+    if (!SEATS()) return 0;
+    const who = atWheel(c), L = (c.occ && c.occ.seats) || [];
+    // (nobody at the wheel, and it is nobody's car on the road: whoever sits beside it came with you, or waits for somebody. It is no jack)
+    if (!who && !occWanted(c)) return 0;
+    if (!occOn() || CBZ.CONFIG.JACK_REACTIONS === false) { if (who) takeOut(c, "driver", victims); return 0; }
+    // WHAT YOU SAW IS WHAT GETS OUT. Every painted one becomes a real body before anybody answers: a blob cannot draw a gun or remember you.
+    for (const st of L.slice()) if (!st.ped && SEATS().there(c, st)) CBZ.carSeatTake(c, st);
+    atHome(c);
+    // officers answer as officers (city/police.js); one who is dead or out cold at the wheel is lifted out first
+    { const p = atWheel(c); if (p && p !== "ambient" && (p.dead || p.ko > 0) && occServiceRole(c)) takeOut(c, "driver", victims); }
+    if (CBZ.cityPoliceCrewPulled && CBZ.cityPoliceCrewPulled(c, by, victims)) { c.occ && (c.occ.jacked = true); occStat.jacks++; return 1; }
+    const seats = (c.occ && c.occ.seats) || [];
     let n = 0, driverKind = null;
     // the driver answers first; his crew read his answer before they choose.
     for (let i = 0; i < seats.length; i++) {
-      if (seats[i].slot !== "driver" || !seats[i].ped) continue;
+      if (seats[i].slot !== "driver" || !seats[i].ped || atWheel(c) !== seats[i].ped) continue;
       if (seats[i].ped.dead) { occDragCorpse(c, seats[i]); continue; }
-      // A painted driver may have become a person only in occPromote above.
+      if (seats[i].ped.ko > 0) { notePulledDriver(victims, seats[i].ped); occStepOut(c, seats[i], { victim: true, fast: true }); n++; continue; }      // (out cold he answers nothing: he is lifted out)
+      // A painted driver may have become a person only just above.
       // Report him before occApply releases the seat. Passengers react on their own.
       notePulledDriver(victims, seats[i].ped);
       driverKind = occReact(c, seats[i], by, null);
@@ -5965,12 +5940,12 @@
     }
     for (let i = 0; i < seats.length; i++) {
       const st = seats[i];
-      if (st.slot === "driver" || !st.ped || st.ped.dead) continue;
+      if (st.slot === "driver" || !st.ped || st.ped.dead || st.ped.ko > 0 || SEATS().sitter(c, st.slot) !== st.ped) continue;
       const k = occReact(c, st, by, driverKind);
       occApply(c, st, k, by); n++;
     }
-    // a driver nobody decided for (a carjacker's own body, a scripted rider)
-    if (c.npcDriver) legacyEject(c, true, victims);
+    // whoever is still at the wheel has no record of the traffic's (a cab's driver, a scripted one): out he comes all the same
+    if (atWheel(c)) takeOut(c, "driver", victims);
     if (n) {
       c.occ.jacked = true; occStat.jacks++;
       c._occJackX = c.pos.x; c._occJackZ = c.pos.z;
@@ -5998,7 +5973,7 @@
   const _bailThreat = { pos: { x: 0, z: 0 }, armed: false };
   function occBail(c, tx, tz) {
     if (!c || !c.occ || !occOn() || !occWanted(c) || CBZ.CONFIG.JACK_REACTIONS === false) return 0;
-    if (c.npcDriver && !c._occOwnsDriver) return 0;       // a carjacker is not a commuter
+    if (c.npcDriver && (!c._occOwnsDriver || c.npcDriver._njCarjack)) return 0;       // a carjacker is not a commuter
     occPromote(c, true);
     _bailThreat.pos.x = tx; _bailThreat.pos.z = tz;
     let ran = 0;
@@ -6028,14 +6003,18 @@
     return ran;
   }
 
-  function legacyEject(car, pulled, victims) {
-    const ped = car.npcDriver; if (!ped) return;
+  function legacyEject(car, pulled, victims, who) {
+    const ped = who || car.npcDriver; if (!ped) return;
     notePulledDriver(victims, ped);
+    noThief(ped); ped._swatPassenger = null; ped._swatDriver = false;
+    if (car.npcDriver === ped) { car.npcDriver = null; car._occOwnsDriver = false; }
+    const own = ped._occCar === car && ped._occSeat && ped._occSeat.ped === ped ? ped._occSeat : null;
+    if (own) { if (ped.dead) occDragCorpse(car, own); else occStepOut(car, own, { victim: !!pulled, fast: !!pulled }); return; }
+    const id = (CBZ.carSeats && CBZ.carSeats.seatOf(car, ped)) || "driver", S = CBZ.carSeats && CBZ.carSeats.seat(car, id);
+    if (ped.dead && ped._npcAttached) { const st = writeDown(car, id, ped); if (st) { occDragCorpse(car, st); return; } }
     CBZ.carSeats?.releaseRef?.(car, ped);
-    car.npcDriver = null; car._occOwnsDriver = false;
-    if (ped._njCarjack) { ped._njCarjack = false; npcDrivers = Math.max(0, npcDrivers - 1); }
     ped.inCar = null; ped.controlled = false;
-    const spot = occDoorSpot(car, 1, 0, null, "driver");
+    const spot = occDoorSpot(car, S && S.side < 0 ? -1 : 1, S ? S.row : 0, null, id);
     const gy = doorGround(car, spot.x, spot.z), attached = !!ped._npcAttached;
     if (attached && CBZ.cityUnseat) {
       try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
@@ -6044,25 +6023,40 @@
       if (ped.group) { ped.group.position.copy(ped.pos); ped.group.visible = !ped._spawnHidden; }
       if (ped.target && ped.target.copy) ped.target.copy(ped.pos);
     }
-    // An NPC thief owns a seat but hides his street rig instead of attaching it.
-    // Let that same person come out of the cabin when someone takes it back.
+    // whoever held his seat by a record of his own (boarding.js) does not hold it now
+    if (ped._cbzSeat && ped._cbzSeat.veh === car) { const k = car._cbzCrew; if (k && k[ped._cbzSeat.id] === ped) k[ped._cbzSeat.id] = null; ped._cbzSeat = null; }
+    // A man whose rig was hidden while the painted one was shown for him comes out of the cabin himself.
     if ((attached || pulled) && !ped.dead && CBZ.boardingAlight) {
       try {
         if (ped._spawnHidden) ped._tailorJ?.finish?.();
-        CBZ.boardingAlight(ped, car, "driver", { fast: true, victim: true, leaveOpen: true, exit: { x: spot.x, z: spot.z, y: gy } });
+        CBZ.boardingAlight(ped, car, id, { fast: true, victim: true, leaveOpen: true, exit: { x: spot.x, z: spot.z, y: gy } });
       } catch (e) {}
     }
     if (!ped.dead) ped.pause = Math.max(ped.pause || 0, 0.4);
   }
-  function ejectNpcDriver(car, pulled) {
-    // a seated occupant leaves through the seat record so the fact stays true
-    if (car.occ && car._occOwnsDriver && car.npcDriver) {
-      const seats = car.occ.seats;
-      for (let i = 0; i < seats.length; i++) {
-        if (seats[i].ped === car.npcDriver) { occStepOut(car, seats[i], { victim: !!pulled, fast: !!pulled }); return; }
-      }
-    }
-    legacyEject(car, pulled);
+  const ejectNpcDriver = function (car, pulled) { legacyEject(car, pulled); };
+  // who is at the wheel now: his body, "ambient" (painted), or null. (You are not)
+  function atWheel(c) { const p = SEATS() ? SEATS().sitter(c, "driver") : c.npcDriver; return p === "player" ? null : p; }
+  // the man at the wheel whom a script hung there (a cab's, a commuter) answers like any other driver. (One of your own does not: he only gets out)
+  function atHome(c) { const p = atWheel(c); if (p && p !== "ambient" && p._npcAttached && !p._occSeat && !p._cbzSeat && !p.companion && !p.recruited && !p.isPlayer) writeDown(c, "driver", p); }
+  // out of that seat with whoever is in it: a real body by its door, dead or alive. False: he cannot be (another player's seat)
+  function takeOut(c, id, victims) {
+    const S = SEATS(); let p = S.sitter(c, id); if (!p) return true; if (p === "player" || remoteCabin(c)) return false;      // (one of the host's cars: he empties it, net/networld.js)
+    const o = S.occupant(c, id); if (o && o.kind === "remote") return false;
+    if (p === "ambient") { const st = S.record(c, id); p = CBZ.carSeatTake(c, st); if (!p && st.ped) p = st.ped; if (!p) { leaveSeat(c, st); return true; } }
+    if (p.dead) { const st = writeDown(c, id, p); if (st) return occDragCorpse(c, st); }      // (a bike has no seats to write him in: he comes off it below)
+    legacyEject(c, true, victims, p); return !S.sitter(c, id);
+  }
+  // nobody sits there, and nobody painted is seen there again
+  function leaveSeat(c, st) { st.gone = true; if (st.blob) st.blob.visible = false; if (c.seatOcc && c.seatOcc[st.slot] && c.seatOcc[st.slot].ambient === st) SEATS().release(c, st.slot); }
+  /* NOBODY SITS DOWN ON SOMEBODY. The last question before a seat is taken, whoever takes it: who is still in it gets out of it first. */
+  function emptySeat(c, id, victims) { return !SEATS() || !SEATS().sitter(c, id) || takeOut(c, id, victims); }
+  CBZ.carSeatEmpty = emptySeat; CBZ.carSeatsShow = syncOccupants;
+  /* THE CAR IS SOMEBODY ELSE'S NOW: whoever was painted in it and did not become a person is not in it any more, and it is no
+     unit's, no crew's and no wreck's with people in it. They sat there again when you got out. */
+  function newHands(c) {
+    if (c.occ) for (const st of c.occ.seats) if (!st.ped) leaveSeat(c, st);
+    c._crewIn = false; c._leaving = false; c._burntIn = false; c._occUnmade = false;
   }
 
   // a man who took a car (cityNpcTakeCar) gets out of it: city/chase.js, a thief dumping his
@@ -6402,6 +6396,7 @@
     if (!c || !c.occ || !st) return null;
     if (st.ped) { if (st.ped.dead) return null; if (st.ped._spawnHidden) CBZ.carKeepSeat(st.ped); return st.ped; }
     if (st.gone || remoteCabin(c)) return null;
+    { const p = SEATS().bodyIn(c, st.slot); if (p) return p.dead ? null : p; }
     if (occPromoteSeat(c, st)) {
       if (!c._occRigged) { c._occRigged = true; occRigCars++; }
       return st.ped || null;
@@ -6419,24 +6414,26 @@
       } catch (e) {}
     }
     if (st.slot === "driver" && c.npcDriver && !c.npcDriver.dead) return c.npcDriver;
-    return null;
+    return serviceMan(c, st);
   };
+  /* AN AMBULANCE'S DRIVER, A SOLDIER AT HIS LORRY'S WHEEL: no stranger off the street in a borrowed coat, somebody of that service, in
+     its clothes (city/occupy.js posts him as it posts everybody at work). */
+  const SERVICE = { ambulance: { job: "paramedic", armed: false }, fire: { job: "firefighter", armed: false }, armored: { job: "security guard", archetype: "security", kind: "security" } };
+  function serviceMan(c, st) {
+    const role = occServiceRole(c), K = SERVICE[role] || (role === "crew" ? c._military ? { job: "soldier", archetype: "soldier", kind: "military" } : { job: "driver" } : null), S = SEATS() && SEATS().seat(c, st.slot);
+    if (!K || !S || !CBZ.cityPostNpc) return null; const look = occLook(c, st); let p = null;
+    try { p = CBZ.cityPostNpc(c.pos.x, c.pos.z, Object.assign({ src: "car:" + role, controlled: true, allowVisibleSpawn: true, gender: look ? look.f ? "f" : "m" : undefined }, K)); } catch (e) { p = null; }
+    if (!p) return null; p._spawnHidden = false; p._hidT = 0; if (p._tailorJ && !p._tailorJ.done) p._tailorJ.finish?.();
+    if (!CBZ.carOccupancySeat(c, st.slot, p, { spawned: true })) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p); return null; }
+    if (!c._occRigged) { c._occRigged = true; occRigCars++; }
+    if (st.harm > 0) seatHurt(c, st, null, null);
+    return st.ped && !st.ped.dead ? st.ped : null;
+  }
 
   /* ---- THE PUBLIC SEAT API (gangs.js rides on this) ---------------------- */
   // is anybody actually in this car right now?
-  CBZ.carOccupied = function (c) {
-    if (!c) return false;
-    if (c.npcDriver) return true;
-    if (!c.occ || !occWanted(c)) return false;
-    for (let i = 0; i < c.occ.seats.length; i++) if (!c.occ.seats[i].gone) return true;
-    return false;
-  };
-  CBZ.carOccupantCount = function (c) {
-    if (!c || !c.occ || !occWanted(c)) return c && c.npcDriver ? 1 : 0;
-    let n = 0;
-    for (let i = 0; i < c.occ.seats.length; i++) if (!c.occ.seats[i].gone) n++;
-    return n;
-  };
+  CBZ.carOccupantCount = function (c) { return c && SEATS() ? SEATS().aboard(c) : 0; };
+  CBZ.carOccupied = function (c) { return CBZ.carOccupantCount(c) > 0; };
   // EMPTY THIS CAR OUT (gangs.js taking one over): every blob unparented,
   // every promoted rig handed back. The geometry is a shared per-variant cache
   // — unparent it, never dispose it.
@@ -6478,18 +6475,25 @@
   };
   // seat a body the CALLER owns (a gang crew) into a named slot, so a drive-by
   // car answers "who is in it" through the same record every other car uses.
+  const blankOcc = (c) => c.occ || (c.occ = { hx: c.pos.x, hz: c.pos.z, hour: occHour(), district: "core", seats: [], rigs: 0, jacked: false });
+  const blankSeat = (S, armed) => ({ slot: S.id, side: S.side, row: S.row, h: 0, variant: 0, blob: null, ped: null, spawned: false, react: null, armed: armed });
+  /* WHOEVER SITS IN IT HAS THE SEAT'S RECORD, and the same hands take him out of it. Hung on the cabin by a script (a cab's driver, a convoy's, a commuter's) he had
+     none, and dead he was nobody's. He is not moved: only written down. -> the seat, or null */
+  function writeDown(c, id, p) {
+    const S = SEATS() && SEATS().seat(c, id); if (!S || !p) return null; blankOcc(c); let st = SEATS().record(c, id);
+    if (st && st.ped) return st.ped === p ? st : null; if (!st) c.occ.seats.push(st = blankSeat(S, !!p.armed));
+    st.ped = p; st.gone = false; st.spawned = false; st.react = null; if (st.blob) st.blob.visible = false; p._occCar = c; p._occSeat = st; c.occ.rigs++; if (!c._occRigged) { c._occRigged = true; occRigCars++; } return st;
+  }
   CBZ.carOccupancySeat = function (c, slotName, ped, opts) {
     if (!c || !ped) return false;
-    if (!c.occ) c.occ = { hx: c.pos.x, hz: c.pos.z, hour: occHour(), district: "core", seats: [], rigs: 0, jacked: false };
+    blankOcc(c);
     if (!c._occFrame) return false;                    // no cabin (bike/boat) — caller keeps its own
     const S = seatFor(c, slotName); if (!S) return false;
-    let st = null;
-    for (let i = 0; i < c.occ.seats.length; i++) if (c.occ.seats[i].slot === S.id) st = c.occ.seats[i];
+    let st = SEATS().record(c, S.id);
     if (st?.ped) return st.ped === ped;
     if (S.isDriver && c.npcDriver && c.npcDriver !== ped && !c.npcDriver.dead) return false;
     const fresh = !st;
-    if (!st) st = { slot: S.id, side: S.side, row: S.row, h: 0, variant: 0, blob: null, ped: null,
-      spawned: false, react: null, armed: !!(opts && opts.armed) };
+    if (!st) st = blankSeat(S, !!(opts && opts.armed));
     const old = SEATS().occupant(c, S.id);
     if (!SEATS().claim(c, S.id, { kind: "npc", ref: ped, ambient: st })) return false;
     if (!occSeatPed(c, st, ped, opts)) {
@@ -6523,7 +6527,7 @@
   CBZ.carOccupancyReseat = function (c) {
     if (c) { c._left = null; if (!c.occ) c._crewAt = null; }
     if (!c || !occOn() || !c.occ || !c._occFrame) return false;
-    if (c._occRigged || c.occ.jacked) return false;    // real bodies aboard: never
+    if (c._occRigged || SEATS().bodies(c, () => true)) return false;    // real bodies aboard: never
     CBZ.carOccupancyClear(c);
     addOccupants(c);
     return true;
@@ -6533,7 +6537,7 @@
   // (with a seat's name: only whoever sits there)
   CBZ.carOccupantsReal = function (c, slot) {
     if (!c || !c.occ) return [];
-    if (slot) { const s = c.occ.seats.find(function (q) { return q.slot === slot && !q.gone; }); if (s && !s.ped && occPromoteSeat(c, s) && !c._occRigged) { c._occRigged = true; occRigCars++; } return s && s.ped && !s.ped.dead ? [s.ped] : []; }
+    if (slot) { const s = c.occ.seats.find(function (q) { return q.slot === slot && (q.ped || SEATS().there(c, q)); }); if (s && !s.ped && occPromoteSeat(c, s) && !c._occRigged) { c._occRigged = true; occRigCars++; } return s && s.ped && !s.ped.dead ? [s.ped] : []; }
     occPromote(c, true); return c.occ.seats.filter(function (s) { return s.ped && !s.ped.dead && !s.gone; }).map(function (s) { return s.ped; });
   };
   // THIS PERSON GETS OUT (a driver whose errand is done: city/assistant.js):
@@ -6962,7 +6966,7 @@
   }
   function explodeCar(car, plantedByPlayer) {
     if (car._exploded) return;
-    if (occWanted(car)) burnIn(car);
+    if (occWanted(car) || SEATS() && car.occ && !car.player && car.occ.seats.some((st) => SEATS().there(car, st))) burnIn(car);
     car._exploded = true; car.dead = true; car._onFire = false; car._smoking = false;
     const x = car.pos.x, z = car.pos.z;
     if (car.npcDriver) killNpcDriverInCar(car);
@@ -7686,9 +7690,11 @@
     // their OWN door. It degrades to the old single-driver eject when the flag
     // is off or the car never carried an occupancy record.
     // (a door arc that already dragged them out at the pull did the jack)
-    const jacked = car._jackDone ? 0 : occJack(car, (CBZ.city && CBZ.city.playerActor) || null);
+    if (!car._jackDone) occJack(car, (CBZ.city && CBZ.city.playerActor) || null);
     car._jackDone = false;
     if (car.npcDriver) ejectNpcDriver(car, true);
+    if (!emptySeat(car, "driver")) return false;
+    newHands(car);
     stopTrafficDriver(car);
     car.abandoned = false; car._playerLeft = false;
     const P = CBZ.player;
@@ -7807,14 +7813,16 @@
       return out;
     }
     let driverOut = false;
-    const seated = car.occ?.seats.find(st => st.slot === slot && st.ped?.dead);
-    if (seated && occDragCorpse(car, seated)) driverOut = slot === "driver";
-    if (car.occ && occOn() && (occWanted(car) || car.npcDriver)) {
-      occPromote(car, true);
+    const dead = SEATS() && SEATS().bodyIn(car, slot);
+    if (dead && dead.dead && takeOut(car, slot)) driverOut = slot === "driver";
+    if (car.occ && occOn()) {
       const seats = car.occ.seats;
+      for (const st of seats.slice()) if (!st.ped && SEATS().there(car, st)) CBZ.carSeatTake(car, st);      // (the others too: with nobody driving it the painted ones would be gone)
+      atHome(car);
+      if (CBZ.cityPoliceCrewPulled && CBZ.cityPoliceCrewPulled(car, by, out)) { car.abandoned = true; stopTrafficDriver(car); return out; }
       for (let i = 0; i < seats.length; i++) {
         const st = seats[i];
-        if ((!all && st.slot !== slot) || !st.ped || st.gone) continue;
+        if ((!all && st.slot !== slot) || !st.ped || st.gone || st.ped.dead || SEATS().sitter(car, st.slot) !== st.ped) continue;
         const p = st.ped;
         const kind = opts.cop ? "freeze" : pulledReact(p, by);
         st.react = kind === "out" ? "freeze" : kind;
@@ -7835,12 +7843,8 @@
         out.push(p);
       }
     }
-    if ((all || slot === "driver") && car.npcDriver) {
-      const p = car.npcDriver;
-      ejectNpcDriver(car, slot === "driver");
-      driverOut = true;
-      if (p && out.indexOf(p) < 0) out.push(p);
-    }
+    if (SEATS() && SEATS().sitter(car, slot) && takeOut(car, slot, out) && slot === "driver") driverOut = true;
+    if (all && car.npcDriver) { const p = car.npcDriver; ejectNpcDriver(car, slot === "driver"); driverOut = true; if (out.indexOf(p) < 0) out.push(p); }
     if (driverOut) {
       // nobody at the wheel: the car is where it stopped, door open
       car.abandoned = true;
@@ -7892,11 +7896,7 @@
      ambient driver in its occupancy seat, a carjacker, a companion on an
      errand. Used to decide what a passenger door means (ride, not theft). */
   CBZ.carNpcDriven = function (car) {
-    if (!car || car.dead || car.player) return false;
-    if (car.npcDriver && !car.npcDriver.dead) return true;
-    if (!(car.ai || car.npcDriver)) return false;
-    const o = CBZ.carSeats ? CBZ.carSeats.occupant(car, "driver") : null;
-    return !!(o && o.kind === "npc");
+    return !!(car && !car.dead && !car.player && SEATS() && SEATS().wheel(car));
   };
 
   function anyWitness(x, z, r) {
@@ -9207,9 +9207,7 @@
   }
   // everybody in it, and what it carries (car.loadKg: plates, a gun on the roof, a load)
   function peopleIn(car) {
-    let n = car.player ? 1 : 0;
-    if (car.occ && car.occ.seats) n += car.occ.seats.length; else if (car.npcDriver) n++;
-    return n;
+    return (car.player ? 1 : 0) + (SEATS() ? SEATS().aboard(car) : 0);
   }
   function carKg(car) {
     const m = (car.mass > 0 ? car.mass : 1.15) * CAR_T, k = metalOf(car);
@@ -9487,6 +9485,7 @@
     return true;
   }
   // the seat is empty now, and every record says so (chase.js reads npcDriver, inCar and controlled)
+  CBZ.carSeatLeft = seatLeft;
   function seatLeft(car, st, p) {
     p.inCar = null; p.controlled = false; p._occCar = null; p._occSeat = null;
     st.ped = null; st.spawned = false; st.frozen = false; st.gone = true; if (st.blob) st.blob.visible = false;
@@ -9536,8 +9535,7 @@
       if (!st && wait) { c._outT = wait; continue; }
       if (!st) { if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c); c._leaving = false; leaving.splice(i, 1); continue; }
       if ((!st.ped || st.ped._tailorJ) && !occSoon(c, st.slot)) { c._outT = 0.03; c._outN--; continue; }
-      if (!st.ped && !occPromoteSeat(c, st)) { st.gone = true; if (st.blob) st.blob.visible = false; continue; }
-      const p = st.ped; if (!p || p.dead) continue;
+      const p = st.ped || CBZ.carSeatTake(c, st); if (!p) { leaveSeat(c, st); continue; } if (p.dead || st.ped !== p) continue;
       const hurt = p.hp < (p.maxHp || 100) * 0.6, via = over ? st.slot : wayOut(c, st); if (!via) { if ((c._outN || 0) < 9) continue; leaving.splice(i, 1); continue; }     // (wedged in: they stay where they are until somebody cuts them out)
       occStepOut(c, st, { state: "walk", crawl: over, via: via });
       if (over) { p.fear = Math.max(p.fear || 0, 4); p.ko = Math.max(p.ko || 0, 1.6); } else p.fear = Math.max(p.fear || 0, 1);
@@ -11857,7 +11855,7 @@
     if (c.occ && (c.occ.rigs || c.occ.jacked)) return "people in it";
     if (!remoteCabin(c)) {
       if (c.npcDriver?._npcAttached || c._gigFare?._npcAttached) return "people in it";
-      for (const id in c.seatOcc) if (attachedRider(c, id)) return "people in it";
+      if (SEATS()?.bodies(c, () => true)) return "people in it";
     }
     const rig = u.carVisual._cbzDoorRig, was = hurt(c), n = grp.children.length;
     if (was && !(CBZ.carWreck && CBZ.carWreck.away && CBZ.carWreck.away(c, true))) return "marks no record keeps";
