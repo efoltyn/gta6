@@ -2724,7 +2724,7 @@
     // (nobody sits in a car nobody drives: who would is made when he is wanted, syncOccupants. 60 to 130 ms a car)
     c._occUnmade = bornParked ? !bornSeated : !occWanted(c);
     if (!c._occUnmade) for (const st of occ.seats) seatBody(c, st);
-    syncOccupants(c);
+    syncOccupants(c, true);
   }
   CBZ.cityOccGeo = occGeo; CBZ.cityOccMat = occMat;      // (tools/frontier-mid-cars.mjs takes the seated people from here)
   /* WHO IS SEEN IN A CAR WITHOUT ITS BODY: [seat, his name in occGeo], of these seats (carinstances.js carForms). The same
@@ -3072,7 +3072,8 @@
     const cur = p.char.driveSteer || 0;
     p.char.driveSteer = cur + (target - cur) * 0.18;
   }
-  function syncOccupants(c) {
+  // (fresh: it is being built. Whoever makes one says in the next line whether anybody drives it: a real driver sat in a car meant to be empty)
+  function syncOccupants(c, fresh) {
     if (c._bk === "motorcycle") {
       const rider = c.group?.userData?.carVisual?.userData?.leanRider;
       if (rider) rider.visible = !!(c.player || (c.npcDriver && !c.npcDriver.dead));
@@ -3110,7 +3111,7 @@
       if (st.blob.visible !== want) st.blob.visible = want;
     }
     if (dead && !alive && c._occRigged) occDeadN++;
-    if (!on || remoteCabin(c)) return;
+    if (!on || fresh === true || remoteCabin(c)) return;
     // PROMOTION / DEMOTION. One seat per car per tick, bounded car count.
     const cm = CBZ.camera && CBZ.camera.position; if (!cm) return;
     const dx = c.pos.x - cm.x, dz = c.pos.z - cm.z, d2 = dx * dx + dz * dz;
@@ -5602,7 +5603,8 @@
     seat.ped = null; seat.spawned = false; seat.frozen = false;
     seat.gone = true;                                   // THE SEAT IS EMPTY NOW
     if (seat.blob) seat.blob.visible = false;
-    if (c.npcDriver === p && c._occOwnsDriver) { c.npcDriver = null; c._occOwnsDriver = false; }
+    if (c.npcDriver === p) { c.npcDriver = null; c._occOwnsDriver = false; }      // (whoever had put him there: he does not drive it from the road)
+    p._inUnitSeat = null;
     if (c.occ) c.occ.rigs = Math.max(0, c.occ.rigs - 1);
     // AN EMPTY CAR IS NOT A RIGGED CAR. The rig budget is a live count of cars
     // holding real bodies; a car everybody has climbed out of must give its
@@ -5903,8 +5905,8 @@
     // WHO IS IN IT is the seats' own answer (city/carseats.js): the one the glass shows, the door's words say and the hand gets hold of.
     if (!SEATS()) return 0;
     const who = atWheel(c), L = (c.occ && c.occ.seats) || [];
-    if (!who && !L.some(function (st) { return st.ped || SEATS().there(c, st); })) return 0;
-    // he died there, and nobody living sits with him: dragged out, and nobody answers
+    // (nobody at the wheel, and it is nobody's car on the road: whoever sits beside it came with you, or waits for somebody. It is no jack)
+    if (!who && !occWanted(c)) return 0;
     if (!occOn() || CBZ.CONFIG.JACK_REACTIONS === false) { if (who) takeOut(c, "driver", victims); return 0; }
     // WHAT YOU SAW IS WHAT GETS OUT. Every painted one becomes a real body before anybody answers: a blob cannot draw a gun or remember you.
     for (const st of L.slice()) if (!st.ped && SEATS().there(c, st)) CBZ.carSeatTake(c, st);
@@ -5916,7 +5918,7 @@
     let n = 0, driverKind = null;
     // the driver answers first; his crew read his answer before they choose.
     for (let i = 0; i < seats.length; i++) {
-      if (seats[i].slot !== "driver" || !seats[i].ped) continue;
+      if (seats[i].slot !== "driver" || !seats[i].ped || atWheel(c) !== seats[i].ped) continue;
       if (seats[i].ped.dead) { occDragCorpse(c, seats[i]); continue; }
       if (seats[i].ped.ko > 0) { notePulledDriver(victims, seats[i].ped); occStepOut(c, seats[i], { victim: true, fast: true }); n++; continue; }      // (out cold he answers nothing: he is lifted out)
       // A painted driver may have become a person only just above.
@@ -5927,7 +5929,7 @@
     }
     for (let i = 0; i < seats.length; i++) {
       const st = seats[i];
-      if (st.slot === "driver" || !st.ped || st.ped.dead || st.ped.ko > 0 || !st.ped._npcAttached) continue;
+      if (st.slot === "driver" || !st.ped || st.ped.dead || st.ped.ko > 0 || SEATS().sitter(c, st.slot) !== st.ped) continue;
       const k = occReact(c, st, by, driverKind);
       occApply(c, st, k, by); n++;
     }
@@ -6031,7 +6033,7 @@
     const S = SEATS(); let p = S.sitter(c, id); if (!p) return true; if (p === "player" || remoteCabin(c)) return false;      // (one of the host's cars: he empties it, net/networld.js)
     const o = S.occupant(c, id); if (o && o.kind === "remote") return false;
     if (p === "ambient") { const st = S.record(c, id); p = CBZ.carSeatTake(c, st); if (!p && st.ped) p = st.ped; if (!p) { leaveSeat(c, st); return true; } }
-    if (p.dead) { const st = writeDown(c, id, p); return !!st && occDragCorpse(c, st); }
+    if (p.dead) { const st = writeDown(c, id, p); if (st) return occDragCorpse(c, st); }      // (a bike has no seats to write him in: he comes off it below)
     legacyEject(c, true, victims, p); return !S.sitter(c, id);
   }
   // nobody sits there, and nobody painted is seen there again
@@ -7809,7 +7811,7 @@
       if (CBZ.cityPoliceCrewPulled && CBZ.cityPoliceCrewPulled(car, by, out)) { car.abandoned = true; stopTrafficDriver(car); return out; }
       for (let i = 0; i < seats.length; i++) {
         const st = seats[i];
-        if ((!all && st.slot !== slot) || !st.ped || st.gone || st.ped.dead) continue;
+        if ((!all && st.slot !== slot) || !st.ped || st.gone || st.ped.dead || SEATS().sitter(car, st.slot) !== st.ped) continue;
         const p = st.ped;
         const kind = opts.cop ? "freeze" : pulledReact(p, by);
         st.react = kind === "out" ? "freeze" : kind;
