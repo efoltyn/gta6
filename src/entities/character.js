@@ -8334,8 +8334,11 @@
       let q = o;
       for (; q && q !== body; q = q.parent) { q.updateMatrix(); M.premultiply(q.matrix); }
       if (q !== body) continue;
-      let key = g.id + ":" + g.uuid.slice(0, 8);
       const e = M.elements;
+      /* NOT ON HIM, THOUGH IT HANGS ON HIM: taken up off the ground, and still where it lay, by the numbers of the map. A rioter who took
+         an officer's shield was measured with it at 770 m: two grids of fifty MB each, and both were kept. */
+      if (!(Math.abs(e[12]) < 5 && Math.abs(e[13]) < 5 && Math.abs(e[14]) < 5)) { L.away = true; continue; }
+      let key = g.id + ":" + g.uuid.slice(0, 8);
       for (let i = 0; i < 16; i++) key += "," + Math.round(e[i] * 2000);
       L.push({ geo: g, M: M, kit: !own.has(o), key: key });
     }
@@ -8358,7 +8361,7 @@
       BODY_VOLS.set(key, V);
       if (BODY_VOLS.size > 48) BODY_VOLS.delete(BODY_VOLS.keys().next().value);
     }
-    ch._bodyVol = { sig: sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, zf: V.zf, zb: V.zb, id: V.id, kit: V.kit };
+    ch._bodyVol = { sig: L.away ? -1 : sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, zf: V.zf, zb: V.zb, id: V.id, kit: V.kit };
     return ch._bodyVol;
   }
   // the same a piece at a time, beforehand (systems/actorweapons.js gunSoon)
