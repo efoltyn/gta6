@@ -102,7 +102,7 @@
   function offer(lot) {
     const c = lastCar, d = doorOf(lot), P = CBZ.player;
     if (!c || !d || c.dead || !c.pos || !c.group || !c.group.parent) return null;
-    if (CBZ.cityCars.indexOf(c) < 0 || c._goJob || c._soldHim || (P && P._vehicle === c)) return null;
+    if (CBZ.cityCars.indexOf(c) < 0 || CBZ.cityCarGoing(c) || c._soldHim || (P && P._vehicle === c)) return null;
     if ((c.model && c.model.body === "boat") || (c._playerCarFeel && c._playerCarFeel.marine) || c._emergency || c._propParked) return null;   // he sells cars, and not the city's
     if (Math.hypot(c.pos.x - d.x, c.pos.z - d.z) > AT_DOOR) return null;
     return c;

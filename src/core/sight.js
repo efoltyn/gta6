@@ -404,6 +404,12 @@
        CBZ.unseenThin(list, cap, where, out, hard)    takes from the list, oldest first, whatever nobody sees until it is down
                                     to cap. If all are seen it may grow to hard (twice the cap), and then the farthest goes.
                                     where(rec): the thing or its spot; out(rec): takes it out of the world (not of the list). */
+  /* WHO WAS MADE IN THIS VERY STEP (he may be thrown away again at once: nobody has seen him). Kept here and not on him: the record
+     of a person is as long as it may get. With one more field the browser keeps all of them as a dictionary, and every step of the
+     game took a third longer (2 Jan 2027). */
+  let _madeAt = -1; const _made = [];
+  CBZ.madeNow = function (o) { const t = CBZ._matrixOwnStamp || 0; if (t !== _madeAt) { _madeAt = t; _made.length = 0; } _made.push(o); return o; };
+  CBZ.isMadeNow = function (o) { return _madeAt === (CBZ._matrixOwnStamp || 0) && _made.indexOf(o) >= 0; };
   let _now = 0, _nth = 0;
   CBZ.unseenAge = function (rec, what) {
     if (rec._goAt > _now) return false;

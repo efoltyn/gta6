@@ -1655,7 +1655,7 @@
       // business fit), so outfits.js redressPed knows to strip cast paint when
       // the body later reverts to an ordinary civilian. null = plain civilian.
       _castFit: _castFit, _fitSeed: fitSeed,
-      _spawnHidden: !!spawnHidden, _born: CBZ._matrixOwnStamp || 0,
+      _spawnHidden: !!spawnHidden,
       _rigSeed: _rigSeed,
     });
     if (ped._spawnHidden) ped.group.visible = false;
@@ -1701,6 +1701,7 @@
       }
       if (ped.armed && !ped._tailorJ && CBZ.gunSoon) CBZ.gunSoon(ped);
     }
+    if (CBZ.madeNow) CBZ.madeNow(ped);
     return ped;
   }
   // Spread a cold actor across updates. A retry must see the same face, build,

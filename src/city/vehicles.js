@@ -4263,7 +4263,7 @@
     this._morgueScene = this._fow = this._fowX = this._fowZ = this._isMarineHull = this._wiWet = this._wiY = this._midWait = this._seatHeld =
     this._builds = this._nextJ = this._nextJDir = this._nextJR = this._offJ = this._offJR = this._threadBuf = this._route = this._parkFarHold =
     this._thinks = this._axle = this._foe = this._cabD = this._cabWas = this._fleetId = this._lawOrigin = this._mcHp = this._motorcade =
-    this._shutIn = this._goJob = undefined; this._born = CBZ._matrixOwnStamp;
+    this._shutIn = undefined;
     if (!SAFARI) {
       this.mods = this.style = this._smoking = this._rrDrive = this._drivebyInRange = this._driveby = this._smkT = this._occRigged = this._crewIn =
       this._roll = this._tankHp = this._playerCarFeel = this._fluid = this._fuel = this._isFuelTanker = this._tankLeaks = this._tankExploded =
@@ -4305,7 +4305,7 @@
     }
   }
   Car.prototype = Object.prototype;
-  function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
+  function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return CBZ.madeNow ? CBZ.madeNow(c) : c; }
   // `paint`: a hex to build the body in, null for the model's own colour,
   // undefined for a street car's paint (streetPaint above)
   // (asNote: on any device a note in the book first, for one of the many on a full highway: city/traffic.js rush)
@@ -4734,18 +4734,21 @@
      sold) took it out by a clock or a distance, and it blinked out at the kerb. It stands there, or drives on as it did, until
      nobody sees it; taken or bought by him meanwhile, it is his. (made in this very step, or drawn nowhere: gone at once) */
   function seenCar(car, anywhere) {
-    if (!anywhere && g.mode !== "city" || g.state !== "playing" || CBZ.cardUp || !CBZ.unseen || !car.pos || car._born === CBZ._matrixOwnStamp) return false;
+    if (!anywhere && g.mode !== "city" || g.state !== "playing" || CBZ.cardUp || !CBZ.unseen || !car.pos || CBZ.isMadeNow && CBZ.isMadeNow(car)) return false;
     let o = car.group;
     if (car._deferred || car._shed) { if (!(CBZ.farForms && CBZ.farForms.has(car))) return false; }
     else if (!car._proxy) for (; !o || !o.isScene; o = o.parent) if (!o || !o.visible) return false;
     return !CBZ.unseen({ x: car.pos.x, y: car.pos.y || 0, z: car.pos.z, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 });
   }
+  const goingCars = new WeakSet();      // (not a field of the car's: core/sight.js madeNow says why)
+  CBZ.cityCarGoing = (car) => goingCars.has(car);
   CBZ.cityCarGone = function (car, out) {
-    if (!car || car._goJob) return !!car;
+    if (!car || goingCars.has(car)) return !!car;
     if (car.player || !seenCar(car)) { out(car); return true; }
     const owned = car.owned, stolen = car.stolen;
-    car._goJob = CBZ.unseen({ get x() { return car.pos.x; }, get y() { return car.pos.y || 0; }, get z() { return car.pos.z; }, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 }, function () {
-      car._goJob = null;
+    goingCars.add(car);
+    CBZ.unseen({ get x() { return car.pos.x; }, get y() { return car.pos.y || 0; }, get z() { return car.pos.z; }, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 }, function () {
+      goingCars.delete(car);
       if (!car.player && !(car.owned && !owned) && !(car.stolen && !stolen)) out(car);
     });
     return true;

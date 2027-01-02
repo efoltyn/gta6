@@ -204,12 +204,13 @@
      A hundred files let a man go when THEIR part was over, by a clock, an hour or a distance, and he blinked out in front of the
      player. Whoever is alive, drawn and seen this moment is not taken: he walks off, or stays in the seat or the bed he is in,
      and is gone once nobody sees him. Not asked: behind the loading card, and of somebody made in this very step. */
+  let goes = null;      // (who is being taken out right now: `remove` comes by here again)
   function drawn(o) { for (; o; o = o.parent) { if (!o.visible) return false; if (o.isScene) return true; } return false; }
   function later(b, remove) {
     const G = CBZ.game, p = posOf(b);
-    if (!b || b.dead || b._mayGo || !p || !b.group || CBZ.cardUp || !G || G.state !== "playing") return false;
+    if (!b || b.dead || b === goes || !p || !b.group || CBZ.cardUp || !G || G.state !== "playing") return false;
     const in_ = b._npcAttached, far = in_ && in_.carPose ? 70 : 0;      // (who sits in a car is made out through its glass so far)
-    if (b._born != null && b._born === CBZ._matrixOwnStamp || !drawn(b.group) || unseen(p, { far: far })) return false;
+    if (CBZ.isMadeNow && CBZ.isMadeNow(b) || !drawn(b.group) || unseen(p, { far: far })) return false;
     if (!rec(b)) { b.rage = null; go(b, { tag: "gone", remove: remove, far: far, drive: !(in_ || b._propSeat || b._propBed || b.restraint) }); }
     return true;
   }
@@ -225,9 +226,9 @@
   function finish(r, inView) {
     const b = r.b;
     const info = { walked: Math.round(r.walked * 10) / 10, t: Math.round(r.t * 100) / 100, throughDoorAt: r.throughDoorAt, inView: !!inView, tag: r.tag };
-    b._mayGo = true;
+    const was = goes; goes = b;
     try { r.remove(b); } catch (e) {}
-    b._mayGo = false; b._leaving = null;
+    goes = was; b._leaving = null;
     removed++;
     if (inView) removedInView++;
     lastInfo = info;
