@@ -147,6 +147,14 @@
   const _target = new THREE.Vector3();
   // true  = clear shot (nothing solid between the muzzle and the target)
   // false = a wall/building is in the way → don't fire, reposition instead
+  /* WHERE HIS CHEST IS, for whoever aims at him. Five files had "a metre and a half up" each, so a
+     man flat on a mattress was shot at over the window sill, a metre above him, and hit. */
+  CBZ.chestY = function (a) {
+    const y = (a.pos && a.pos.y) || 0, p = a.isPlayer || a === CBZ.player, ch = p ? CBZ.playerChar : a.char, S = a._verbS || (p && CBZ.player && CBZ.player._verbS);
+    if (S && !S.done && S.verb === "carry" && S.phase === "hold" && S.a !== a) return y + 0.15;      // (over a shoulder his own place is up there already)
+    if ((CBZ.moves && CBZ.moves.posture && CBZ.moves.posture(a) === "lie") || (ch && ch.fall && ch.fall.on && ch.fall.phase === "down")) return y + 0.3;
+    return y + (p ? 1.55 : 1.3);
+  };
   CBZ.clearLineOfFire = function (ax, ay, az, bx, by, bz) {
     if (ARMORED.length && cabinBlocks(ax, ay, az, bx, by, bz)) return false;
     // he does not shoot at what he cannot see: a bank of smoke, a street full of dust (systems/smokeair.js)

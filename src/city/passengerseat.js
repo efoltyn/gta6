@@ -561,7 +561,9 @@
     /* THE DRIVER IS GONE (shot, jacked, bolted): the car is nobody's now, and
        the player in it is its only person. It becomes his — a player car
        with an empty wheel, coasting — and [G] puts him behind it. */
-    if (ride.npc && !(CBZ.carNpcDriven && CBZ.carNpcDriven(car))) {
+    // (not while he is still walking round to get in: whoever laid you on the back seat drives you himself, city/rescue.js)
+    const d = car.npcDriver, coming = !!d && !d.dead && !(d.ko > 0) && !!(d._rescue || d._cbzArc && d._cbzArc.veh === car && d._cbzArc.dir === "in");
+    if (ride.npc && !coming && !(CBZ.carNpcDriven && CBZ.carNpcDriven(car))) {
       ride.npc = false;
       car.ai = false; car.player = true; car.pullover = 0;
       if (CBZ.cityPromotePlayerCar) { try { CBZ.cityPromotePlayerCar(car); } catch (e) {} }

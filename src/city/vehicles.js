@@ -6056,7 +6056,7 @@
   function leaveSeat(c, st) { st.gone = true; if (st.blob) st.blob.visible = false; if (c.seatOcc && c.seatOcc[st.slot] && c.seatOcc[st.slot].ambient === st) SEATS().release(c, st.slot); }
   /* NOBODY SITS DOWN ON SOMEBODY. The last question before a seat is taken, whoever takes it: who is still in it gets out of it first. */
   function emptySeat(c, id, victims) { return !SEATS() || !SEATS().sitter(c, id) || takeOut(c, id, victims); }
-  CBZ.carSeatEmpty = emptySeat; CBZ.carSeatsShow = syncOccupants;
+  CBZ.cityNewHands = newHands; CBZ.carSeatEmpty = emptySeat; CBZ.carSeatsShow = syncOccupants;
   /* THE CAR IS SOMEBODY ELSE'S NOW: whoever was painted in it and did not become a person is not in it any more, and it is no
      unit's, no crew's and no wreck's with people in it. They sat there again when you got out. */
   function newHands(c) {

@@ -1792,15 +1792,15 @@
         if (inBox(c, x0 + k * cell, z0 + j * cell, R)) wall[q] = door;
       }
     }
-    // the cars standing on the court and the drive (they are not colliders)
-    if (y < 1) {
+    // the cars standing on the court, the drive, the street (they are not colliders), as long as they are
+    {
       const CC = CBZ.cityCars || [];
       for (let i = 0; i < CC.length; i++) {
         const c = CC[i];
-        if (!c || !c.pos || c.pos.x < x0 - 4 || c.pos.x > x1 + 4 || c.pos.z < z0 - 4 || c.pos.z > z1 + 4) continue;
-        const h = c.heading || 0, sn = Math.sin(h), cs = Math.cos(h), HW = 1.05 + PR, HL = 2.7 + PR;
-        const ax = Math.max(0, Math.floor((c.pos.x - 3.8 - x0) / cell)), bx = Math.min(nx - 1, Math.ceil((c.pos.x + 3.8 - x0) / cell));
-        const az = Math.max(0, Math.floor((c.pos.z - 3.8 - z0) / cell)), bz = Math.min(nz - 1, Math.ceil((c.pos.z + 3.8 - z0) / cell));
+        if (!c || !c.pos || (y >= 1 && Math.abs((c.pos.y || 0) - y) > 1.6) || c.pos.x < x0 - 4 || c.pos.x > x1 + 4 || c.pos.z < z0 - 4 || c.pos.z > z1 + 4) continue;
+        const h = c.heading || 0, sn = Math.sin(h), cs = Math.cos(h), D = c._visualDims || c.dims || {}, HW = Math.max(1.05, (D.width || 0) / 2) + PR, HL = Math.max(2.7, (D.length || 0) / 2) + PR, far = Math.hypot(HW, HL);
+        const ax = Math.max(0, Math.floor((c.pos.x - far - x0) / cell)), bx = Math.min(nx - 1, Math.ceil((c.pos.x + far - x0) / cell));
+        const az = Math.max(0, Math.floor((c.pos.z - far - z0) / cell)), bz = Math.min(nz - 1, Math.ceil((c.pos.z + far - z0) / cell));
         for (let j = az; j <= bz; j++) for (let k = ax; k <= bx; k++) { const dx = x0 + k * cell - c.pos.x, dz = z0 + j * cell - c.pos.z; if (Math.abs(dx * cs - dz * sn) < HW && Math.abs(dx * sn + dz * cs) < HL) wall[j * nx + k] = 1; }
       }
     }
@@ -2029,6 +2029,7 @@
   // (it is 150 m from the gate to the wing: where nobody can see him he covers
   // the grounds at a run, and walks again before anybody could)
   function go(w, p, q) {
+    p._planT = w.stuck < 0.8 ? CBZ.now || 0 : 0;      // (this way went round the cars already: peds.js sends him round none until he is held up)
     const out = !q.stair && (q.y || 0) < 0.12;
     if (out && (w.lookT = (w.lookT || 0) - 1) <= 0) { w.lookT = 8; const P2 = player(); w.unseen = !!P2 && !!P2.pos && Math.hypot(P2.pos.x - p.pos.x, P2.pos.z - p.pos.z) > 16 && unseenAt(p.pos.x, p.pos.y, p.pos.z); }
     stride(p, q.x, q.z, w.i < w.pts.length - 1, w.o.speed || (out ? (w.unseen ? 4.4 : PACE_OUT) : PACE_IN));
@@ -3986,7 +3987,7 @@
     _outside: outsideRoute,
     // harness: send whoever is on his way home again (the gate's own test)
     _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
-    walkHouse: walkHouse, walkCancel: walkCancel, walkInfo: walkInfo, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, mayPlan: mayPlan, handOver: handOver, handBack: handBack, frontStep: frontStep, houseOf: houseOf, bodyFor: guestBody,
+    walkHouse: walkHouse, walkCancel: walkCancel, walkInfo: walkInfo, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, mayPlan: mayPlan, leaveWalk: leaveWalk, leaveHold: leaveHold, handOver: handOver, handBack: handBack, frontStep: frontStep, houseOf: houseOf, bodyFor: guestBody,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
     // still carrying him to the chair (the run's first seconds, before he has

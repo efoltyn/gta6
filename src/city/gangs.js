@@ -2089,7 +2089,7 @@
   // one, which is what puts HIS name in the killfeed instead of the crew's.
   function dbFire(db, v, from, shooter) {
     if (CBZ.cityHostageDeters && CBZ.cityHostageDeters(shooter || { gang: db.gang && db.gang.id }, v, { driveby: true, weapon: (shooter && shooter.weapon) || "SMG" })) return false;
-    const ty = (v.pos.y || 0) + (v.isPlayer ? 1.55 : 1.3);   // victim's TRUE chest height
+    const ty = CBZ.chestY(v);   // victim's TRUE chest height
     // a drive-by round needs a real line of fire too: a car on the street
     // can't spray a target up on a roof or behind a building through the wall.
     if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(from.x, from.y, from.z, v.pos.x, ty, v.pos.z)) return false;

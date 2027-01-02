@@ -1127,6 +1127,10 @@
     };
   }
   function piece(B, x, z, yaw) { return frame(B, x, z, Math.sin(yaw), Math.cos(yaw), B.fy); }
+  // what is drawn as a bed can be lain on: by whoever sleeps here, by you, by one they carry in (city/rescue.js)
+  function lieOn(B, t, len, top) {
+    if (CBZ.propRegisterBed) CBZ.propRegisterBed(B.ox + t.x, B.fy, B.oz + t.z, Math.round(t.hdx), Math.round(t.hdz), len, B.fy + top, "mattress", B.lot || null);
+  }
   // ROUND THINGS, in the floor's own buckets. Upright (y0 = bottom) and lying
   // (yc = axis height).
   function cyl(B, x, y0, z, r, h, col, o) { B.box(x, y0 + h / 2, z, 2 * r, h, 2 * r, col, Object.assign({ shape: "cyl" }, o || {})); }
@@ -2173,10 +2177,10 @@
     drums: function (B, t) { drawDrums(B, t); },
     bottles: function (B, t) { drawBottles(B, t); },
     mattress: function (B, t) {
-      bedding(frame(B, t.x, t.z, t.hdx, t.hdz, B.fy), 0, t.i | 0, 0.9, 1.9, 0.2, !!t.bare);
+      bedding(frame(B, t.x, t.z, t.hdx, t.hdz, B.fy), 0, t.i | 0, 0.9, 1.9, 0.2, !!t.bare); lieOn(B, t, 1.9, t.bare ? 0.2 : 0.23);
       if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null });
     },
-    bunk: function (B, t) { drawBunk(B, t); },
+    bunk: function (B, t) { drawBunk(B, t); lieOn(B, t, 1.88, 0.49); },
     footlocker: function (B, t) { footlocker(B, t); if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null }); },
     locker: function (B, t) { B.furn("locker", t.x, t.z, t.yaw, { n: t.n || 3 }); },
     rail: function (B, t, P, h) { clothesRail(B, t, h); },
