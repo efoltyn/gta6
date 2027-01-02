@@ -807,7 +807,7 @@
     const lot = bed.lot || lotOf(bed);
     if (!lot) return false;
     const b = lot.building;
-    let his = !!(g && g.cityHome && g.cityHome.lot === lot || b && b.home && b.home.owned);
+    let his = !!(g && g.cityHome && g.cityHome.lot === lot || b && (b.home && b.home.owned || b.playerTurf));      // (playerTurf: your own crew's place)
     if (!his) { try { his = !!(CBZ.cityHomeLives ? CBZ.cityHomeLives(lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)); } catch (e) {} }
     if (!his) return false;
     let q = null; try { q = b && b._flat && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.room(lot) : null; } catch (e) { q = null; }

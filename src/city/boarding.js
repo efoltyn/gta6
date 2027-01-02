@@ -223,6 +223,9 @@
   }
   const carSeatKind = (seat) => seat && (seat.kind === "driver" || seat.kind === "front" || seat.kind === "rear");
   function claimSeat(veh, seat, ped) {
+    // A CAR NOBODY SITS IN IS IN NEW HANDS. One the traffic had parked kept the record of who once sat there: with a driver again
+    // they were back, a stranger beside him, and the old one at the wheel, so that who had got in to drive was turned away
+    if (veh && veh.occ && carSeatKind(seat) && CBZ.cityNewHands && CBZ.carSeats && CBZ.carSeats.aboard(veh) === 0) CBZ.cityNewHands(veh);
     return !CBZ.carSeats || !carSeatKind(seat) || CBZ.carSeats.claim(veh, seat.id, { kind: "npc", ref: ped });
   }
   function releaseSeat(veh, seat, ped) {

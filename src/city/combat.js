@@ -1216,7 +1216,7 @@
     _muzGate = true;   // suppress the muzzle wrap's own LOS test (we do it here)
     const m = (CBZ.actorMuzzle ? CBZ.actorMuzzle(att, _mz) : null) || { x: att.pos.x, y: (att.pos.y || 0) + 1.42, z: att.pos.z };
     _muzGate = false;
-    const ty = (tgt.pos.y || 0) + (tgt.isPlayer ? 1.55 : 1.3);
+    const ty = CBZ.chestY(tgt);
     const clear = CBZ.clearLineOfFire(m.x, m.y != null ? m.y : (att.pos.y || 0) + 1.42, m.z, tgt.pos.x, ty, tgt.pos.z);
     if (clear) raiseGun(att); else lowerGun(att);
     return clear;
@@ -1258,8 +1258,7 @@
     if ((att._breachCD || 0) > 0) return false;
     reach = reach || BREACH_REACH;
     const ax = att.pos.x, ay = (att.pos.y || 0) + 1.4, az = att.pos.z;
-    const ty = tgt.isPlayer ? 1.55 : 1.3;
-    const tx = tgt.pos.x, tyy = (tgt.pos.y || 0) + ty, tz = tgt.pos.z;
+    const tx = tgt.pos.x, tyy = CBZ.chestY(tgt), tz = tgt.pos.z;
     const dx = tx - ax, dy = tyy - ay, dz = tz - az;
     const dh = Math.hypot(dx, dz);
     if (dh > reach || dh < 0.6) return false;                       // out of breach range
@@ -1337,7 +1336,7 @@
         const t = actor._fireTgt;
         if (t && t.pos && !t.dead && CBZ.clearLineOfFire && res) {
           // (from the floor he stands on: over the ground alone, everybody upstairs was behind his own floor)
-          const ty = (t.pos.y || 0) + (t.isPlayer ? 1.55 : 1.3);
+          const ty = CBZ.chestY(t);
           if (CBZ.clearLineOfFire(res.x, res.y != null ? res.y : (actor.pos.y || 0) + 1.42, res.z, t.pos.x, ty, t.pos.z)) raiseGun(actor);
           else {
             lowerGun(actor);

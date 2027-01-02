@@ -9547,8 +9547,9 @@
     let restLook = null;
     if (o.face != null && Mv.look && lod === 0 && (m.arrived || cmdSpd <= 0.05) && !(o.vffX || o.vffZ) &&
         st !== "fight" && !(ped._gd && ped._gd.lv >= 2)) { restLook = o.face; o.face = null; }
-    // a car stands in his way: round it (city/roadsense.js detour, the one rule; no route knows of cars)
-    if (cmdSpd > 0 && lod < 2 && CBZ.road && CBZ.road.detour) { const v = CBZ.road.detour(ped, tx, tz); if (v) { tx = v.x; tz = v.z; o.leg = true; o.stop = 0.2; } }
+    // a car stands in his way: round it (city/roadsense.js detour, the one rule; the only route that knows of cars is
+    // president_office.js's, and bent a second time here it pressed him against a bumper in a knot of five)
+    if (cmdSpd > 0 && lod < 2 && CBZ.road && CBZ.road.detour && !(ped._planT && (CBZ.now || 0) - ped._planT < 90)) { const v = CBZ.road.detour(ped, tx, tz); if (v) { tx = v.x; tz = v.z; o.leg = true; o.stop = 0.2; } }
     // a compensated off-screen tick (stride/stagger) is sub-stepped, never clipped
     let rem = dt;
     while (rem > 1e-5) {
