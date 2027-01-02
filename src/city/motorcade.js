@@ -192,6 +192,13 @@
     return (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / d < -0.2;
   }
 
+  // may a car be put down here now (core/sight.js: behind a wall, beyond the haze, off the screen and not near)
+  function carHidden(q) {
+    return unseen(q.x, q.z) || !!CBZ.unseen && CBZ.unseen({ x: q.x, z: q.z, r: 2.6, h: 1.6 });
+  }
+  // ... and a man at its wheel
+  function manHidden(q) { return unseen(q.x, q.z) || !!CBZ.npcMintSafe && CBZ.npcMintSafe(q.x, q.z); }
+
   // you are inside one of the houses and its walls are between you and the court
   function indoorsOver(x, z) {
     const s = mansion(), F = s && s.security && s.security.footprints, p = CBZ.player && CBZ.player.pos;
@@ -468,6 +475,8 @@
   }
   function unpost(p) {
     if (!p) return;
+    if (p._cbzArc && CBZ.boarding) CBZ.boarding.alight(p);                                    // (on his way to the door: he is not getting in any more)
+    ownSeat(p);
     if (p._mcCar && CBZ.carSeats) { try { CBZ.carSeats.releaseRef(p._mcCar, p); } catch (e) {} }
     if (p.dead) { p._motorcade = false; return; }        // a body stays where it fell
     if (p._cbzDriving && p._cbzDriving.motorcade) p._cbzDriving = null;
@@ -493,6 +502,23 @@
     if (!ok) { CBZ.carSeats?.releaseRef?.(c, p); return false; }
     p.inCar = c; p.controlled = true; p._mcCar = c; p._mcSlot = slot; p.staffPost = null;
     return true;
+  }
+  // who got in by the door (city/boarding.js) is from then on the column's man in that seat, like one who sat there from the start
+  function ownSeat(p) {
+    const s = p._cbzSeat; if (!s) return false;
+    if (s.veh._cbzCrew && s.veh._cbzCrew[s.id] === p) s.veh._cbzCrew[s.id] = null;
+    p._cbzSeat = null; p._mcCar = s.veh; p._mcSlot = s.id; p.inCar = s.veh; p.controlled = true; p.staffPost = null;
+    return true;
+  }
+  /* HE WALKS TO THE DOOR, OPENS IT AND GETS IN. -> true: he sits there. False: he is on his way, ask again on the next beat. */
+  function getIn(p, c, slot) {
+    if (p._cbzSeat && p._cbzSeat.veh === c) ownSeat(p);
+    if (p._mcCar === c && p.inCar === c) return true;
+    if (p._cbzArc || p.dead || !CBZ.boarding) return false;
+    p.staffPost = null; p.controlled = true;
+    if (CBZ.setCharPose && p.char) { try { CBZ.setCharPose(p.char, "stand"); } catch (e) {} }
+    try { CBZ.boarding.board(p, c, { role: slot === SEAT_DRIVER ? "driver" : "guard", slot: slot }); } catch (e) {}
+    return false;
   }
   // the one occupancy map (city/carseats.js): a body in a chair holds it
   function claimSeat(p, c, slot) {
@@ -552,6 +578,7 @@
     phase: "none",           // "parked" | "hold" | "drive"
     stopS: 0, stopT: 0, lastBlockCheck: 0,
     doorAgent: null, strays: [], dismiss: [],
+    come: null, missT: 0,    // the car on its way up to an empty place (comeUp), and how long the place has been empty in sight
     flashT: 0, flashOn: false,
   };
   let RUN = null;              // the live trip
@@ -633,15 +660,16 @@
       const f = MC.cars[i];
       if (f.car && carLive(f.car) && !f.released) continue;
       if (f.car && f.car.player) continue;                 // somebody drove off in it
+      if (MC.come && MC.come.role === f.role) continue;    // it is on its way here (comeUp)
       const q = pathAt(MC.path, MC.s + f.off);
-      if (!force && !unseen(q.x, q.z)) continue;
+      if (!force && !carHidden(q)) continue;
       if (f.car && !carLive(f.car)) f.car = null;
       const c = spawnCar(f.role, q.x, q.z, q.h);
       if (c) { f.car = c; f.released = false; poseCar(c, q, 0); }
     }
     if (!MC.adv || !carLive(MC.adv.car)) {
       const q = pathAt(MC.path, MC.s + ADV_OFF);
-      if (force || unseen(q.x, q.z)) {
+      if (force || carHidden(q)) {
         const c = spawnCar("advance", q.x, q.z, q.h);
         if (c) { MC.adv = { car: c, s: MC.s + ADV_OFF, v: 0, driver: null, parked: true, staged: true }; poseCar(c, q, 0); }
       }
@@ -657,6 +685,7 @@
       drop(MC.adv.car);
     }
     for (let i = 0; i < MC.strays.length; i++) drop(MC.strays[i]);
+    if (MC.come) { const J = MC.come; MC.come = null; if (hard) unpost(J.driver); else MC.dismiss.push({ p: J.driver, car: J.car }); drop(J.car); }
     if (MC.doorAgent) { if (hard) unpost(MC.doorAgent); else MC.dismiss.push({ p: MC.doorAgent, car: null }); }
     MC.cars = []; MC.adv = null; MC.strays = keep; MC.doorAgent = null; MC.sentOff = false;
     MC.path = null; MC.where = "none"; MC.phase = "none"; MC.onCourt = false; MC.v = 0;
@@ -664,36 +693,143 @@
     darken();
   }
   function dropCrew(f, now) {
-    const L = [f.driver].concat(f.crew || []);
+    const L = [f.driver, f.next].concat(f.crew || []);
     for (let i = 0; i < L.length; i++) if (L[i] && L[i] !== MC.doorAgent) {
+      if (L[i]._cbzArc && CBZ.boarding) CBZ.boarding.alight(L[i]);
       if (now) unpost(L[i]); else MC.dismiss.push({ p: L[i], car: f.car });
     }
     if (f.car && f.car.npcDriver === f.driver) f.car.npcDriver = null;
-    f.driver = null; f.crew = [];
+    f.driver = null; f.next = null; f.crew = [];
   }
+
+  /* A CAR THAT IS MISSING WHILE YOU LOOK AT ITS PLACE COMES UP THE DRIVE. One at a time, the state car first: put on the road to
+     the gate where nobody can see it, its driver at the wheel, in through the gate, past the cars that stand there on the
+     fountain's side of them, and into its place. */
+  function emptySlot(f) { return !(f.car && (f.car.player || carLive(f.car) && !f.released)); }
+  function comeUp(site) {
+    if (MC.come || MC.yield || MC.where !== "home" || !MC.onCourt || MC.phase !== "parked") { MC.missT = 0; return; }
+    const f = MC.cars.filter(emptySlot).sort(function (a, b) { return (b.role === "state") - (a.role === "state"); })[0];
+    MC.missT = f ? (MC.missT || 0) + 1 : 0;
+    if (MC.missT < 5) return;
+    const G = gateOut(site, 1), arr = courtPoints(site, "arr"), RD = graph();
+    let r = null, k = 0, far = null, fd = 0;
+    for (let i = 0; RD && i < RD.nx.length; i++) { const e = d2(RD.nx[i], RD.nz[i], G.x, G.z); if (e > fd && e < 1500) { fd = e; far = { x: RD.nx[i], z: RD.nz[i] }; } }
+    for (const from of choicesFor(null).concat(far || [])) {         // the last kilometre of the way here from somewhere
+      r = roadRoute(from, G); k = r.pts.length - 1;
+      let w = 0; for (; k > 0 && w < 1100; k--) w += d2(r.pts[k].x, r.pts[k].z, r.pts[k - 1].x, r.pts[k - 1].z);
+      if (w > 400 && r.pts.length > 2) break;
+    }
+    if (!r) return;
+    const pts = r.pts.slice(k).concat(arr), radii = r.radii.slice(k).concat(courtRadii(arr.length));
+    radii[0] = 0; radii[r.pts.length - k] = 8;
+    const P = makePath(pts, radii, slowZones()), d = doorWorld(site), dS = projectS(P, d.x, d.z, Math.max(0, P.len - 140)), gate = projectS(P, G.x, G.z, Math.max(0, dS - 220), dS);
+    const near = function (q) { return (CBZ.cityCars || []).some(function (o) { return o && o.pos && d2(o.pos.x, o.pos.z, q.x, q.z) < 9; }); };
+    let s = gate - 25; while (s > 8 && !(carHidden(pathAt(P, s)) && !near(pathAt(P, s)))) s -= 15;
+    if (s <= 8) { MC.missT = 2; return; }                            // all of it in sight: again in three seconds
+    const q = pathAt(P, s), kind = f.role === "police" ? "cop" : "agent", key = "motorcade:come";
+    const car = !CBZ.cityCarAhead || CBZ.cityCarAhead(modelOf(f.role)), man = CBZ.cityPostBeat.ahead(key, q.x, q.z, pedOpts(kind, { controlled: true }));
+    if (!car || !man) return;
+    const c = spawnCar(f.role, q.x, q.z, q.h); if (!c) return;
+    const J = { car: c, role: f.role, driver: null, P: P, s: s, v: 0, end: dS + f.off, dS: dS, gate: gate, row: null, look: 0, road: {}, clear: Infinity, man: Infinity, shutT: 0 };
+    poseCar(c, q, 0);
+    if (!seatDriver(J, kind, key)) { removeCar(c); return; }
+    MC.come = J; MC.missT = 0;
+  }
+  // metres to whoever stands before its bumper; you count for more than the others (they are pushed aside at a walk in the end)
+  function manAhead(c) {
+    const fx = Math.sin(c.heading), fz = Math.cos(c.heading), P = CBZ.player, out = { d: Infinity, you: false };
+    const see = function (p) {
+      if (!p || p.dead || p.inCar || !p.pos || Math.abs((p.pos.y || 0) - (c.pos.y || 0)) > 2) return;
+      const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - 2.7;
+      if (a > -0.6 && a < out.d && Math.abs(dx * fz - dz * fx) < 1.7) { out.d = a; out.you = p === P; }
+    };
+    if (P && !P.driving) see(P);
+    const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) see(L[i]);
+    return out;
+  }
+  const ease = function (t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  function comeDrive(dt) {
+    const J = MC.come, c = J.car, P = J.P, D = J.driver;
+    if (!carLive(c) || c.player || D.dead || D.inCar !== c) {        // shot at the wheel, stolen, blown up: a car like any other now
+      MC.come = null;
+      if (carLive(c) && !c.player) { c._runaway = J.v > 1; c.wreckT = J.v > 1 ? 4 : 0; MC.strays.push(c); }
+      if (!D.dead) MC.dismiss.push({ p: D, car: c });
+      return;
+    }
+    if ((J.look -= dt) <= 0) {
+      J.look = 0.1; J.clear = sweepRoad(P, J.s - 3, J.s + 3, 40, 0.1, J.road);
+      const m = manAhead(c); J.shutT = m.d < 5 && J.v < 0.3 && !m.you ? J.shutT + 0.1 : m.d < 5 && !m.you ? J.shutT : 0;
+      J.man = m.d;
+    }
+    if (!J.row && J.s > J.gate - 4) {                                // those who stand before its place: it goes round them all in one line
+      const L = MC.where === "home" && MC.onCourt ? liveCars().map(function (f) { return J.dS + f.off; }).filter(function (s) { return s < J.end - 3; }) : [];
+      J.row = L.length ? { a: Math.min.apply(null, L), b: Math.max.apply(null, L) } : { a: 1e9, b: -1e9 };
+    }
+    const shut = !!(CBZ.protection && CBZ.protection.gateUp && !CBZ.protection.gateUp());
+    const stop = shut && J.s < J.gate - 3 ? J.gate - 9 : J.end, sc = stateCar();
+    let vt = Math.min(V_TOWN, capAt(P, J.s, false), Math.sqrt(2 * BRAKE_N * Math.max(0, stop - J.s)));
+    if (J.clear < 1e9) vt = Math.min(vt, Math.sqrt(2 * BRAKE_N * Math.max(0, J.clear - 5)));
+    if (J.man < 1e9) vt = Math.min(vt, J.shutT > 6 ? 1.2 : Math.sqrt(2 * BRAKE_N * Math.max(0, J.man - 2.2)));
+    if (RUN && RUN.phase === "drive" && sc && d2(sc.pos.x, sc.pos.z, c.pos.x, c.pos.z) < 60) vt = 0;       // (the column is rolling out: it waits for them)
+    J.v = Math.max(0, J.v + clamp(vt - J.v, -BRAKE_N * 1.5 * dt, ACC_N * dt));
+    J.s = Math.min(J.end, J.s + J.v * dt);
+    const R = J.row, lat = function (s) { return R ? 3.2 * Math.min(ease((s - R.a + 12) / 7.5), ease((R.b + 12 - s) / 7.5)) : 0; };
+    const q = pathAt(P, J.s), l = lat(J.s), h = q.h;
+    poseCar(c, { x: q.x + Math.cos(h) * l, z: q.z - Math.sin(h) * l, h: h + Math.atan(lat(J.s + 0.5) - lat(J.s - 0.5)) }, J.v);
+    if (J.s < J.end - 0.05 || J.v > 0.3) return;
+    MC.come = null;
+    const f = MC.where === "home" && MC.onCourt && (MC.phase === "parked" || MC.phase === "hold") ? MC.cars.filter(emptySlot).find(function (x) { return x.role === J.role; }) : null;
+    if (f) { f.car = c; f.driver = D; f.crew = []; f.released = false; poseCar(c, pathAt(MC.path, MC.s + f.off), 0); }
+    else { MC.strays.push(c); MC.dismiss.push({ p: D, car: c }); }
+  }
+  // (the column does not roll out while that car is on the court)
+  function comingIn() { return !!(MC.come && MC.come.s > MC.come.gate - 12); }
 
   /* THE DRIVERS ARE IN THEIR CARS BEFORE YOU COME OUT. Five men used to come
      into being in the seats of five parked cars at the moment you got into
      yours, four of them in plain view through the glass. A parked column is
      crewed where nobody can see it done (you are upstairs, or away), one car a
-     second, and the men stay at the wheel between rides. */
+     second, and the men stay at the wheel between rides. Where you can see it,
+     he comes on foot from where you cannot, opens the door and gets in. */
+  function columnCars() { return liveCars().concat(MC.adv && carLive(MC.adv.car) ? [MC.adv] : []); }
   function manCars() {
     if (MC.where !== "home" || !MC.onCourt || RUN) return;
-    const L = liveCars().concat(MC.adv && carLive(MC.adv.car) ? [MC.adv] : []);
-    for (let i = 0; i < L.length; i++) {
-      const f = L[i], c = f.car;
-      if ((f.driver && !f.driver.dead) || c.player || !unseen(c.pos.x, c.pos.z)) continue;
-      if (seatDriver(f, f.role === "police" ? "cop" : "agent", "motorcade:driver " + i) || CBZ.cityPostBeat.making("motorcade:driver " + i)) return;
-    }
+    const L = columnCars();
+    for (let i = 0; i < L.length; i++) if (!manCar(L[i], i)) return;
     const f = fc("follow");
-    if (f && f.car && carLive(f.car) && !f.crew.length && unseen(f.car.pos.x, f.car.pos.z)) seatFollow(f, "motorcade:follow");
+    if (f && f.car && carLive(f.car) && !f.crew.length && manHidden(f.car.pos)) seatFollow(f, "motorcade:follow");
+  }
+  // -> true: somebody is at its wheel (or it is not ours to man). late: he cannot be waited for any longer
+  function manCar(f, i, late) {
+    const c = f.car, key = "motorcade:driver " + i, kind = f.role === "police" ? "cop" : "agent";
+    if ((f.driver && !f.driver.dead) || (c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)))) return true;
+    if (f.next && (f.next.dead || !f.next.group || !f.next.group.parent)) f.next = null;
+    if (!f.next && (late || manHidden(c.pos))) return seatDriver(f, kind, key, late);
+    if (!f.next) f.next = walkUp(c, kind, key);
+    if (!f.next || !getIn(f.next, c, SEAT_DRIVER)) return false;
+    atWheel(f, f.next); f.next = null;
+    return true;
+  }
+  // a man for a car somebody looks at: he starts where nobody does, in the house or round its corner
+  function walkUp(c, kind, key) {
+    const N = CBZ.navGrid, y = floorY(c.pos.x, c.pos.z);
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 4 + 0.3, r = 24 + 16 * (i >> 3), q = { x: c.pos.x + Math.sin(a) * r, z: c.pos.z + Math.cos(a) * r };
+      if (!manHidden(q) || N && N.inWindow(q.x, q.z) && !N.standable(q.x, q.z) || Math.abs(floorY(q.x, q.z) - y) > 1.5) continue;
+      return postPed(q.x, q.z, kind, { controlled: true }, key);
+    }
+    return null;
+  }
+  function atWheel(f, d) {
+    f.driver = d; f.car.npcDriver = d;
+    d._cbzDriving = { car: f.car, motorcade: true };   // boardingHolds + cityPaxChauffeured
   }
   function seatDriver(f, kind, key, now) {
     const c = f.car, p = carPoint(c, -2.2, 0), d = postPed(p.x, p.z, kind, { controlled: true }, key, now);
     if (!d) return false;
     if (!seatIn(d, c, SEAT_DRIVER)) { unpost(d); return false; }
-    f.driver = d; c.npcDriver = d;
-    d._cbzDriving = { car: c, motorcade: true };   // boardingHolds + cityPaxChauffeured
+    atWheel(f, d);
     return true;
   }
   function seatFollow(f, key, now) {
@@ -701,25 +837,19 @@
     if (a && seatIn(a, c, SEAT_PRINCIPAL)) f.crew.push(a); else if (a) unpost(a);
   }
 
-  // ---- crew up: real bodies in the seats for a trip -------------------------
-  function crewUp(R) {
-    const L = liveCars();
-    for (let i = 0; i < L.length; i++) {
-      const f = L[i], c = f.car;
-      if (!f.driver || f.driver.dead) seatDriver(f, f.role === "police" ? "cop" : "agent", "motorcade:driver " + i, true);
-      if (f.role === "follow" && !f.crew.length) seatFollow(f, "motorcade:follow", true);
-      if (f.role === "state") {
-        // the door agent rides up front; the President has the back
-        const slot = SEAT_FRONT;
-        let a = MC.doorAgent && !MC.doorAgent.dead ? MC.doorAgent : null;
-        if (!f.crew.length) {
-          if (!a) { const p = carPoint(c, 2.2, -0.8); a = postPed(p.x, p.z, "agent", { controlled: true }); }
-          if (a && seatIn(a, c, slot)) { f.crew.push(a); if (a === MC.doorAgent) MC.doorAgent = null; }
-          else if (a && a !== MC.doorAgent) unpost(a);
-        }
-      }
+  /* CREWED UP FOR A TRIP, asked on every beat while he boards. -> true: a man at every wheel, and the door agent in front of him in
+     the state car (he walks round the open door and gets in; he used to be in the seat from one frame to the next). */
+  function crewUp(R, late) {
+    const L = columnCars(); let all = true;
+    for (let i = 0; i < L.length; i++) if (!manCar(L[i], i, late)) all = false;
+    const A = MC.adv;                                                // the advance car leaves as soon as somebody drives it
+    if (A && !R.advOut && A.driver && !A.driver.dead && carLive(A.car)) { R.advOut = true; A.parked = false; A.staged = false; }
+    const f = fc("state"), a = MC.doorAgent && !MC.doorAgent.dead ? MC.doorAgent : null;
+    if (f && f.car && carLive(f.car) && !f.crew.length && a) {
+      if (manHidden(a.pos) && !a._cbzArc ? seatIn(a, f.car, SEAT_FRONT) : getIn(a, f.car, SEAT_FRONT)) { f.crew.push(a); MC.doorAgent = null; }
+      else if (!late) all = false;
     }
-    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) seatDriver(MC.adv, "agent", "motorcade:driver " + L.length, true);
+    return all;
   }
 
   // ---- building a trip's path from wherever the column is -------------------
@@ -806,8 +936,15 @@
     const site = mansion(); if (!site || MC.where !== "home") return;
     MC.path = courtPath(site); MC.onCourt = true; MC.s = doorS(MC.path, site); MC.v = 0;
     MC.phase = "parked";
-    if (MC.adv && carLive(MC.adv.car)) { MC.adv.s = MC.s + ADV_OFF; MC.adv.parked = true; MC.adv.staged = true; poseCar(MC.adv.car, pathAt(MC.path, MC.adv.s), 0); }
+    advHome();
     placeFormation();
+  }
+  // the advance car on the court again: it stays where it stands. One that is out on the road goes when nobody looks
+  function advHome() {
+    const A = MC.adv; if (!A || !carLive(A.car)) return;
+    const s = projectS(MC.path, A.car.pos.x, A.car.pos.z), q = pathAt(MC.path, s);
+    if (s > MC.s + maxOff() + 6 && s < MC.s + ADV_OFF + 20 && d2(q.x, q.z, A.car.pos.x, A.car.pos.z) < 4 && A.v < 0.5) { A.s = s; A.v = 0; A.parked = true; A.staged = true; return; }
+    MC.strays.push(A.car); if (A.driver) MC.dismiss.push({ p: A.driver, car: A.car }); MC.adv = null;
   }
   function adoptTrip(T) {
     MC.path = T.P; MC.s = T.sState; MC.stopS = T.stopS; MC.onCourt = false; MC.stopT = 0;
@@ -853,8 +990,8 @@
     const to = opts.to && isFinite(opts.to.x) && isFinite(opts.to.z) ? { x: +opts.to.x, z: +opts.to.z }
       : (function () { const c = choicesFor(null)[0]; return c ? { x: c.x, z: c.z } : null; })();
     if (!to) return null;
-    ensureStaged(true);
-    if (!stateCar()) return null;
+    ensureStaged();
+    if (!stateCar()) return null;                                // (it is coming up the drive: comeUp)
     if (isHome(to) && MC.where === "home") return null;          // already there
     const T = buildTrip(to); if (!T) return null;
     adoptTrip(T);
@@ -873,8 +1010,6 @@
     R.lastHp = sc ? sc.engineHp : null;
     R.lastShot = sc ? (sc._shotDmg || 0) : null;
     if (!R.empty) planPosts(R);
-    // the advance car leaves now; the column after the lead time
-    if (MC.adv && carLive(MC.adv.car)) { MC.adv.parked = false; MC.adv.staged = false; }
     if (npc && !R.empty) startPrincipalBoard(R);
     if (!R.empty) emit("motorcade", { phase: "start", to: to, route: R.route, principal: npc ? "npc" : "player" });
     return R.handle;
@@ -1018,7 +1153,7 @@
       // arrival path's last stretch IS the departure path's first stretch)
       MC.where = "home";
       if (site) { MC.path = courtPath(site); MC.onCourt = true; MC.s = doorS(MC.path, site); placeFormation(); }
-      if (MC.adv && carLive(MC.adv.car)) { MC.strays.push(MC.adv.car); if (MC.adv.driver) MC.dismiss.push({ p: MC.adv.driver, car: MC.adv.car }); MC.adv = null; }
+      advHome();
       emit("motorcade", { phase: "home", reason: R.panic ? R.reason : null });
       if (R.npc && R.p && R.p.ped && !R.p.ped.dead) { principalOut(R, true); R.phase = "home"; }
       else finishRun(R, R.panic ? "evac" : "home");
@@ -1710,7 +1845,7 @@
      is (re)seated and every crew chair is claimed again. */
   function boardPlayer() {
     if (!playing()) return false;
-    ensureStaged(true);
+    ensureStaged();
     const sc = stateCar(), P = CBZ.player;
     if (!sc || !P || P.dead) return false;
     if (P._vehicle === sc) return true;
@@ -1743,18 +1878,8 @@
       try { seated = !!CBZ.citySeatShift({ to: SEAT_PRINCIPAL, quiet: true }); } catch (e) { seated = false; }
       if (!seated) { try { CBZ.citySeatShift({ to: "passenger", quiet: true }); } catch (e) {} }
     }
-    // a driver at the wheel so the chauffeur path owns the car
-    if (f) {
-      if (!f.driver || f.driver.dead) {
-        const p = carPoint(sc, -2.2, 0);
-        const d = postPed(p.x, p.z, "agent", { controlled: true });
-        if (d && seatIn(d, sc, SEAT_DRIVER)) f.driver = d; else if (d) unpost(d);
-      } else claimSeat(f.driver, sc, f.driver._mcSlot || SEAT_DRIVER);   // cityEnterVehicle cleared the chair
-      if (f.driver) { sc.npcDriver = f.driver; f.driver._cbzDriving = { car: sc, motorcade: true }; }
-      if (!f.crew.length && MC.doorAgent && !MC.doorAgent.dead) {
-        if (seatIn(MC.doorAgent, sc, SEAT_FRONT)) { f.crew.push(MC.doorAgent); MC.doorAgent = null; }
-      }
-    }
+    // a driver at the wheel so the chauffeur path owns the car (cityEnterVehicle cleared his chair). Nobody there: crewUp sends one
+    if (f && f.driver && !f.driver.dead) { claimSeat(f.driver, sc, f.driver._mcSlot || SEAT_DRIVER); atWheel(f, f.driver); }
     closeAsk(); DLG.asked = true;
     AUDIT.boarded++;
     return true;
@@ -2048,7 +2173,7 @@
     } else if (RUN && RUN.empty && RUN.phase !== "board" && RUN.phase !== "drive") { finishRun(RUN, "left"); MC.sentOff = true;      // (it stands where it was sent: from here it goes when nobody looks)
     } else if (!RUN) {
       if (MC.where === "home" || MC.where === "none") {
-        if (dHome < stageR) ensureStaged(MC.where === "none" && dHome > 140);
+        if (dHome < stageR) { ensureStaged(); comeUp(site); }
         else if (dHome > dropR && MC.where !== "none") teardown(false);
       } else if (MC.where === "away") {
         const sc = stateCar();
@@ -2095,7 +2220,9 @@
         const aboard = R.empty ? true : R.npc ? (R.p && R.p.stage === "seated") : !!(sc && P && P._vehicle === sc);
         // his detail is still getting into the follow and lead cars: it goes with all of them, or half a minute later
         const wait = !R.npc && R.t < 32 && CBZ.protection && CBZ.protection.boardingNow && CBZ.protection.boardingNow();
-        if (aboard && R.advT <= 0 && R.t > 1.2 && !wait) depart(R);
+        // and every car has its man at the wheel, and none is just coming in past them
+        const crewed = crewUp(R, R.t > 30);
+        if (aboard && R.advT <= 0 && R.t > 1.2 && !wait && crewed && (!comingIn() || R.t > 45)) depart(R);
       }
       if (R.npc && !R.empty) tickPrincipal(R, dt);
       tickPosts(R, dt);
@@ -2115,6 +2242,7 @@
       SIMT += dt;
       if (!playing()) { if (BOARD) endBoard(); return; }
       if (BOARD) tickBoard(dt);
+      if (MC.come) comeDrive(dt);
       const moving = MC.phase === "drive" || (MC.adv && !MC.adv.parked && MC.path);
       if (!moving) return;
       tickDrive(dt);
@@ -2173,6 +2301,7 @@
     // reads
     destinations: function (here) { return choicesFor(here || null).map(function (d) { return { id: d.id, name: d.name, label: d.label, x: d.x, z: d.z }; }); },
     car: stateCar,
+    coming: function () { return MC.come ? MC.come.car : null; },      // the one on its way up the drive (protection.js opens the gate for it)
     // "Where to, sir?" from whoever you asked (the driver), the places on him
     ask: function (by) { return playerPresident() ? askWhere(by) : false; },
     helicopter: function () { return HELI.rec; },
@@ -2214,7 +2343,7 @@
        put there, and what stands there goes while nobody looks (city/statevisit.js). Answers true when the court is free. */
     yieldCourt: function (on) {
       MC.yield = !!on; if (!on) return true; const s = mansion(), mine = function (c) { return carLive(c) && s && inRect(s, c.pos.x, c.pos.z, 12); };
-      if (RUN && !RUN.empty) return false;                           // (you are out with it yourself, or on your way to it)
+      if (RUN && !RUN.empty || MC.come) return false;                // (you are out with it yourself, or on your way to it; or one of its cars is just coming)
       return MC.where !== "home" && !(RUN && RUN.empty && RUN.phase === "board") && !convoyList().some(function (q) { return mine(q.car); }) && !MC.strays.some(mine);
     },
   };

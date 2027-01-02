@@ -2708,7 +2708,7 @@
     if (!force && M && typeof M.run === "function" && !L.mc) {
       try {
         L.mc = M.run({ principal: ped, from: { x: ped.pos.x, z: ped.pos.z }, to: { x: L.item.place.road ? L.item.place.road.x : L.stage.x, z: L.item.place.road ? L.item.place.road.z : L.stage.z }, route: L.item.route,
-          onArrive: function () { if (APP.live === L) { npcTo(ped, L.stage.x, L.stage.y, L.stage.z, L.stage.face); L.npcPlaced = true; } } }) || true;
+          onArrive: function () { if (APP.live === L) { npcTo(ped, L.stage.x, L.stage.y, L.stage.z, L.stage.face); L.npcPlaced = true; } } }) || null;             // (null: no car on the court just now, it is coming: asked again)
         return;
       } catch (e) { L.mc = null; }
     }

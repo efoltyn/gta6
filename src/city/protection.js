@@ -2103,6 +2103,8 @@
     if (!wantOpen && playerIsPres && P && (P.driving || P._vehicle) && hyp(P.pos.x, P.pos.z, G.barrier.x, G.barrier.z) < 26) wantOpen = true;
     // a guest of the state drives in with his own cars (city/statevisit.js), and out again
     const gc = CBZ.stateVisit && CBZ.stateVisit.cars ? CBZ.stateVisit.cars() : null; if (gc) for (let i = 0; i < gc.length && !wantOpen; i++) { const c = gc[i]; if (c && c.pos && hyp(c.pos.x, c.pos.z, G.barrier.x, G.barrier.z) < 46) wantOpen = true; }
+    // a car of the column that drives up to its place (motorcade.js comeUp)
+    const late = CBZ.motorcade && CBZ.motorcade.coming ? CBZ.motorcade.coming() : null; if (late && late.pos && hyp(late.pos.x, late.pos.z, G.barrier.x, G.barrier.z) < 34) wantOpen = true;
     if (MS.lock && !mc) wantOpen = false;
     if (MS.overrun) wantOpen = true;
     /* AND FOR THE MAN THEY LEAD AWAY. The car waits on the road and the way to it is the vehicle lane: in cuffs, an
@@ -4194,6 +4196,7 @@
     // the ring round a President who is not the player: his men, him, and whose President he is
     npcRing: function () { const b = PRESBODY.b, S = presCurrent(); return !b || isPlayerBody(b) || !_ring.length ? null : { men: _ring, body: b, us: S && S.seatId || "republic" }; }, giveGround: giveGround, fallBack: fallBack, his: his,
     challenged: challenged,
+    gateUp: function () { const G = MS && MS.sec && MS.sec.gate; return !G || !!G.open(); },      // may a car drive through the arm now
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();
