@@ -74,7 +74,7 @@
     // prune dead/ejected first so the count is honest
     for (let i = _gigCars.length - 1; i >= 0; i--) {
       const c = _gigCars[i];
-      if (!c || c.dead || !c.group || !c.group.parent || c.npcDriver == null) _gigCars.splice(i, 1);
+      if (!c || c.dead || !c.group || !c.group.parent || c.npcDriver == null) { if (c && (c._gigFare || c._gigProp)) CBZ.cityGigReturnCar(c, false); else _gigCars.splice(i, 1); }
     }
     return _gigCars.length;
   }
@@ -286,32 +286,39 @@
     car._gigFare = fare;
     return fare;
   }
+  // Out by his own door (city/boarding.js) and on his feet beside the car; then() once he stands there.
+  // Only where nobody sees it, or with no door to go through, he is simply put there.
+  function getOut(car, p, id, back, then) {
+    const B = CBZ.boarding, seat = B && B.seatById && p._npcAttached && !p.dead && !car.dead ? B.seatById(car, id) : null;
+    const beside = function () {
+      if (p.dead && p._npcAttached) return;                  // (who died in his seat stays in it)
+      if (p._npcAttached) CBZ.npcLife.detach(p, { parent: (arena() && arena().root) || CBZ.scene, state: "walk" });
+      const h = car.heading || 0;
+      if (car.pos && !p.dead) { p.pos.set(car.pos.x - Math.cos(h) * 1.7 - Math.sin(h) * back, 0, car.pos.z + Math.sin(h) * 1.7 - Math.cos(h) * back); if (p.target) p.target.copy(p.pos); }
+    };
+    if (seat && !(CBZ.unseen && CBZ.unseen(car.group))) {
+      if (!p._cbzSeat) p._cbzSeat = { veh: car, id: seat.id, seat: seat, role: "crew" };
+      if (B.alight(p, { onDone: function () { p._cbzSeat = null; if (p._npcAttached) beside(); then(); } })) return;
+    }
+    p._cbzSeat = null; beside(); then();
+  }
   function releaseFareActor(car) {
     const fare = car && car._gigFare;
     if (!fare) return;
-    const A = arena(), root = (A && A.root) || CBZ.scene;
-    CBZ.carSeats?.releaseRef(car, fare);
-    const spawned = !!fare._gigFareSpawned;
-    fare._gigFareSpawned = false;
-    if (CBZ.npcLife) {
-      // (a fare made for the ride goes with it only unseen; watched, he gets out and walks off)
-      if (spawned && CBZ.npcLife.destroyCity && (!CBZ.leave || CBZ.leave.unseen(car.pos))) {
-        CBZ.npcLife.destroyCity(fare);
-        car._gigFare = null;
-        return;
-      }
-      CBZ.npcLife.release(fare, { parent: root, state: "walk" });
-    }
-    fare.inCar = null; fare.controlled = false; fare._gigPassenger = false;
-    if (!fare.dead && fare.group && car.pos) {
-      const h = car.heading || 0;                   // (on the kerb, behind the driver)
-      fare.group.position.set(car.pos.x - Math.cos(h) * 1.7 - Math.sin(h) * 1.1, 0, car.pos.z + Math.sin(h) * 1.7 - Math.cos(h) * 1.1);
-      fare.pos = fare.group.position;
-      if (fare.target && fare.target.copy) fare.target.copy(fare.pos);
-      fare.state = "walk"; fare.pause = Math.max(fare.pause || 0, 0.5);
-      if (spawned && CBZ.leave && CBZ.npcLife) CBZ.leave.go(fare, { tag: "gig-fare", remove: (f) => CBZ.npcLife.destroyCity(f) });
-    }
     car._gigFare = null;
+    const A = arena(), root = (A && A.root) || CBZ.scene, spawned = !!fare._gigFareSpawned;
+    fare._gigFareSpawned = false;
+    // (a fare made for the ride goes with it only unseen; watched, he gets out and walks off)
+    if (spawned && CBZ.npcLife.destroyCity && (!CBZ.leave || CBZ.leave.unseen(car.pos))) { CBZ.carSeats?.releaseRef(car, fare); CBZ.npcLife.destroyCity(fare); return; }
+    const a = fare._npcAttached && fare._npcAttached.anchor;
+    getOut(car, fare, a && a.carSeat || "rearR", 1.1, function () {
+      CBZ.carSeats?.releaseRef(car, fare);
+      if (fare.dead) return;
+      CBZ.npcLife.release(fare, { parent: root, state: "walk" });
+      fare.inCar = null; fare.controlled = false; fare._gigPassenger = false;
+      fare.state = "walk"; fare.pause = Math.max(fare.pause || 0, 0.5);
+      if (spawned && CBZ.leave) CBZ.leave.go(fare, { tag: "gig-fare", remove: (f) => CBZ.npcLife.destroyCity(f) });
+    });
   }
   function clearProp(car) {
     releaseFareActor(car);
@@ -340,56 +347,69 @@
     const car = CBZ.cityMakeCar(at.x, at.z, at.heading, Math.abs(Math.cos(at.heading)) > 0.7, model, 0.25);
     if (!car) return null;
     car.ai = true; car.stolen = false; car.owned = false;
-    car.npcDriver = ped; car.baseV = 10 + rng() * 3;
+    car.baseV = 10 + rng() * 3;
     car._gig = true;
     car._gigKind = (ped.job === "cab driver") ? "cab" : "courier";
     car._gigCompany = opts.company || null;     // gigfleet.js tags employer rides
     // Ride the real driver: controlled so aigoals/peds won't fight us for it,
     // but visibly attached at the wheel instead of hidden while the car moves.
-    ped.inCar = car; ped.controlled = true;
+    ped.controlled = true;
     // THE DRIVER'S SEAT, at the wheel (+X, LHD) — the old typed anchor sat him
     // at -X, the passenger side, full size with his head out of the roof,
     // next to the traffic blob vehicles.js had already put at the wheel. This
     // car carries exactly the people this file put in it, so the ambient
     // crew comes out first (gangs.js's drive-by car does the same).
     if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);
-    const drvSeat = (CBZ.carSeatPlacement && CBZ.carSeatPlacement(car, "driver")) ||
-      { parent: car.group, anchor: { x: 0.42, y: 0.55, z: 0.38, yaw: 0, pose: "sit", state: "sit" } };
-    if (CBZ.npcLife && CBZ.npcLife.attach(ped, drvSeat.parent, drvSeat.anchor)) {
-      if (ped.group) ped.group.visible = true;
-    } else if (ped.group) ped.group.visible = false;
+    // In view he walks over to it and gets in by its door; the loop below waits for him.
+    const walks = !!(CBZ.boarding && CBZ.unseen && !CBZ.unseen(ped.group) && CBZ.boarding.board(ped, car, { slot: "driver" }));
+    car.npcDriver = ped; car._gigIn = !walks;
+    if (!walks) {
+      ped.inCar = car;
+      const drvSeat = (CBZ.carSeatPlacement && CBZ.carSeatPlacement(car, "driver")) ||
+        { parent: car.group, anchor: { x: 0.42, y: 0.55, z: 0.38, yaw: 0, pose: "sit", state: "sit" } };
+      if (CBZ.npcLife && CBZ.npcLife.attach(ped, drvSeat.parent, drvSeat.anchor)) {
+        if (ped.group) ped.group.visible = true;
+      } else if (ped.group) ped.group.visible = false;
+    }
     // the visible cargo / fare
     if (car._gigKind === "cab") addFareActor(car, ped); else addPackageProp(car);
     _gigCars.push(car);
     return car;
   };
 
-  // end a gig car: drop the prop, eject the driver beside the car, then DESPAWN
-  // the transient gig vehicle (it had road:null so the ambient AI never adopted
-  // it — leaving it would slowly litter the streets with stopped cars). We pull
-  // it from cityCars + the scene exactly like the chop-shop sale does, but ONLY
-  // when the player isn't sitting in it (defensive — they could've stolen it).
+  // THE RUN IS OVER: the car rolls to its place, the fare and the driver get
+  // out by their doors, and it stays at the kerb, a parked car, until nobody
+  // sees it go (never a car the player has taken: that one lives on as any other).
+  const _ending = [];
   CBZ.cityGigReturnCar = function (car, paid) {
     if (!car) return;
-    clearProp(car);
-    const ped = car.npcDriver;
-    car.npcDriver = null; car._gig = false; car._gigTarget = null;
     const i = _gigCars.indexOf(car); if (i >= 0) _gigCars.splice(i, 1);
-    if (ped) {
-      if (ped._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(ped, { parent: (arena() && arena().root) || CBZ.scene, state: "walk" });
-      ped.inCar = null; ped.controlled = false;
-      if (ped.group) ped.group.visible = true;
-      const h = car.heading || 0;                                     // (out on the kerb's side, his right)
-      ped.pos.set(car.pos.x - Math.cos(h) * 1.7, 0, car.pos.z + Math.sin(h) * 1.7);
-      if (ped.target) ped.target.copy(ped.pos);
-    }
-    // It stays at the kerb, a parked car, until nobody sees it go (never a car
-    // the player has taken: that one lives on as any other).
-    car.ai = false; car._routeDrive = null;
-    if (car.player) return;
-    car.v = 0; car.road = null;
-    _left.push(car);
+    car._gig = false; car._gigTarget = null;
+    if (!_ending.some((e) => e.car === car)) _ending.push({ car: car, t: 0, out: false });
   };
+  function endRun(e, dt) {
+    const car = e.car, ped = car.npcDriver, gone = car.dead || car.player || !car.group || !car.group.parent;
+    e.t += dt;
+    if (e.out) return e.out === 2;
+    if (car.player && !car.dead && Math.abs(car.v || 0) > 1) return false;      // (driven off with somebody in the back: he gets out where it stops)
+    if (!gone && ped && !ped.dead && car._gigIn && Math.abs(car.v || 0) > 0.5 && e.t < 8) return false;
+    clearProp(car);
+    car._routeDrive = null;
+    if (car.player) return true;                     // (taken with him in it, or after he got out: whoever pulled him out has him)
+    car.ai = false; car.v = 0; car.road = null;
+    const done = function () {
+      e.out = 2;
+      if (car.npcDriver === ped) car.npcDriver = null;
+      if (ped && !ped.dead) { ped.inCar = null; ped.controlled = false; if (ped.group) ped.group.visible = true; }
+      if (!gone) _left.push(car);
+    };
+    e.out = 1;
+    if (!ped) done();
+    else if (ped._cbzArc && ped._cbzArc.dir === "in") { CBZ.boarding.alight(ped); done(); }
+    else if (ped.inCar === car || ped._npcAttached) getOut(car, ped, "driver", 0, done);
+    else done();
+    return e.out === 2;
+  }
   const _left = [];
   function clearLeft() {
     for (let i = _left.length - 1; i >= 0; i--) {
@@ -397,6 +417,7 @@
       if (!c || c.dead || c.player || c.owned || c.stolen || !c.group || !c.group.parent) { _left.splice(i, 1); continue; }
       if (CBZ.npcMintSafe && !CBZ.npcMintSafe(c.pos.x, c.pos.z, 24)) continue;
       _left.splice(i, 1);
+      if (CBZ.carSeats && CBZ.npcLife) { const L = []; CBZ.carSeats.bodies(c, (b) => { L.push(b); }); for (const b of L) CBZ.npcLife.detach(b, { parent: arena().root, state: "dead" }); }      // (who died in it)
       if (CBZ.cityScrapCar) CBZ.cityScrapCar(c);
     }
   }
@@ -411,16 +432,20 @@
   CBZ.onUpdate(36.5, function (dt) {
     if (!inCity() || noSim() || !arena()) return;
     if (_left.length && (_leftT -= dt) <= 0) { _leftT = 1.5; clearLeft(); }
+    for (let i = _ending.length - 1; i >= 0; i--) if (endRun(_ending[i], dt)) _ending.splice(i, 1);
     for (let i = _gigCars.length - 1; i >= 0; i--) {
       const car = _gigCars[i];
       // self-heal: a gig car that died / lost its driver / got picked up by the
       // player leaves the pool (drop the prop so it doesn't ghost).
       if (!car || car.dead || car.player || !car.group || !car.group.parent) {
-        if (car && !car.player) CBZ.cityGigReturnCar(car, false);
-        else { if (car) clearProp(car); _gigCars.splice(i, 1); }
+        if (car) CBZ.cityGigReturnCar(car, false); else _gigCars.splice(i, 1);
         continue;
       }
       const ped = car.npcDriver;
+      if (!car._gigIn) {                             // he is on his way to the door
+        if (ped && !ped.dead && ped._cbzArc) continue;
+        car._gigIn = !!(ped && ped._cbzSeat && ped._cbzSeat.veh === car);
+      }
       if (!ped || ped.dead || ped.inCar !== car) { CBZ.cityGigReturnCar(car, false); continue; }
       const tgt = car._gigTarget;
       if (!tgt) continue;         // aigoals hasn't set a leg yet
