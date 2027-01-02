@@ -1853,7 +1853,7 @@
     }
     if (root.isMesh || !root.children) visit(root, false, false);
     else { const u = root.userData || {}; for (const c of root.children.slice()) { visit(c, !!u.dynamic, !!u.mover); if (tired()) { yield; tired(true); } } }
-    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
+    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
     let losSet = null, colRefSet = null; const isRef = CBZ.colliderRefHas;      // (physics.js: whose box is it)
     if (cands && cands.length) {
       // Until attachment the job's own raycast blockers are off the live list.
