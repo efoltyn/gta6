@@ -49,6 +49,14 @@
       off: [mx - 31, bz - 0.4],                                                                         // where she stops going astern and swings
     };
   }
+  /* Where she comes up: the nearest place on her way in from the open sea where nobody sees her come, so many metres beyond the
+     first point of it. null: everybody looks that way, in a moment then. */
+  const SEA = [-0.35, 0.937];
+  function from(last) {
+    const p = pier.way[0]; if (!CBZ.unseen) return 0;
+    for (const d of [0, 120, 240, 380, 540]) if (CBZ.unseen({ x: p[0] + SEA[0] * d, y: 0, z: p[1] + SEA[1] * d, r: 7, h: 6 })) return d;
+    return last ? 540 : null;
+  }
   // a smooth line through the points, by length
   function curve(P) {
     const V = P.map((p) => new THREE.Vector3(p[0], 0, p[1])), c = new THREE.CatmullRomCurve3(V, false, "centripetal"); c.arcLengthDivisions = 160;
@@ -275,15 +283,16 @@
         }
         prepare();
         if (calm > 34 && B && C.wet(pier.mx, pier.z1 - 4) < 0.05) {
+          const sea = from(calm < 50); if (sea == null) return;
           E.called = false; calmLen(28, 38); E.riders.length = 0; line.length = 0;
-          E.path = curve(pier.way); E.s = 0; B.v = 13; E.path.at(0, _v); E.path.dir(1, _w); B.pos.copy(_v); B.yaw = Math.atan2(_w.x, _w.z); B.y0 = false; B.dw = 0; show(true); set("in"); call();
+          E.path = curve(sea ? [[pier.way[0][0] + SEA[0] * sea, pier.way[0][1] + SEA[1] * sea]].concat(pier.way) : pier.way); E.s = 0; B.v = sea ? 22 : 13; E.path.at(0, _v); E.path.dir(1, _w); B.pos.copy(_v); B.yaw = Math.atan2(_w.x, _w.z); B.y0 = false; B.dw = 0; show(true); set("in"); call();
           if (CBZ.sfxAt) CBZ.sfxAt("horn", B.pos.x, B.pos.z, { volume: 1.4, pitch: 0.55 });
         }                                                                                              // (the sea is over the pier: not this time, and the word stands)
         return;
       }
       case "in": {
         const left = E.path.len - E.s, inner = left < 95;
-        const cap = Math.min(inner ? 6.5 : 14, Math.sqrt(2 * 0.95 * Math.max(0, left)) + 0.22);
+        const cap = Math.min(inner ? 6.5 : left > 340 ? 23 : 14, Math.sqrt(2 * 0.95 * Math.max(0, left)) + 0.22);
         B.v += clamp(cap - B.v, -2.6 * dt, 2 * dt); E.s = Math.min(E.path.len, E.s + B.v * dt);
         E.path.at(E.s, _v); B.pos.x = _v.x; B.pos.z = _v.z; E.path.dir(Math.min(E.path.len, E.s + 2.5), _w);
         steer(left < 14 ? Math.PI / 2 : Math.atan2(_w.x, _w.z), 0.8, dt);
@@ -319,7 +328,7 @@
         const left = B.pos.x - pier.off[0], sp = Math.min(4.4, Math.sqrt(2 * 1.3 * Math.max(0, left)) + 0.3); B.v += clamp(-sp - B.v, -1.7 * dt, 1.7 * dt);
         B.pos.x += B.v * dt; B.pos.z += (pier.off[1] - B.pos.z) * Math.min(1, dt * 0.6);
         if (left < 12) steer(Math.PI / 4, 0.28, dt); else B.turn = 0;
-        if (left < 0.6) { E.path = curve([[B.pos.x, B.pos.z], [pier.tip.x + 6, pier.bz + 1.2], [pier.tip.x - 14, pier.tip.z - 7], [pier.tip.x - 32, pier.tip.z + 16], [pier.tip.x - 52, pier.tip.z + 70], [pier.tip.x - 110, pier.tip.z + 230]]); E.s = 0; B.v = 0; set("swing"); }
+        if (left < 0.6) { E.path = curve([[B.pos.x, B.pos.z], [pier.tip.x + 6, pier.bz + 1.2], [pier.tip.x - 14, pier.tip.z - 7], [pier.tip.x - 32, pier.tip.z + 16], [pier.tip.x - 52, pier.tip.z + 70], [pier.tip.x - 110, pier.tip.z + 230], [pier.tip.x - 110 + SEA[0] * 900, pier.tip.z + 230 + SEA[1] * 900]]); E.s = 0; B.v = 0; set("swing"); }
         return;
       }
       case "swing": {                                                            // both screws, one against the other
@@ -330,9 +339,9 @@
       }
       case "out": {
         const a = E.path.len - E.s, harbor = E.s < 62;
-        B.v += clamp((harbor ? 7 : 17) - B.v, -2 * dt, 1.9 * dt); E.s = Math.min(E.path.len, E.s + B.v * dt); E.path.at(E.s, _v); B.pos.x = _v.x; B.pos.z = _v.z; E.path.dir(Math.min(E.path.len, E.s + 4), _w); steer(Math.atan2(_w.x, _w.z), 0.8, dt);
+        B.v += clamp((harbor ? 7 : E.s > 330 ? 23 : 17) - B.v, -2 * dt, 1.9 * dt); E.s = Math.min(E.path.len, E.s + B.v * dt); E.path.at(E.s, _v); B.pos.x = _v.x; B.pos.z = _v.z; E.path.dir(Math.min(E.path.len, E.s + 4), _w); steer(Math.atan2(_w.x, _w.z), 0.8, dt);
         if (!E.away && B.pos.z > pier.tip.z + 26) { E.away = true; clear(); }
-        if (a < 4) { gone(); set("none"); }
+        if (a < 4 || a < 905 && (!CBZ.unseen || CBZ.unseen(B.G))) { gone(); set("none"); }          // (out at sea, once nobody sees her any more)
         return;
       }
     }

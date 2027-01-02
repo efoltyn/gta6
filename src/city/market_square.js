@@ -172,12 +172,18 @@
       city.lots.push(lot); city.shopLots.push(lot);
     }
     (CBZ.harbourViews = CBZ.harbourViews || {}).cityborough = [X0 + 7, 1.8, w0.z1 + 2.6, X0 + 34, 1.5, w0.z1 - 0.6];
+    S.mid = { x: xm, y: G, z: zq, r: (X1 - X0) / 2 + 4, h: 4 }; S.h = null;
     CBZ._marketSquare = { block: M.block, stalls: M.stalls.length, middle: [xm, zq] };
     hours();
   }
   function hours() {
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, lit = Math.max(0, Math.min(1, CBZ.litAmount == null ? CBZ.nightAmount || 0 : CBZ.litAmount)), open = h >= 5 && h < 23.5, on = open && lit > 0.03;
-    for (const k of ["food", "shop"]) { const on = h >= HOURS[k][0] && h < HOURS[k][1]; if (S[k]) S[k].visible = on; if (S[k + "Cover"]) S[k + "Cover"].visible = !on; }
+    // laid out and covered up where nobody looks on (at once when the clock itself was put on: he slept)
+    const cut = S.h == null || Math.abs(h - S.h) > 0.5; S.h = h; let free = cut || !CBZ.unseen ? true : null;
+    for (const k of ["food", "shop"]) {
+      const on = h >= HOURS[k][0] && h < HOURS[k][1], A = S[k], B = S[k + "Cover"]; if ((!A || A.visible === on) && (!B || B.visible === !on)) continue;
+      if (free == null) free = CBZ.unseen(S.mid); if (!free) break; if (A) A.visible = on; if (B) B.visible = !on;
+    }
     if (!S.lamp) return;
     S.lamp.emissiveIntensity = lit * (open ? 1.25 : 0.12); S.glow.value = lit * (open ? 1.1 : 0.06); for (const m of S.boards) m.emissiveIntensity = lit * (open ? 0.6 : 0.03);
     const A = CBZ.city && CBZ.city.arena, C = A && A._lightCandidates, LL = CBZ.lodLights, HW = CBZ.streetHW;
