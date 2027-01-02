@@ -1395,7 +1395,8 @@
        runs    the partitions, as B.runs       wears   boxes { m, t, x, y, z, w, h, d, yaw, f } a finish over what stands
        rounds  columns { x, z, y, h, r }, rings { x, z, r0, r1 } in the floor (with y0, y1: a beam), stars { x, z, half }
        cases   bookcases { x, z, nx, nz, w, h } by the middle of their backs       furn  pieces { n, x, z, yaw, o } of city/furniture.js
-       pics    paintings { x, y, z, nx, nz, w, h } by the middle of their backs, w by h over the frame
+       pics    paintings { x, y, z, nx, nz, w, h, f, home } by the middle of their backs, w by h over the frame (f: a plain one of dark wood)
+       sets    built pieces { k, x, z, nx, nz, … } of a country house, k a name in SETS
        ground  the floor between all of them */
   const BOARD = 0x7c4e30, BOARDD = 0x4e3220, HALLWALL = { tint: 0xe4dbc6, dado: { h: 1.1, mat: "marble", tint: 0xd2c8b6, cap: 0xb09a72 }, skirt: 0x4e463c, skirtH: 0.16, casing: 0x62432c, crown: 0xf2ecdd, crownH: 0.17 };
   const joinery = function (tint, h) { return { tint: tint, dado: { h: h || 1.0, mat: "veneer", tint: BOARD, cap: BOARDD }, skirt: 0x3c2618, skirtH: 0.15, casing: 0x5a3a24, crown: 0xf0e9d8, crownH: 0.15 }; };
@@ -1408,12 +1409,16 @@
     desk: { tint: 0xdcdcd6, dado: { h: 0.92, mat: "plaster", tint: 0xa9b3bb, cap: 0x5a636c }, skirt: 0x2e343b, casing: 0x4a4e56 },
     director: { tint: 0xd2cfc2, dado: { h: 1.05, mat: "veneer", tint: 0x6e4830, cap: 0x3c271a }, skirt: 0x2e1f16, skirtH: 0.14, casing: 0x4a3020, crown: 0xf0ede4, crownH: 0.12 },
     plant: { tint: 0xd0d0ca, skirt: 0x54585c, casing: 0x54585c },
+    // the country houses: oak to the shoulder; limewash over a band of fired tile; plain plaster and pale oak
+    manor: { tint: 0xd6c7a4, dado: { h: 1.25, mat: "veneer", tint: 0x74482c, cap: 0x3e281a }, skirt: 0x2e1f16, skirtH: 0.16, casing: 0x4a3020, crown: 0x5a3c26, crownH: 0.13 },
+    hacienda: { tint: 0xefe6d4, dado: { h: 0.92, mat: "plaster", tint: 0xbf7350, cap: 0x7d4630 }, skirt: 0x6e3c28, skirtH: 0.12, casing: 0x4f3220 },
+    villa: { tint: 0xe9e4d9, skirt: 0xa98258, skirtH: 0.1, casing: 0xb08a5e },
   };
   // a wide doorway of a public building has a wide architrave, deep enough for the rail and the skirting to die into it
   for (const k in WALLS) { const W = WALLS[k]; W.cased = true; W.casingW = k === "desk" || k === "plant" || k === "service" ? 0.08 : 0.12; W.casingD = 0.05; }
   const LAID = {
     marble: { m: "marble", t: 0xe7e0d0, band: [0.34, 0x8d8270] }, ground: { m: "marble", t: 0xdad2c1 }, cabochon: { m: "cabochon", t: 0xf0e8d8, band: [0.3, 0x6f6a5c] }, lozenge: { m: "lozenge", t: 0xf2ece0, band: [0.3, 0x6f6a5c] },
-    parquet: { m: "parquet", t: 0xf2e6d6, band: [0.2, 0xa88664] }, tile: { m: "tile", t: 0xf6f6f2 }, terrazzo: { m: "terrazzo", t: 0xe6e5e0 }, corridor: { m: "terrazzo", t: 0xe6e5e0, band: [0.26, 0x7c8690] }, vinyl: { m: "vinyl", t: 0xdcdad0 }, concrete: { m: "concrete", t: 0xc6c6c2 }, rubber: { m: "rubber", t: 0xffffff },
+    parquet: { m: "parquet", t: 0xf2e6d6, band: [0.2, 0xa88664] }, tile: { m: "tile", t: 0xf6f6f2 }, terrazzo: { m: "terrazzo", t: 0xe6e5e0 }, corridor: { m: "terrazzo", t: 0xe6e5e0, band: [0.26, 0x7c8690] }, vinyl: { m: "vinyl", t: 0xdcdad0 }, boards: { m: "wood", t: 0xd0bba0 }, cotto: { m: "quarry", t: 0xffeedd }, concrete: { m: "concrete", t: 0xc6c6c2 }, rubber: { m: "rubber", t: 0xffffff },
     // wall to wall, a small figure woven through it
     blue: { m: "carpet", t: 0x4d6596, fig: 0xa8976a }, red: { m: "carpet", t: 0x94403e, fig: 0xb39a62 }, green: { m: "carpet", t: 0x4a7558, fig: 0xaa9c68 }, sand: { m: "carpet", t: 0xb0a080, fig: 0x8a7350 }, grey: { m: "carpet", t: 0x7c8a9c, fig: 0x9aa4b0 }, navy: { m: "carpet", t: 0x46587c, fig: 0x8c97a8 },
   };
@@ -1469,12 +1474,41 @@
   }
   // the k-th painting of a storey: a gilt frame with a darker slip inside it, the picture, a brass lamp over it
   function painting(B, p, k) {
-    const FP = CBZ.fitoutProps, FK = CBZ.forms, CP = CBZ.cityPictures, f = FP.pen(B, p.x, p.z, Math.atan2(p.nx, p.nz), { y: 0, free: true }), R = Math.min(0.11, p.w * 0.085), w = p.w - 2 * R - 0.03, h = p.h - 2 * R - 0.03, L = Math.min(0.8, p.w * 0.5), top = p.y + p.h / 2;
-    f.form(FK.panel(p.w, p.h, 0.07, { rail: R, deep: 0.04, bev: R * 0.55, open: true }), 0, p.y, 0.016, 0xc39a4c);
+    const FP = CBZ.fitoutProps, FK = CBZ.forms, CP = CBZ.cityPictures, f = FP.pen(B, p.x, p.z, Math.atan2(p.nx, p.nz), { y: 0, free: true }), R = p.f ? 0.045 : Math.min(0.11, p.w * 0.085), w = p.w - 2 * R - 0.03, h = p.h - 2 * R - 0.03, L = Math.min(0.8, p.w * 0.5), top = p.y + p.h / 2;
+    f.form(FK.panel(p.w, p.h, 0.07, { rail: R, deep: 0.04, bev: R * 0.55, open: true }), 0, p.y, 0.016, p.f ? 0x4a3324 : 0xc39a4c, p.f ? { mat: "grain" } : undefined);
     for (const e of [-1, 1]) { f(e * (w / 2 + 0.008), p.y, 0.036, 0.022, h + 0.034, 0.012, 0x7d5c2a, { faces: 16 | (e < 0 ? 1 : 2) }); f(0, p.y + e * (h / 2 + 0.008), 0.036, w, 0.022, 0.012, 0x7d5c2a, { faces: 16 }); }
     if (!B.decalWall(CP.id, p.x + p.nx * 0.028, p.y, p.z + p.nz * 0.028, w, h, p.nx, p.nz, phone() ? 1.2 : 0.6, CP.hang(k, w, h))) f(0, p.y, 0.026, w, h, 0.008, 0x3a3026, { faces: 16 });
+    if (p.f) return;
     f(0, top + 0.055, 0.08, 0.02, 0.02, 0.15, 0xb8914a, { faces: 55 }); f(0, top + 0.07, 0.165, L, 0.035, 0.06, 0xb8914a); f(0, top + 0.05, 0.165, L - 0.04, 0.006, 0.042, 0xfff0cc, { glow: true, faces: 8 });
   }
+  /* THE BUILT PIECES OF A COUNTRY HOUSE: the penthouse's bar, billiards, piano and bookcases (city/penthouse.js), the homes' own hearth
+     (city/fitout_parts.js). (s.x, s.z) the middle of its back or of itself, yaw the way it faces, s.h the house's timber. */
+  const ATCORE = { free: true }, SETS = {      // (the stair's own wall is a wall to stand against)
+    fire: function (B, s, yaw) {
+      const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw).at(0, 0.012), V = FP.fireplace(f, 0, "rich", Object.assign({ w: 1.6, seed: 3, wall: 0xe4d9bf }, s.o)), m = f.at(0, V.deep + 0.06, 0, V.shelf);
+      painting(B, { x: s.x + s.nx * (V.deep + 0.02), z: s.z + s.nz * (V.deep + 0.02), y: B.fy + V.shelf + 0.85, nx: s.nx, nz: s.nz, w: 1.25, h: 0.95, f: s.o.style === "brick" }, 2);
+      for (const e of [-1, 1]) T.candle(m, e * 0.62, 0, 0.02, 0.3); T.clock(m, 0, 0, 0.01, s.h); T.vase(m, -0.36, 0, 0.02, 5, { h: 0.2 });
+    },
+    screen: function (B, s, yaw) { CBZ.cityPenthouse.props.mediaWall(B, s.x, s.z, yaw, s.len, ATCORE); if (B.tv) B.tv(s.x + s.nx * 0.172, s.z + s.nz * 0.172, yaw, { w: 2.1, mount: "wall", atWall: true, y: B.fy + 1.75 }); },
+    bar: function (B, s, yaw) { CBZ.cityPenthouse.props.homeBar(B, s.x, s.z, yaw, s.len, ATCORE); },
+    books: function (B, s, yaw) { CBZ.cityPenthouse.props.bookWall(B, s.x, s.z, yaw, s.len, 2.7, s.h, ATCORE); },
+    pool: function (B, s, yaw) { const P = CBZ.cityPenthouse.props; P.poolTable(B, s.x, s.z, yaw, s.cloth); P.barLight(B, s.x, s.z, yaw, 1.7); },
+    piano: function (B, s, yaw) { const P = CBZ.cityPenthouse.props; P.roundRug(B, s.x, s.z, 3.1, s.col); P.grandPiano(B, s.x, s.z, yaw); },
+    clock: function (B, s, yaw) { const FP = CBZ.fitoutProps; FP.longClock(FP.pen(B, s.x, s.z, yaw, ATCORE).at(0, 0.03), 0, s.h); },
+    middle: function (B, s, yaw) { const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw); FP.hallTable(f, 1.2, s.h, 4); const g = FP.pen(B, s.x, s.z, yaw, { y: B.fy + 0.74 }); T.vase(g, 0, 0, 0, 11, { h: 0.42, n: 9 }); T.books(g, 0.36, 0, 0.1, 3, { n: 2 }); T.bowl(g, -0.34, 0, 0.16, 5); },
+    round: function (B, s) { CBZ.cityPenthouse.props.roundRug(B, s.x, s.z, s.dia, s.col); },
+    // a long table laid: a runner, two candlesticks either side of the flowers, a bowl, and a plate at every place
+    laid: function (B, s, yaw) {
+      const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw, { y: B.fy + 0.74 }), n = (s.n - 2) / 2;
+      f.put({ round: 0.002 }, 0, 0.004, 0, s.len * 0.72, 0.008, 0.34, 0xd9cfb8, { mat: "uph" }); T.vase(f, 0, 0.008, 0, 9, { h: 0.24 });
+      for (const e of [-1, 1]) { T.candle(f, e * 0.5, 0.008, 0, 0.32); T.bowl(f, e * s.len * 0.27, 0.008, 0, 3 + e, { d: 0.26, empty: e > 0 }); for (let i = 0; i < n; i++) T.place(f.at(0, 0, e > 0 ? 0 : Math.PI), -s.len / 2 + s.len * (i + 0.5) / n, 0, -(s.deep / 2 - 0.2), true); }
+    },
+    // what stands on a sideboard
+    onit: function (B, s, yaw) {
+      const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw, { y: B.fy + s.top }), p = f.P(-0.5, 0), k = Math.abs(Math.round(s.x * 7 + s.z * 3));
+      FP.tableLamp(B, p.x, p.z, B.fy + s.top, { shade: s.shade, h: 0.5 }); if (k % 3) T.vase(f, 0.45, 0, 0, k, { h: 0.24 }); else { T.bottle(f, 0.42, 0, -0.04, 0x26303a, 0.3); T.bottle(f, 0.53, 0, 0.02, 0x7a3a1a, 0.27); } T.photo(f, 0.1, 0, 0.02, k);
+    },
+  };
   function* storey(B, I) {
     const b = B.b, wt = b.wt != null ? b.wt : 0.4, S = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt }, low = phone();
     B.most = low ? 72000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
@@ -1533,14 +1567,15 @@
     if (I.pics && CBZ.cityPictures && CBZ.fitoutProps) { yield* CBZ.cityPictures.ready(); const n = [(B.floor.k | 0) * 2, (B.floor.k | 0) * 2]; 
       // (nothing hangs behind a bookcase)
       const behind = function (p) { return (I.cases || []).some(function (c) { return c.nx * p.nx + c.nz * p.nz > 0.9 && Math.abs((p.x - c.x) * c.nx + (p.z - c.z) * c.nz) < 0.3 && Math.abs((p.x - c.x) * c.nz - (p.z - c.z) * c.nx) < (c.w + p.w) / 2 && p.y - p.h / 2 < c.h; }); };
-      for (const p of I.pics) if (!behind(p)) painting(B, p, n[p.h > p.w * 0.95 ? 0 : 1]++);
+      for (const p of I.pics) if (!behind(p)) { const k = n[p.h > p.w * 0.95 ? 0 : 1]++; painting(B, p, p.home ? 3 * (k >> 1) + 1 + (k & 1) : k); }      // (the state house hangs in no home)
     }
     for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
+    for (const s of I.sets || []) { yield; SETS[s.k](B, s, Math.atan2(s.nx, s.nz)); }
     if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });
     // the ceiling, and the light on all of it: each lamp in its own room
     for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, r.y == null ? B.ceil - 0.012 : r.y, r.m || "plaster", r.tint, { down: true, cell: low ? 1.7 : 1.5 });
     const roomAt = function (x, z) { for (const r of looks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; for (let i = floors.length - 1; i > 0; i--) { const f = floors[i]; if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f; } return null; };
-    for (const l of I.lights || []) { const r = roomAt(l.x, l.z); if (l.lit === false) B.fixture(l.x, l.z, { kind: l.kind }); else B.light(l.x, l.z, { kind: l.kind || "none", r: l.r, i: l.i, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
+    for (const l of I.lights || []) { const r = roomAt(l.x, l.z); if (l.lit === false) B.fixture(l.x, l.z, l); else B.light(l.x, l.z, { kind: l.kind || "none", r: l.r, i: l.i, wide: l.wide, metal: l.metal, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
   }
   // a ring round a point: flat in the floor (y0 alone), or a beam round a rotunda with its two faces and its soffit
   function ringOf(B, g) {

@@ -6984,7 +6984,9 @@
       return { rect: { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1, y: room.y }, door: { x: dn.x, z: dn.z } };
     const RW = Math.min(ROOM_W, W - 1.6), RD = Math.min(ROOM_D, D - 1.6);
     const alongX = Math.abs(dn.nx) > 0.5;
-    const flip = h01(bld.ox + k * 3.7, bld.oz, 0x0C11) < 0.5 ? -1 : 1;
+    let flip = h01(bld.ox + k * 3.7, bld.oz, 0x0C11) < 0.5 ? -1 : 1;
+    // (never the stairs' corner: they would stand in the room, behind its door)
+    { const s = bld.stairPlan && bld.stairPlan.rect; if (s && (alongX ? (dn.nx > 0 ? s.x1 > room.x1 - RW : s.x0 < room.x0 + RW) : (dn.nz > 0 ? s.z1 > room.z1 - RD : s.z0 < room.z0 + RD))) { const c = alongX ? [s.z0, s.z1, room.z0, room.z1] : [s.x0, s.x1, room.x0, room.x1]; flip = c[0] + c[1] > c[2] + c[3] ? -1 : 1; } }
     let x0, x1, z0, z1;
     // the running axis of arrival puts the room at the FAR end; the other axis
     // is a deterministic coin, so two floors of one building are not identical

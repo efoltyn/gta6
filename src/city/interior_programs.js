@@ -10015,9 +10015,16 @@
       for (const c of CV_FIT.looks.length > 1 ? CV_FIT.looks : over ? [S, over] : [S]) {
         const step = Math.max(lamp === "panel" ? 3.6 : 3.2, Math.sqrt((c.x1 - c.x0) * (c.z1 - c.z0) / (lamp === "panel" ? 56 : 32)));      // (a hall has larger bays, not a hundred lamps)
         const nx = Math.max(1, Math.round((c.x1 - c.x0) / step)), nz = Math.max(1, Math.round((c.z1 - c.z0) / step));
+        // (beams across the hall between the rows of lamps, as far as the stairs or the room in its corner)
+        const bm = c === S && CV_FIT.beam; if (bm) for (let i = 1; i < nx; i++) {
+          const x = c.x0 + i * (c.x1 - c.x0) / nx, top = r.y + (h.fh || 3.6) - 0.36; let z0 = c.z0, z1 = c.z1;
+          for (const q of (h.b.shaftRects || []).concat(over ? [over] : [])) if (x > q.x0 - 0.15 && x < q.x1 + 0.15) { if (q.z0 - z0 < z1 - q.z1) z0 = Math.max(z0, q.z1); else z1 = Math.min(z1, q.z0); }
+          CV_FIT.wears.push({ m: "grain", t: bm[2], x: x, y: top - bm[1] / 2, z: (z0 + z1) / 2, w: bm[0], h: bm[1], d: z1 - z0, yaw: 0, f: 11 });
+        }
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
           const x = c.x0 + (i + 0.5) * (c.x1 - c.x0) / nx, z = c.z0 + (j + 0.5) * (c.z1 - c.z0) / nz;
           if (c === S && over && x > over.x0 - 0.4 && x < over.x1 + 0.4 && z > over.z0 - 0.4 && z < over.z1 + 0.4) continue;
+          if (CV_FIT.lights.some(function (l) { return Math.abs(l.x - x) < 1.3 && Math.abs(l.z - z) < 1.3; })) continue;      // (a lamp the plan hung there itself)
           if (cvFree(h, r, x, z, 0.3)) CV_FIT.lights.push({ x: x, z: z, r: step * 1.55, i: 0.55, kind: lamp, lit: (i + j) % 2 === 0 || nx * nz < 3 });
         }
       }
@@ -10025,6 +10032,100 @@
       if (out) out.fit = cvBook();
       return out;
     };
+  }
+  /* THE GREAT HALL OF A COUNTRY HOUSE, its whole ground floor: the fire opposite the front door with the sofas round it, a long table, a
+     bar, a library corner, billiards and a piano, one walk from the door to the stairs and one to the room in the corner. What stands in it is
+     the household's own (HALLS, by the house's style) and every piece finds its place by the house's own walls, windows and doors: each group
+     asks for a part of the hall ("at": toward the stairs' side -1..1, and how deep in 0..1) and takes the nearest place to it that is free. */
+  const HALLS = {
+    // a brick pile bought with cash and kept like a bishop's: oak, oxblood leather, Turkey rugs, a fire in marble
+    manor: { ground: "boards", wall: "manor", beam: [0.2, 0.17, 0x6a4a32], wood: 0x5a3822, sofa: 0x5e2428, chair: 0x2f4a3c, seat: 0x6b2c2c, shade: 0xe9d9b4, lamp: { kind: "chandelier", metal: 0xa9843e }, frame: 0,
+      rugs: [[0x7c302c, 0x2b1d1c], [0x35493f, 0x8d7748], [0x6d2a30, 0x33261f], [0x40485c, 0x9a8250]], fire: { style: "marble", col: 0xe9e1d2 }, table: { len: 5.4, deep: 1.25, seats: 14, style: "pedestal", chair: "ladder" }, cloth: 0x1f5a3e,
+      lay: [["fire", 0.05, 1], ["bar", -0.4, 0.8], ["books", 0.7, 0.8], ["middle", 0, 0.7], ["table", 0.52, 0.32], ["pool", -0.52, 0.45], ["piano", 0.85, 0.12], ["lounge", -0.55, 0.12], ["cards", -0.9, 0.1], ["cards", 0.25, 0.1], ["pair", -1, 0.45], ["pair", 1, 0.5], ["pair", -0.15, 1], ["pair", 0.4, 1], ["pair", 0.55, 0], ["clock", 0.35, 0.95]] },
+    // a hacienda: clay tile, white walls, dark timber, saddle leather and a great many plants
+    spanish: { ground: "cotto", wall: "hacienda", beam: [0.19, 0.18, 0x5a3c26], wood: 0x4f3220, sofa: 0x9a6138, chair: 0x8a4a2c, seat: 0x7a4a2c, shade: 0xf0dcb0, lamp: { kind: "hoops", wide: 1.15, metal: 0x2e2824 }, frame: 1,
+      rugs: [[0xa8492e, 0x3a2a22], [0xb98a4a, 0x6a2f24], [0x8c3b2c, 0xc9a15a], [0x4c6a66, 0xc08a4a]], fire: { style: "marble", col: 0xdcc79e, wall: 0xefe6d4 }, table: { len: 6.2, deep: 1.25, seats: 16, style: "farm", chair: "ladder" }, cloth: 0x7a2a2a, green: 2,
+      lay: [["fire", 0, 1], ["bar", -0.55, 0.8], ["books", 0.7, 0.8], ["middle", 0, 0.7], ["table", 0.55, 0.28], ["pool", -0.6, 0.28], ["lounge", -0.25, 0.22], ["lounge", 0.4, 0.9], ["piano", 0.92, 0.1], ["cards", -0.3, 0.95], ["lounge", -0.92, 0.3], ["pair", 1, 0.5], ["pair", 0.3, 0], ["pair", -0.35, 1]] },
+    // a founder's house of stone and glass: pale oak, grey wool, a screen over a long fire
+    prairie: { ground: "parquet", wall: "villa", wood: 0xb08a5e, sofa: 0x83878a, chair: 0xb7754a, seat: 0x6d7276, shade: 0xf4efe4, lamp: { kind: "paper", wide: 0.72 }, frame: 1,
+      rugs: [[0xb9b2a4, 0x8f887a], [0x6f7d80, 0x4c5659], [0xc7bda8, 0xa08c6c], [0x8d9a94, 0x5d6a66]], table: { len: 4.8, deep: 1.15, seats: 12, style: "pedestal", chair: "spindle" }, cloth: 0x44576a, green: 1,
+      lay: [["screen", 0.8, 0.8], ["bar", -0.6, 0.95, 2.6], ["books", -0.6, 0.7, 3], ["lounge", 0, 0.9], ["table", 0.5, 0.35], ["pool", -0.55, 0.35], ["piano", 0.88, 0.12], ["lounge", -0.9, 0.15], ["cards", 0.2, 0.2], ["lounge", -0.3, 0.9], ["pair", -1, 0.45], ["pair", 1, 0.45], ["pair", -0.25, 0], ["pair", 0.5, 0], ["pair", 0.25, 1]] },
+  };
+  HALLS.terracevilla = HALLS.prairie;
+  // the groups: a half width, d depth; wall: it stands against one (blank: the half width of wall it wants without a window).
+  // put(g): g.f a piece of furniture at (along, out) facing (along, out), g.set a built piece, g.rug, g.light
+  const HALL_GROUPS = {
+    fire: { a: 2.7, d: 5.4, wall: 1, blank: 0.84, put: function (g, H, n) {
+      g.set("fire", 0, 0, { o: H.fire, top: 1 }); g.rug(-2.5, 2.5, 1.35, 5.2, n); for (const e of [-1, 1]) g.f("sofa", e * 1.85, 2.75, -e, 0, { len: 2.4, tone: { cloth: H.sofa, wood: H.wood } });
+      g.f("coffee", 0, 2.8, 0, 1, { len: 1.25, deep: 0.8, tone: { wood: H.wood } }); for (const e of [-1, 1]) g.f("armchair", e * 0.72, 4.75, 0, -1, { style: "wing", tone: { cloth: H.chair, wood: H.wood } });
+      g.f("lamp", -2.25, 1.05, 0, 1, { tone: { shade: H.shade } }); g.f("planter", 2.2, 0.75, 0, 1); g.light(0, 2.8); } },
+    screen: { a: 2.7, d: 5.6, wall: 1, blank: 2.2, put: function (g, H, n) {
+      g.set("screen", 0, 0, { len: 3.2 }); g.rug(-2.6, 2.6, 1.6, 5.4, n); g.f("sofa", 0, 4.9, 0, -1, { len: 3.2, tone: { cloth: H.sofa, wood: H.wood } }); for (const e of [-1, 1]) g.f("sofa", e * 2.1, 2.95, -e, 0, { len: 2, tone: { cloth: H.sofa, wood: H.wood } });
+      g.f("coffee", 0, 3.1, 0, 1, { len: 1.4, deep: 0.9, tone: { wood: H.wood } }); g.light(0, 3.2); } },
+    bar: { a: 1.9, d: 2.85, wall: 1, blank: 1.6, tall: 1, put: function (g, H, n, len) { len = len || 3.2; const m = Math.floor(len / 0.76); g.set("bar", 0, 0, { len: len }); for (let i = 0; i < m; i++) g.f("stool", (i - (m - 1) / 2) * 0.74, 2.42, 0, -1, { h: 0.74, tone: { cloth: H.seat, wood: H.wood } }); g.light(0, 2.9, { kind: "dome", i: 0.4, r: 4 }); } },
+    books: { a: 2, d: 3, wall: 1, blank: 1.9, tall: 1, put: function (g, H, n, len) {
+      g.set("books", 0, 0, { len: len || 3.7 }); g.rug(-1.6, 1.6, 0.75, 2.95, n); for (const e of [-1, 1]) g.f("armchair", e * 1.05, 2.1, -e * 0.9, -0.45, { style: "wing", tone: { cloth: H.chair, wood: H.wood } });
+      g.f("coffee", 0, 1.75, 0, 1, { len: 0.62, deep: 0.62, tone: { wood: H.wood } }); g.f("lamp", 1.75, 1.1, 0, 1, { tone: { shade: H.shade } }); g.light(0, 2, { kind: "none", i: 0.45, r: 4 }); } },
+    table: { a: 3.6, d: 3.1, put: function (g, H, n) { const T = H.table; g.rug(-T.len / 2 - 1, T.len / 2 + 1, -1.85, 1.85, n); g.f("table", 0, 0, 0, 1, { len: T.len, deep: T.deep, seats: T.seats, heads: 1, style: T.style, chair: T.chair, frameCol: H.wood, tone: { wood: H.wood, cloth: H.seat } });
+      g.set("laid", 0, 0, { len: T.len, deep: T.deep, n: T.seats }); for (const e of [-1, 1]) g.light(e * T.len * 0.24, 0, { r: 5 }); } },
+    pool: { a: 2.3, d: 3.3, put: function (g, H, n) { g.rug(-2.1, 2.1, -1.5, 1.5, n); g.set("pool", 0, 0, { cloth: H.cloth }); g.taken(0, 0); } },
+    piano: { a: 1.35, d: 3.5, put: function (g, H, n) { g.set("piano", 0, -0.35, { col: H.rugs[n % 4][0] }); g.light(0, 0, { kind: "dome", i: 0.45, r: 4.5 }); } },
+    lounge: { a: 2.3, d: 4.1, put: function (g, H, n) {
+      g.rug(-2.2, 2.2, -1.75, 1.75, n); g.f("sofa", 0, -1.45, 0, 1, { len: 2.6, tone: { cloth: n & 1 ? H.sofa : H.seat, wood: H.wood } }); for (const e of [-1, 1]) g.f("armchair", e * 0.95, 1.5, -e * 0.25, -1, { tone: { cloth: H.chair, wood: H.wood } });
+      g.f("coffee", 0, 0, 0, 1, { len: 1.3, deep: 0.75, tone: { wood: H.wood } }); g.f("lamp", -1.75, -1.5, 0, 1, { tone: { shade: H.shade } }); g.light(0, 0, H.beam ? { kind: "dome", i: 0.5 } : null); } },
+    cards: { a: 1.25, d: 2.5, put: function (g, H, n) { g.set("round", 0, 0, { dia: 2.9, col: H.rugs[n % 4][0] }); g.f("table", 0, 0, 0, 1, { len: 1.15, deep: 1.15, seats: 4, style: "pedestal", chair: H.table.chair, frameCol: H.wood, tone: { wood: H.wood, cloth: H.seat } }); g.light(0, 0, { kind: "pendant", i: 0.5, r: 4 }); } },
+    // two chairs and a small table with their backs to a window; a tall clock
+    pair: { a: 1.35, d: 1.45, wall: 1, put: function (g, H, n) { for (const e of [-1, 1]) g.f("armchair", e * 0.88, 0.72, -e * 0.3, 1, { tone: { cloth: n & 1 ? H.chair : H.sofa, wood: H.wood } }); g.f("coffee", 0, 0.6, 0, 1, { len: 0.55, deep: 0.55, tone: { wood: H.wood } }); } },
+    clock: { a: 0.35, d: 0.5, wall: 1, blank: 0.4, tall: 1, put: function (g) { g.set("clock", 0, 0, {}); } },
+    // a round table with flowers, where the walk from the door meets the hall
+    middle: { a: 0.7, d: 1.4, put: function (g, H, n) { g.set("middle", 0, 0, {}); g.light(0, 0); } },
+  };
+  function hallPlan(r, h, opts, room) {
+    const b = h.b, dn = (opts && opts.door) || b.localDoor, H = HALLS[b.dress && b.dress.style] || HALLS.manor, S = CV_FIT.rooms[0], E = { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 };
+    CV_FIT.ground = H.ground; CV_FIT.wall = H.wall; CV_FIT.beam = H.beam;
+    const meet = function (p, q, m) { return p.x0 < q.x1 + m && p.x1 > q.x0 - m && p.z0 < q.z1 + m && p.z1 > q.z0 - m; }, box = function (x0, x1, z0, z1) { return { x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1) }; };
+    // a frame: its origin on a wall or the floor, n the way out of the wall, t along it (as the fit-out's pen has it)
+    const frame = function (x, z, nx, nz) { return { x: x, z: z, nx: nx, nz: nz, P: function (a, d) { return { x: x + nz * a + nx * d, z: z - nx * a + nz * d }; }, yaw: function (a, d) { return Math.atan2(nz * a + nx * d, -nx * a + nz * d); }, rect: function (a0, a1, d0, d1) { const p = this.P(a0, d0), q = this.P(a1, d1); return box(p.x, q.x, p.z, q.z); } }; };
+    // what stays clear: the stairs and their mouth, the room in the corner and the walk up to its doorway, the front door, the two walks between them
+    const shafts = b.shaftRects || [], keeps = b.keepRects || [], hard = shafts.concat(keeps.map(function (q) { return box(q.x0 - 0.3, q.x1 + 0.3, q.z0 - 0.3, q.z1 + 0.3); })), D = frame(dn.x, dn.z, dn.nx, dn.nz), deep = Math.abs(dn.nx) > 0.5 ? S.x1 - S.x0 : S.z1 - S.z0;
+    hard.push(D.rect(-1.7, 1.7, 0, 4.2)); let way = deep * 0.62; const goal = [], depthOf = function (p) { return (p.x - dn.x) * dn.nx + (p.z - dn.z) * dn.nz; }, along = function (p) { return (p.x - dn.x) * dn.nz - (p.z - dn.z) * dn.nx; };
+    for (const q of keeps) goal.push({ x: cx(q), z: cz(q) });
+    if (room) { hard.push(box(room.x0 - 0.09, room.x1 + 0.09, room.z0 - 0.09, room.z1 + 0.09)); const A = Math.abs(dn.nx) > 0.5, e = A ? { x: dn.nx > 0 ? room.x0 : room.x1, z: cz(room) } : { x: cx(room), z: dn.nz > 0 ? room.z0 : room.z1 }; goal.push({ x: e.x - dn.nx * 0.9, z: e.z - dn.nz * 0.9 }); }
+    if (goal.length) way = Math.min.apply(null, goal.map(depthOf));
+    hard.push(D.rect(-0.9, 0.9, 0, way + 0.8)); for (const g of goal) { const a = along(g); hard.push(D.rect(Math.min(a, 0) - 0.8, Math.max(a, 0) + 0.8, way - 0.85, way + 0.85)); hard.push(D.rect(a - 0.8, a + 0.8, way, depthOf(g) + 0.4)); }
+    for (const o of b.holes || []) if (o.y0 < 0.3) hard.push(o.s < 2 ? box(o.a0 - 0.3, o.a1 + 0.3, o.s ? S.z1 - 1.6 : S.z0, o.s ? S.z1 : S.z0 + 1.6) : box(o.s === 3 ? S.x1 - 1.6 : S.x0, o.s === 3 ? S.x1 : S.x0 + 1.6, o.a0 - 0.3, o.a1 + 0.3));
+    const SD = [[1, 0, S.x0, S.z0, S.z1], [-1, 0, S.x1, S.z0, S.z1], [0, 1, S.z0, S.x0, S.x1], [0, -1, S.z1, S.x0, S.x1]];      // the walls: normal, where, from, to
+    for (const q of (room ? [room] : []).concat(shafts)) for (const e of [[1, 0, q.x1, q.z0, q.z1], [-1, 0, q.x0, q.z0, q.z1], [0, 1, q.z1, q.x0, q.x1], [0, -1, q.z0, q.x0, q.x1]]) { const inS = e[0] ? e[2] > S.x0 + 0.6 && e[2] < S.x1 - 0.6 : e[2] > S.z0 + 0.6 && e[2] < S.z1 - 0.6; if (inS) SD.push([e[0], e[1], e[2] + (e[0] || e[1]) * (q === room ? 0.1 : 0), Math.max(e[3], e[0] ? S.z0 : S.x0), Math.min(e[4], e[0] ? S.z1 : S.x1), 1]); }
+    const wallF = function (w, a) { return w[0] ? frame(w[2], a, w[0], 0) : frame(a, w[2], 0, w[1]); }, busy = [], high = [], inside = function (q) { return q.x0 > S.x0 - 0.02 && q.x1 < S.x1 + 0.02 && q.z0 > S.z0 - 0.02 && q.z1 < S.z1 + 0.02; };
+    const free = function (q, pad) { if (!inside(q)) return false; for (const k of hard) if (meet(q, k, -0.02)) return false; for (const k of busy) if (meet(q, k, pad)) return false; return true; };
+    const blank = function (f, half, y0, y1) { return !cvGlazed(h, f.x, f.z, half - 0.35 + 0.06, r.y + y0, r.y + y1); };
+    const side = goal.length && along(goal[0]) < 0 ? -1 : 1, half = (Math.abs(dn.nx) > 0.5 ? S.z1 - S.z0 : S.x1 - S.x0) / 2;
+    const put = function (f, n) { const fu = CV_FIT.furn, L = { x0: E.x0 + 0.05, x1: E.x1 - 0.05, z0: E.z0 + 0.05, z1: E.z1 - 0.05 };
+      return { f: function (k, a, d, fa, fd, o) { const p = f.P(a, d); fu.push({ n: k, x: p.x, z: p.z, yaw: f.yaw(fa, fd), o: o }); }, set: function (k, a, d, o) { const p = f.P(a, d); CV_FIT.sets.push(Object.assign({ k: k, x: p.x, z: p.z, nx: f.nx, nz: f.nz, h: H.wood }, o)); },
+        rug: function (a0, a1, d0, d1) { const q = f.rect(a0, a1, d0, d1), c = H.rugs[n % H.rugs.length]; CV_FIT.rugs.push({ x0: Math.max(q.x0, L.x0), x1: Math.min(q.x1, L.x1), z0: Math.max(q.z0, L.z0), z1: Math.min(q.z1, L.z1), field: c[0], border: c[1], bw: 0.26 }); },
+        taken: function (a, d) { const p = f.P(a, d); CV_FIT.lights.push({ x: p.x, z: p.z, kind: "none", r: 0.1, i: 0 }); },
+        light: function (a, d, o) { const p = f.P(a, d); CV_FIT.lights.push(Object.assign({ x: p.x, z: p.z, r: 6, i: 0.62 }, H.lamp, o)); } }; };
+    CV_FIT.sets = [];
+    // the two walks are carpeted: in from the door, and across from the stairs to the room
+    { const c = H.rugs[0], lay = function (q) { CV_FIT.rugs.push(Object.assign(q, { field: c[0], border: c[1], bw: 0.2 })); }, as = goal.map(along), lo = Math.min.apply(null, as.concat(0)) - 0.75, hi = Math.max.apply(null, as.concat(0)) + 0.75; if (goal.length) lay(D.rect(Math.max(lo, -half + 0.9), Math.min(hi, half - 0.9), way - 0.72, way + 0.72)); lay(D.rect(-0.95, 0.95, 1.3, way - (goal.length ? 0.78 : 0))); }
+    H.lay.forEach(function (L, n) {
+      const K = HALL_GROUPS[L[0]], t = D.P(side * L[1] * half, L[2] * deep), dist = function (q) { const dx = cx(q) - t.x, dz = cz(q) - t.z; return dx * dx + dz * dz; }; const ka = L[3] ? L[3] / 2 + 0.25 : K.a, kb = K.blank && (L[3] ? L[3] / 2 : K.blank); let best = null, at = 1e9;
+      const look = function (f, q, more) { const s = dist(q) + more; if (s < at && free(q, 0.8) && (!kb || blank(f, kb, 0.2, K.tall ? 2.7 : 2.2))) { at = s; best = [f, q]; } };
+      if (K.wall) for (const w of SD) for (let a = w[3] + ka + 0.05; a <= w[4] - ka; a += 0.125) { const f = wallF(w, a); look(f, f.rect(-ka, ka, 0, K.d), 0); }
+      else for (let x = S.x0 + 1; x < S.x1; x += 0.5) for (let z = S.z0 + 1; z < S.z1; z += 0.5) for (const o of [[dn.nx, dn.nz], [dn.nz, -dn.nx], [-dn.nx, -dn.nz], [-dn.nz, dn.nx]]) { const f = frame(x, z, o[0], o[1]), q = f.rect(-K.a, K.a, -K.d / 2, K.d / 2), m = 0.35; if (q.x0 > S.x0 + m && q.x1 < S.x1 - m && q.z0 > S.z0 + m && q.z1 < S.z1 - m) look(f, q, (o[0] === dn.nx && o[1] === dn.nz ? 0 : 0.4) + (Math.abs(o[0]) === Math.abs(dn.nx) ? 0 : 0.5)); }
+      if (!best) return;
+      busy.push(best[1]); if (K.wall) { high.push(best[0].rect(-ka, ka, 0, 0.6)); } K.put(put(best[0], n), H, n, L[3]);
+    });
+    // along the walls that are left: a sideboard with a lamp under a picture, a picture alone, and something green at the ends
+    let n = 0; const hung = [];
+    for (const w of SD) for (let a = w[3] + 1; a <= w[4] - 1; a += 0.25) {
+      const f = wallF(w, a), q = f.rect(-0.85, 0.85, 0, 0.5), p = f.rect(-0.7, 0.7, 0, 0.1); if (!inside(q) || !blank(f, 0.75, 0.9, 2.3) || high.some(function (k) { return meet(p, k, 0.25); }) || hung.some(function (k) { return (k.x - f.x) * (k.x - f.x) + (k.z - f.z) * (k.z - f.z) < (w[5] ? 4.8 : 9); }) || shafts.some(function (k) { return meet(p, k, w[5] ? -0.05 : 0.1); }) || (room && meet(p, room, -0.02))) continue;
+      const aisle = keeps.some(function (k) { return meet(p, k, 0.2); }), doorway = room && goal.length && (function (g) { return Math.abs(g.x - f.x) < 1.9 && Math.abs(g.z - f.z) < 1.9; })(goal[goal.length - 1]); if (aisle || doorway || meet(p, D.rect(-1.6, 1.6, -0.5, 1), 0)) continue;
+      hung.push(f); const g = put(f, n), low = n % 2 === 0 && free(q, 0.35);
+      if (low) { busy.push(q); g.f("credenza", 0, 0.26, 0, 1, { len: 1.5, h: 0.84, deep: 0.42, n: 3, style: "both", tone: { wood: H.wood } }); g.set("onit", 0, 0.25, { top: 0.84, shade: H.shade }); }
+      CV_FIT.pics.push({ x: f.x + f.nx * 0.02, z: f.z + f.nz * 0.02, y: r.y + (low ? 1.86 : 1.72), nx: f.nx, nz: f.nz, w: 1.3, h: 0.95, f: H.frame, home: 1 }); n++;
+    }
+    const green = []; for (const w of SD) for (let a = w[3] + 0.45; a <= w[4] - 0.4 && green.length < (H.green ? 10 : 7); a += 0.25) { const f = wallF(w, a), q = f.rect(-0.32, 0.32, 0.08, 0.72), m = H.green ? 25 : 42; if (!free(q, 0.12) || green.some(function (k) { return (k.x - f.x) * (k.x - f.x) + (k.z - f.z) * (k.z - f.z) < m; })) continue; const end = Math.min(a - w[3], w[4] - a) < 0.5; if (!end && blank(f, 0.3, 0.9, 2.3)) continue; green.push(f); busy.push(q); put(f, 0).f("planter", 0, 0.4, 0, 1); }
   }
   // a hall with one room walled off in it, which the caller lays out himself (city/govcomplex.js "room:"). opts.room() draws them and hands back the room's rect
   function progGreatRoom(r, h, opts) {
@@ -10034,6 +10135,7 @@
       const c = { k: "parquet" }; for (const e of ["x0", "x1", "z0", "z1"]) c[e] = Math.abs(q[e] - S[e]) < 0.6 ? S[e] : q[e];
       CV_FIT.floors.push(c); CV_FIT.looks.push(Object.assign({}, c, { k: "drawing" }));
       CV_FIT.rugs.push({ x0: cx(c) - 1.5, x1: cx(c) + 1.5, z0: cz(c) - 1.1, z1: cz(c) + 1.1, field: 0x7a5a44, border: 0x3c2c22, bw: 0.2 });
+      hallPlan(r, h, opts, c);
     }
     return { anchors: [] };
   }
