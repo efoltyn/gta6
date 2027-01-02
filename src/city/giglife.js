@@ -256,16 +256,11 @@
     car._gigProp = m;
   }
   function safeFareDraft(p, driver) {
-    if (!p || p === driver || !CBZ.npcLife || !CBZ.npcLife.draftableCity(p)) return false;
-    const P = CBZ.player; if (!P || !P.pos) return true;
-    const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
-    if (d2 >= 90 * 90) return true;
-    if (d2 < 40 * 40) return false;
-    const d = Math.sqrt(d2) || 1, yaw = CBZ.cam ? CBZ.cam.yaw : 0;
-    return (dx / d) * -Math.sin(yaw) + (dz / d) * -Math.cos(yaw) < -0.15;
+    return !!(p && p !== driver && CBZ.npcLife && CBZ.npcLife.draftableCity(p));
   }
   function addFareActor(car, driver) {
     if (!car || car._gigFare || !car.group || !CBZ.npcLife) return null;
+    if (CBZ.unseen && !CBZ.unseen({ x: car.pos.x, y: car.pos.y || 0, z: car.pos.z, r: 2.4, h: 1.6 })) { car._fareT = 2; return null; }      // (nobody is in the back seat all at once: the loop below asks again)
     // THE REAL REAR SEAT of this body, kerb side (vehicles.js
     // carSeatPlacement: floor-rooted, fitted, in the cabin's frame) — not a
     // typed point that floated a full-size fare half out through the roof
@@ -447,6 +442,7 @@
         car._gigIn = !!(ped && ped._cbzSeat && ped._cbzSeat.veh === car);
       }
       if (!ped || ped.dead || ped.inCar !== car) { CBZ.cityGigReturnCar(car, false); continue; }
+      if (car._fareT > 0 && (car._fareT -= dt) <= 0) addFareActor(car, ped);
       const tgt = car._gigTarget;
       if (!tgt) continue;         // aigoals hasn't set a leg yet
       if (car._gigGoal !== tgt) {

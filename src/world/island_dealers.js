@@ -198,19 +198,42 @@
     TD = { L: L, car: c, spot: spot, t: 0, rider: null, stolen: false, out: 0 };
     unCard(c);
     // he gets in beside you
-    const p = L.post.body();
-    if (p && CBZ.carSeatPlacement && CBZ.npcLife && CBZ.npcLife.attach) {
-      let pl = null;
-      try { pl = CBZ.carSeatPlacement(c, "shotgun"); } catch (e) { pl = null; }
-      if (pl && CBZ.npcLife.attach(p, pl.parent, pl.anchor)) { p._aboard = true; L.post.hold = true; TD.rider = p; }
-    }
+    const p = L.post.body(), B = CBZ.boarding;
+    if (p && B && B.board && CBZ.unseen && !CBZ.unseen(p.pos)) {          // (looked at: by his door, city/boarding.js)
+      L.post.hold = true;
+      let goes = false; try { goes = !!B.board(p, c, { slot: "shotgun", run: true }); } catch (e) { goes = false; }
+      if (goes) TD.comes = p; else L.post.hold = false;
+    } else if (p) beside(p);
     sayAt(L.post, "Keys. Go easy.");
   }
+  function beside(p) {
+    let pl = null;
+    try { pl = CBZ.carSeatPlacement(TD.car, "shotgun"); } catch (e) { pl = null; }
+    if (pl && CBZ.npcLife && CBZ.npcLife.attach && CBZ.npcLife.attach(p, pl.parent, pl.anchor)) { p._aboard = true; TD.L.post.hold = true; TD.rider = p; }
+  }
+  // is he in yet? (you drove off without him, or he could not get in: he goes back to his lot)
+  function comesIn() {
+    const p = TD.comes; if (!p) return;
+    if (p._cbzSeat && p._cbzSeat.veh === TD.car) { TD.comes = null; p._cbzSeat = null; beside(p); return; }
+    if (!(p._cbzArc && Math.hypot(p.pos.x - TD.car.pos.x, p.pos.z - TD.car.pos.z) < 14)) notComing();
+  }
+  function notComing() {
+    const p = TD && TD.comes; if (!p) return;
+    if (p._cbzArc) { try { CBZ.boarding.alight(p); } catch (e) {} }
+    TD.comes = null; TD.L.post.hold = false; if (!p.dead) TD.L.post.back();
+  }
   function riderOut(stand) {
+    notComing();
     const p = TD && TD.rider;
     if (!p) return;
     TD.rider = null;
-    const c = TD.car;
+    const c = TD.car, L = TD.L, B = CBZ.boarding;
+    const seat = B && B.seatById && c && !c.dead && !p.dead && p._npcAttached && CBZ.unseen && !CBZ.unseen(p.pos) ? B.seatById(c, "shotgun") : null;
+    if (seat) {                                     // (looked at, he opens his door and gets out)
+      p._cbzSeat = { veh: c, id: seat.id, seat: seat, role: "crew" };
+      if (B.alight(p, { onDone: function () { p._cbzSeat = null; p._aboard = false; if (L && L.post) { L.post.hold = false; if (stand) L.post.back(); } } })) return;
+      p._cbzSeat = null;
+    }
     try { if (CBZ.npcLife && CBZ.npcLife.detach) CBZ.npcLife.detach(p, {}); } catch (e) {}
     p._aboard = false;
     // he stands up beside the car, on the passenger side
@@ -244,6 +267,7 @@
     if (!TD) return;
     const c = TD.car, P = CBZ.player;
     if (!c || c.dead || c._scrapped || !P) { riderOut(false); TD = null; return; }
+    comesIn();
     TD.t += dt;
     const spot = TD.spot;
     const d = spot ? Math.hypot(c.pos.x - spot.x, c.pos.z - spot.z) : 0;

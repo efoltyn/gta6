@@ -2847,17 +2847,8 @@
     return S ? seatPlacement(c, S) : null;
   }
   function occDraftOk(p, c) {
-    if (!CBZ.npcLife || !CBZ.npcLife.draftableCity) return false;
-    if (!CBZ.npcLife.draftableCity(p)) return false;
-    // NEVER LET THE PLAYER SEE A BODY LEAVE THE PAVEMENT. giglife.js's
-    // safeFareDraft is the shipped rule and this is it: far away is always
-    // fine, near is only fine behind the camera.
-    const P = CBZ.player; if (!P || !P.pos) return true;
-    const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
-    if (d2 > 90 * 90) return true;
-    if (d2 < 40 * 40) return false;
-    const yaw = CBZ.cam ? CBZ.cam.yaw : 0, d = Math.sqrt(d2) || 1;
-    return (Math.sin(yaw) * (dx / d) + Math.cos(yaw) * (dz / d)) < -0.15;
+    // (nobody is seen to leave the pavement: draftableCity asks core/sight.js)
+    return !!(CBZ.npcLife && CBZ.npcLife.draftableCity && CBZ.npcLife.draftableCity(p));
   }
   // SEAT ONE REAL BODY. Exported (CBZ.carOccupancySeat) because gangs.js seats
   // a drive-by crew into the same record — a crew rides in SEATS, not in a
@@ -2993,8 +2984,8 @@
   function occHome(p) {
     const A = CBZ.city && CBZ.city.arena, unseen = function (q) { return !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 24, maxDistance: 1e9, occlusion: true }); };
     let q = p._occFrom; p._occFrom = null; if (!p.pos || p.dead) return;
-    for (let i = 0; i < 8 && !(q && unseen(q)) && A && A.randomSidewalkPoint; i++) q = A.randomSidewalkPoint();
-    if (!q) return;
+    for (let i = 0; i < 24 && !(q && unseen(q)) && A && A.randomSidewalkPoint; i++) q = A.randomSidewalkPoint();
+    if (!q || !unseen(q)) { if (CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p); return; }      // (nowhere: he walks off from here, or is gone if nobody sees him)
     p.pos.set(q.x, q.y || 0, q.z); p.path = null; if (p.target && p.target.set) p.target.set(q.x, 0, q.z);
     if (CBZ.bodyTeleported) CBZ.bodyTeleported(p);
   }
