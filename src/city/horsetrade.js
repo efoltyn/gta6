@@ -255,7 +255,7 @@
     for (const d of DEALERS.values()) {
       if (now) {
         const q = Math.hypot(P.x - d.cx, P.z - d.cz);
-        if (d.on ? q > FAR : q > NEAR) { if (d.on) shut(d); continue; }
+        if (d.on ? q > FAR : q > NEAR) { if (d.on && (q > FAR * 3 || !CBZ.unseen || CBZ.unseen({ x: d.cx, y: d.y || 0, z: d.cz, r: 14, h: 2.4 }))) shut(d); continue; }
         if (!d.on) { d.on = true; cards(d); sweep(); }
         const L = stock(d); write(d, L);
         // (a horse off the books is led away, and a new one led in, only while nobody looks; the first filling is done from afar)

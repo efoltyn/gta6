@@ -312,7 +312,7 @@
     // a deterministic "manager" desk: the registry order is furnish order, so the
     // first desk of a floor reads as the head's. Pick one at random among lots.
     const a = list[(Math.random() * list.length) | 0];
-    if (!a) return;
+    if (!a || (CBZ.unseen && !CBZ.unseen({ x: a.x, y: (a.y || 0) + 0.78, z: a.z, r: 0.3, h: 0.2 }))) return;      // (not before his eyes: another time)
     cashAnchor = a; cashArena = CBZ.city && CBZ.city.arena;
     cashAmt = 60 + ((Math.random() * 140) | 0);
     const grp = new THREE.Group();

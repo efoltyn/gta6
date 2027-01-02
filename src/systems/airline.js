@@ -524,12 +524,29 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   function dropBody(L) { if (L.rec) { const g = L.rec.group; stow(L); if (CBZ.airframes && CBZ.airframes.dispose) try { CBZ.airframes.dispose(g); } catch (e) {} } L.rec = null; L.on = false; }
   function leave(L) { const g = L.stoodAt; if (g && g.occupant === L.rec) g.occupant = null; L.stoodAt = null; }
 
-  // THE TUG (city/airside.js's), on the nose gear for the length of the push
+  // THE TUG (city/airside.js's), on the nose gear for the length of the push. It stands there before (put there unseen), and
+  // afterwards it drives back to the stand and is gone once nobody looks
+  const BACK = [];
   function hitch(L) {
-    if (!L.tug) { const B = CBZ.airsideBodies; if (!B || !B.tug || !L.rec.group.parent) return; try { const r = B.tug(0xe8c020); r.grp.userData.dynamic = true; L.rec.group.parent.add(r.grp); L.tug = r.grp; } catch (e) { return; } }
-    const d = L.rec.aircraftDims, m = (d && d.length ? d.length * 0.5 : 19) + 2.2, f = fwd(L.pose.h); L.tug.position.set(L.pose.x + f.x * m, L.pose.y, L.pose.z + f.z * m); L.tug.rotation.y = Math.atan2(-f.x, -f.z);
+    const d = L.rec.aircraftDims, m = (d && d.length ? d.length * 0.5 : 19) + 2.2, f = fwd(L.pose.h), x = L.pose.x + f.x * m, z = L.pose.z + f.z * m;
+    if (!L.tug) {
+      const B = CBZ.airsideBodies; if (!B || !B.tug || !L.rec.group.parent || L.noTug > T) return;
+      if (CBZ.unseen && !CBZ.unseen({ x: x, y: L.pose.y, z: z, r: 2.5, h: 2 })) { L.noTug = T + 0.5; return; }
+      try { const r = B.tug(0xe8c020); r.grp.userData.dynamic = true; L.rec.group.parent.add(r.grp); L.tug = r.grp; } catch (e) { return; }
+      L.tug.userData.home = { x: x, z: z };
+    }
+    L.tug.position.set(x, L.pose.y, z); L.tug.rotation.y = Math.atan2(-f.x, -f.z);
   }
-  function unhitch(L) { const t = L.tug; if (!t) return; L.tug = null; if (t.parent) t.parent.remove(t); t.traverse(function (o) { if (o.geometry && !o.geometry._shared) o.geometry.dispose(); }); }
+  function unhitch(L) { const t = L.tug; if (!t) return; L.tug = null; BACK.push({ g: t, v: 0, n: 0 }); }
+  function tugsBack(dt) {
+    for (let i = BACK.length - 1; i >= 0; i--) {
+      const q = BACK[i], t = q.g, h = t.userData.home, dx = h.x - t.position.x, dz = h.z - t.position.z, d = Math.hypot(dx, dz);
+      if (!t.parent || !CBZ.unseenAge || CBZ.unseenAge(q, t)) { BACK.splice(i, 1); if (t.parent) t.parent.remove(t); t.traverse(function (o) { if (o.geometry && !o.geometry._shared) o.geometry.dispose(); }); continue; }
+      if (d < 0.6) continue; const e = Math.atan2(dx, dz) - t.rotation.y, a = Math.atan2(Math.sin(e), Math.cos(e));
+      q.v += (Math.min(5, d * 0.8) * (Math.abs(a) > 1 ? 0.35 : 1) - q.v) * Math.min(1, dt * 1.2); t.rotation.y += Math.max(-1, Math.min(1, a * 2)) * Math.min(1, q.v / 2) * dt;
+      t.position.x += Math.sin(t.rotation.y) * q.v * dt; t.position.z += Math.cos(t.rotation.y) * q.v * dt;
+    }
+  }
 
   // the hull where the film has it, and its gear, flaps, lights and doors as they are at that point of a flight
   function set(L, dt) {
@@ -543,7 +560,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     } else if (p.ph === PH.halt) { const open = p.t > 3; if (L.door !== open) { L.door = open; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, open); } L.stair = Math.max(0, Math.min(1, (L.stair || 0) + (open ? dt / 2.4 : 0))); leave(L); }
     else { if (L.door !== null) { L.door = null; if (CBZ.cityAircraftDoorSet) CBZ.cityAircraftDoorSet(rec, false); } L.stair = 0; leave(L); }
     if (CBZ.aircraftStair && !(L.stoodAt && L.stoodAt.stand && L.stoodAt.stand.bridge) && L.stairs !== L.stair) { L.stairs = L.stair; CBZ.aircraftStair(rec, L.stair); }
-    if (p.ph === PH.push) hitch(L); else unhitch(L);
+    if (p.ph === PH.push || p.ph === PH.stand && p.left < 60) hitch(L); else unhitch(L);
     if (CBZ.airframes && CBZ.airframes.rig(g)) {
       const a = L.afs || (L.afs = { gear: 1, running: false, power: 0, lights: "nav", flap: 0 }), air = p.ph === PH.air, up = p.p > 0.01, on = air || p.ph === PH.roll || p.ph === PH.lineup || p.ph === PH.rollout;
       a.running = p.ph !== PH.stand && p.ph < PH.park; a.power = p.ph === PH.roll ? 1 : air ? (up ? 0.9 : 0.45) : a.running ? 0.12 : 0;
@@ -682,6 +699,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     if (coming) { try { if (coming.next().done) coming = null; } catch (e) { coming = null; console.error("[airline]", e); } return; }
     if (!ready) return;
     if (dt > 0.25) dt = 0.25;                            // (a stall does not throw an aeroplane)
+    if (BACK.length) tugsBack(dt);
     let ride = null; if (CBZ.cabinRider) for (const L of LINES) if (L.rec && CBZ.cabinRider(L.rec)) ride = L;
     tickClock(dt, !!ride);
     if (missing) { const L = LINES.find(function (q) { return q.id === missing; }); missing = null; if (L && !L.rec) L.out = T + Math.max(PERIOD, 24 * sph()); }

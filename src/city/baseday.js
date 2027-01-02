@@ -95,7 +95,7 @@
     kitOn(t);
     if (t._propBed || t._propLie) { if (CBZ.propWake) { try { CBZ.propWake(t); } catch (e) {} } }
     else if (t._propSeat) { if (CBZ.propStand) { try { CBZ.propStand(t); } catch (e) {} } else if (CBZ.propSeatRelease) CBZ.propSeatRelease(t); }
-    t.finalGoal = null; t.path = null; t.moveOrder = null; t.poseAimBack = false; crate(t, false); t._load = false; t._in = false; if (t._brush) t._brush.visible = false;
+    t.finalGoal = null; t.path = null; t.moveOrder = null; t.poseAimBack = false; if (t._crate) { if (CBZ.carry.who(t._crate) === t.char) CBZ.carry.spill(t.char, null, t._crate); t._crate = null; } t._load = false; t._in = false; if (t._brush) t._brush.visible = false;
   }
   function put(t, x, z, y) { t.pos.x = x; t.pos.z = z; t.pos.y = y || 0; if (t.group && t.group.position !== t.pos) t.group.position.set(x, y || 0, z); if (t.target && t.target.set) t.target.set(x, 0, z); if (t._mv && CBZ.moves && CBZ.moves.reset) { try { CBZ.moves.reset(t._mv, t.pos); } catch (e) {} } }
   // (city/pednav.js leads him round what is in the way by the same target: set back to the goal every frame he stood between the two, walking on the spot)
@@ -130,7 +130,7 @@
     if (q.act === "carry") {
       const to = t._load ? { x: cx + q.to.x, z: cz + q.to.z } : { x: x, z: z }, e = Math.hypot(to.x - t.pos.x, to.z - t.pos.z); t._hold = (t._hold || 0) - dt;
       if (e > 0.7) { if (!(t._hold > 0)) go(t, U, P, to.x, to.z, cx, cz); return true; }
-      stand(t, t._load ? Math.PI / 2 : Math.PI, dt); t._turn = (t._turn || 0) + dt; if (t._turn > 1.5) { t._turn = 0; t._load = !t._load; t._hold = 0.2; crate(t, t._load); } return true;
+      stand(t, t._load ? Math.PI / 2 : Math.PI, dt); t._turn = (t._turn || 0) + dt; if (t._turn > 1.5) { t._turn = 0; t._load = !t._load; t._hold = 1.4; crate(t, !t._crate); } return true;
     }
     if (d > 0.9) { go(t, U, P, x, z, cx, cz, D.phase === "alarm" || q.run); return true; }
     stand(t, q.yaw, dt); U.there = true; t.activityState = q.act;
@@ -204,11 +204,22 @@
     } catch (err) {}
     return true;
   }
-  // a crate off the stack, in both his arms (entities/carry.js)
+  // a crate off the stack, in both his arms (entities/carry.js). He sets it down and it stands there; the next he takes up is
+  // one that stands by him, and one is only made in his arms while nobody looks
+  const SET = [];
   function crate(t, on) {
     const C = CBZ.carry, ch = t.char; if (!C || !ch) return; if (t._crate && C.who(t._crate) !== ch) t._crate = null;      // (he let it fall)
-    if (on) { if (!t._crate && (t._crate = C.model("crate", { w: 0.52, d: 0.38, h: 0.30, hex: 0x5b5d3c, fill: "lid", kg: 16 }))) C(ch, t._crate, { how: "arms" }); }
-    else if (t._crate) { C.drop(ch, t._crate, { leave: true }); if (t._crate.parent) t._crate.parent.remove(t._crate); t._crate = null; }
+    const V = CBZ.verbs, near = (o) => o.parent && !C.who(o) && Math.hypot(o.position.x - t.pos.x, o.position.z - t.pos.z) < 2.4;
+    if (on) {
+      if (t._crate) return; let i = -1; for (let k = SET.length - 1; k >= 0 && i < 0; k--) if (near(SET[k])) i = k;
+      const o = t._crate = i >= 0 ? SET.splice(i, 1)[0] : !CBZ.unseen || CBZ.unseen(t.pos) ? C.model("crate", { w: 0.52, d: 0.38, h: 0.30, hex: 0x5b5d3c, fill: "lid", kg: 16 }) : null; if (!o) return;
+      let up = null; if (i >= 0 && V && V.pickup) try { up = V.pickup(t, o, { carry: { how: "arms" } }); } catch (e) {} if (!up) C(ch, o, { how: "arms" });
+    } else if (t._crate) {
+      const o = t._crate, n = SET.filter(near).length, y = t.group.rotation.y, s = Math.sin(y), c = Math.cos(y), k = 0.62 * (n >> 1) * (n & 2 ? 1 : -1), A = CBZ.city && CBZ.city.arena, root = A && A.root || CBZ.scene; t._crate = null;
+      const at = { x: t.pos.x + s * 0.75 + c * k, y: (t.pos.y || 0) + 0.30 * (n & 1), z: t.pos.z + c * 0.75 - s * k, yaw: y, root: root }; SET.push(o);
+      let down = null; if (V && V.putDown) try { down = V.putDown(t, o, at, { carry: true }); } catch (e) {} if (!down) C.put(o, root, at.x, at.y, at.z, y);
+      if (CBZ.unseenThin) CBZ.unseenThin(SET, 10, (q) => q.parent && q, (q) => { if (q.parent) q.parent.remove(q); });
+    }
   }
   function brush(t) { const TH = window.THREE; if (!D.brush) { const s = new TH.CylinderGeometry(0.016, 0.016, 1.7, 6); s.translate(0, 0.35, 0.1); D.brush = { s: s, h: new TH.BoxGeometry(0.3, 0.09, 0.1).translate(0, 1.2, 0.14), m: CBZ.cmat(0x8a6c45), b: CBZ.cmat(0x2f3a45) }; } const g = t._brush = new TH.Group(); g.add(new TH.Mesh(D.brush.s, D.brush.m), new TH.Mesh(D.brush.h, D.brush.b)); g.position.set(0, 1.12, 0.38); t.group.add(g); }
   // a round every two or three seconds, down his own lane; heard, and nobody is frightened of it

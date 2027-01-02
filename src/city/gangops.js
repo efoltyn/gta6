@@ -336,7 +336,8 @@
       if (CBZ.cityMemberStats) { const s = CBZ.cityMemberStats(dealer); s.contrib = (s.contrib || 0) + crewTake * 0.5; s.loyalty = Math.min(1, (s.loyalty || 0.5) + 0.01); }
     }
     // the cash carrot: a grabbable stack the player can rob (one city-wide)
-    if (nearPlayer(dealer.pos.x, dealer.pos.z, 55)) {
+    // (laid down, and the last one taken up, only while nobody looks there)
+    if (nearPlayer(dealer.pos.x, dealer.pos.z, 55) && (!CBZ.unseen || CBZ.unseen({ x: dealer.pos.x, y: dealer.pos.y || 0, z: dealer.pos.z, r: 0.4, h: 0.3 }) && (!cashMesh || CBZ.unseen(cashMesh)))) {
       placeCash(dealer.pos.x, dealer.pos.y || 0, dealer.pos.z, take + 20 + ((rng() * 60) | 0), gang);
     }
     // a hand-to-hand in the street is a crime witnesses can phone in (low heat).
