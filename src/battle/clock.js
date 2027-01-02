@@ -69,7 +69,7 @@ CBZ.npcwar.onBoot(function () {
   });
   // out of the war: back to the war room (which carries MAIN MENU to the hub)
   el("cBack").addEventListener("click", function () {
-    location.href = location.pathname;
+    location.replace(location.pathname);
   });
   el("cRifle").addEventListener("click", function () { toggleRifle(); });
 });

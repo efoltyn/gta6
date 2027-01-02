@@ -125,7 +125,7 @@
     return (CBZ.ENGINE_PAGE || "../index.html") + "?" + q.toString();
   }
   // the one way out of this page (a test stubs it to read where it would go)
-  CBZ.presGo = CBZ.presGo || function (u) { if (CBZ.loadScreen) CBZ.loadScreen.go("president", u); else location.href = u; };
+  CBZ.presGo = CBZ.presGo || function (u) { if (CBZ.loadScreen) CBZ.loadScreen.go("president", u); else CBZ.goPage(u); };
   el("solo").onclick = function () { CBZ.presGo(gameUrl(pick, { pname: myName() })); };
 
   // ------------------------------------------------------------ a room

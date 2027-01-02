@@ -284,7 +284,7 @@
     root.querySelector("#wuPause").classList.remove("on");
     setPaused(pausedBefore);
   }
-  function toHub() { try { location.href = "../index.html"; } catch (e) {} }
+  function toHub() { try { location.replace("../index.html"); } catch (e) {} }
   UI.toHub = toHub;
   function showUi(on) { if (root) root.style.display = on ? "" : "none"; }
 
