@@ -99,6 +99,7 @@
       rate: 10,
       drop: 0,                          // model translation this layer has applied (m)
       name: null, active: false, stamp: 0,
+      lean: 0, turn: 0, tilt: 0, reachAt: 0,      // the trunk going after the hands (reach, below)
     };
     return s;
   }
@@ -141,6 +142,8 @@
       const wi = w[GROUP[i]];
       if (wi > 0.0005) o[i] = o[i] + (c[i] - o[i]) * wi;
     }
+    if (s.lean) { o[B_RX] += s.lean * w[0]; o[N_RX] -= s.lean * w[0] * 0.55; }       // (he keeps looking where he looked)
+    if (s.turn || s.tilt) { o[B_RY] += s.turn * w[0]; o[N_RY] -= s.turn * w[0] * 0.8; o[B_RZ] += s.tilt * w[0]; o[N_RZ] -= s.tilt * w[0] * 0.8; }
     s.out.set(o); s.had = true;
     const b = ch.body, n = ch.neck, P = ch.parts || {}, L = ch.low || {};
     if (w[0] > 0.0005 && b) {
@@ -946,7 +949,7 @@
     s.name = name;
     s.stamp = frame;
     if (!s.active) {
-      s.active = true; s.had = false; s.vel.fill(0); s.wv.fill(0);
+      s.active = true; s.had = false; s.vel.fill(0); s.wv.fill(0); s.lean = s.turn = s.tilt = 0;
       readRig(ch, s, s.cur);
       if (live.indexOf(ch) < 0) live.push(ch);
     }
@@ -971,6 +974,7 @@
       if (s.w[g] < 0.01 && s.wt[g] > 0) { cur[i] = _base[i]; vel[i] = 0; }
       if (s.wt[g] > 0) { const x = cur[i] - tgt[i], m = (vel[i] + o1 * x) * dt; vel[i] = (vel[i] - o1 * m) * e1; cur[i] = tgt[i] + (x + m) * e1; }
     }
+    if ((s.lean || s.turn || s.tilt) && frame - s.reachAt > 1) { reach(ch, 0, 0, 0, Math.exp(-9 * dt), 9, 9); if (s.lean + Math.abs(s.turn) + Math.abs(s.tilt) < 1e-3) s.lean = s.turn = s.tilt = 0; }
     writeRig(ch, s);
     let any = false;
     for (let g = 0; g < 4; g++) if (s.w[g] > 0.004 || s.wt[g] > 0) any = true;
@@ -980,6 +984,18 @@
       s.active = false; s.name = null;
       const i = live.indexOf(ch); if (i >= 0) live.splice(i, 1);
     }
+  }
+  /* THE TRUNK GOES AFTER THE HANDS, on top of whatever the pose is: so much more
+     bend (forward only, `max` of it, and only until the trunk as a whole stands
+     at `upto`), turn (to 27 degrees) and tilt (to 20), of `keep` times what
+     there was. Not asked for, it all goes out by itself (write). */
+  function reach(ch, rx, ry, rz, keep, max, upto) {
+    const s = ch && ch._vp;
+    if (!s || !s.active) return;
+    s.lean = Math.max(0, Math.min(max, upto - s.cur[B_RX], s.lean * keep + rx));
+    s.turn = Math.max(-0.47, Math.min(0.47, s.turn * keep + ry));
+    s.tilt = Math.max(-0.35, Math.min(0.35, s.tilt * keep + rz));
+    if (rx || ry || rz || max < 9) s.reachAt = frame;
   }
   function clear(ch) {
     const s = ch && ch._vp;
@@ -1026,7 +1042,7 @@
   }
 
   CBZ.verbPoses = {
-    POSES, set, write, clear, kill, fade, tick, weight, riders,
+    POSES, set, write, reach, clear, kill, fade, tick, weight, riders,
     legs, arm, torso, head,
     cuffArms, cuffTarget, cuffLocal, cuffHalfGap, cuffY, backAt, unretract, wristWorld, wristTo, wristLocalY, legSolve, stance, KNEEL,
     CH: { DROP, B_RX, B_RY, B_RZ, B_PY, N_RX, N_RY, N_RZ, NCH }, MOUNT, CARRY,
