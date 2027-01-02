@@ -82,7 +82,8 @@
   };
   // flat: one colour for all of it
   Bin.prototype._put = function (geo, mat, m4, o, C, flat) {
-    let own = null; if (!geo.attributes.normal) geo = own = clean(geo, !!C);      // (as it did: a face's own normals, when none are given)
+    let own = null; const loose = function (a) { return a && !a.isInterleavedBufferAttribute; };
+    if (!loose(geo.attributes.position) || !loose(geo.attributes.normal) || C && !loose(C)) geo = own = clean(geo, !!C);      // (without normals it gets those of its faces; numbers laid in one another are taken apart)
     if (own && C) C = own.attributes.color;
     const P = geo.attributes.position, N = geo.attributes.normal, I = geo.index, kinds = [P, N, C];
     // (a set keeps the kinds of number its parts come in: a gun's bytes are not mixed with a box's floats)
