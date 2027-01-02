@@ -2460,7 +2460,7 @@ function offSand(P){
     var pen=PENS[i];
     if(b.isPet)P.walk.push({b:b,pen:pen,v:3,way:[polar(pen.a,5),polar(pen.a,11.7),polar(pen.a,18)]});
     else if(!b.dead)P.walk.push({b:b,pen:pen,v:2.4,way:[polar(pen.a,5),polar(pen.a,11.9)]});
-    else if(CBZ.unseen){ var J=CBZ.unseen(b.group,function(){ b.group.parent&&b.group.parent.remove(b.group); }); if(!J.done)lain.push(b); while(lain.length>3){ b=lain.shift(); b.group.parent&&b.group.parent.remove(b.group); } }
+    else if(CBZ.unseen){ var J=CBZ.unseen(b.group,function(){ b.group.parent&&b.group.parent.remove(b.group); }); if(!J.done)lain.push(b); CBZ.unseenThin(lain,3,function(q){return q.group.parent&&q.group;},function(q){q.group.parent&&q.group.parent.remove(q.group);},5); }
     else arenaRoot.remove(b.group);
   });
 }

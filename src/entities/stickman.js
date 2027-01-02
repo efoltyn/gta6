@@ -597,6 +597,12 @@
     try { const y = typeof CBZ.groundAt === "function" ? CBZ.groundAt(x, z) : null; if (y != null && isFinite(y)) return y; } catch (e) {}
     return fallback;
   }
+  // too many lie about: first what nobody sees
+  function thinLoose() {
+    if (LOOSE.length <= MAX_LOOSE) return;
+    if (CBZ.unseenThin) CBZ.unseenThin(LOOSE, MAX_LOOSE, function (L) { const p = L.mesh.position; return L.mesh.parent && { x: p.x, y: p.y - 0.1, z: p.z, r: 0.2, h: 0.3 }; }, function (L) { detach(L.mesh); });
+    else detach(LOOSE.shift().mesh);
+  }
   function knockHat(rig, imp, big) {
     const h = rig && rig._hat;
     if (!h || !h.mesh || !h.mesh.parent || !CBZ.scene) return false;
@@ -616,7 +622,7 @@
     LOOSE.push({ mesh: m, id: h.id, cw: h.cw, vx: dx * sp, vy: big ? 6 + Math.random() * 4 : 2.4 + Math.random() * 1.5, vz: dz * sp,
       sx: (Math.random() - 0.5) * (big ? 16 : 7), sz: (Math.random() - 0.5) * (big ? 16 : 7), t: 0, rest: false, floor: baseY });
     rig._hat = { key: "", id: null, mesh: null, off: true };
-    if (LOOSE.length > MAX_LOOSE) { const o = LOOSE.shift(); detach(o.mesh); }
+    thinLoose();
     return true;
   }
   CBZ.stickKnockHat = knockHat;
@@ -633,7 +639,7 @@
     LOOSE.push({ mesh: g, kind: "jewel", slot: slot, id: J.id, vx: Math.sin(a) * sp, vy: big ? 5 : 2, vz: Math.cos(a) * sp,
       sx: (Math.random() - 0.5) * 6, sz: (Math.random() - 0.5) * 6, t: 0, rest: false, floor: rig.group ? rig.group.position.y : _w.y - 1.4 });
     rig._jew[slot] = null; rig._jewLocked = true;
-    if (LOOSE.length > MAX_LOOSE) { const o = LOOSE.shift(); detach(o.mesh); }
+    thinLoose();
     return true;
   }
   CBZ.stickDropJewel = dropJewel;
@@ -642,7 +648,7 @@
     for (let i = LOOSE.length - 1; i >= 0; i--) {
       const L = LOOSE[i], m = L.mesh;
       L.t += dt;
-      if (L.t > 240) { detach(m); LOOSE.splice(i, 1); continue; }
+      if (L.t > 240 && (!CBZ.unseenAge || CBZ.unseenAge(L, { x: m.position.x, y: m.position.y - 0.1, z: m.position.z, r: 0.2, h: 0.3 }))) { detach(m); LOOSE.splice(i, 1); continue; }
       if (L.rest) continue;
       L.vy -= 18 * dt;
       m.position.x += L.vx * dt; m.position.y += L.vy * dt; m.position.z += L.vz * dt;

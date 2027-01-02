@@ -1204,7 +1204,7 @@
       mesh: m, host: host, car: car, d: d, pos: pos, nrm: nrm, off: off,
       srcGeo: host.geometry, ver: host.geometry.attributes.position.version,
     });
-    while (_cracks.length > 12) dropCrack(0);
+    CBZ.unseenThin(_cracks, 12, (r) => r.mesh.parent && r.car && (r.car.pos || r.mesh), (r) => { if (r.mesh.parent) r.mesh.parent.remove(r.mesh); r.mesh.geometry.dispose(); });
     return { x: hit.point.x, y: hit.point.y, z: hit.point.z };
   }
   CS.crackScreen = crackScreen;

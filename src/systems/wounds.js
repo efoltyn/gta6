@@ -6565,8 +6565,8 @@
   const PIECE_LIFE = 34;                 // s on the bottom before the slot is reclaimed
   const PIECE_CARRY = 1.35;              // s in the jaw before the head shake throws it
   const _q = new THREE.Quaternion();
-  function dropPiece(i) {
-    const p = PIECES.splice(i, 1)[0];
+  function dropPiece(i) { freePiece(PIECES.splice(i, 1)[0]); }
+  function freePiece(p) {
     if (!p || !p.m) return;
     if (p.m.parent) p.m.parent.remove(p.m);
     if (p.m.geometry && p.m.geometry.dispose) { try { p.m.geometry.dispose(); } catch (e) {} }
@@ -6581,7 +6581,8 @@
   }
   function spawnPiece(geo, material, by, out) {
     if (!CBZ.scene || !geo || !material) return null;
-    if (PIECES.length >= PIECE_CAP) dropPiece(0);
+    if (CBZ.unseenThin) CBZ.unseenThin(PIECES, PIECE_CAP - 1, function (p) { return p.m && p.m.parent && p.m; }, freePiece);
+    else if (PIECES.length >= PIECE_CAP) dropPiece(0);
     const m = new THREE.Mesh(geo, material);
     m._cbzPiece = true;
     m.name = "bittenPiece";
@@ -6812,14 +6813,8 @@
         }
       }
       if (p.t >= p.life) {
-        // the last two seconds are a shrink, not a pop (these share the RIG's
-        // own opaque materials and must never fade one of those to transparent),
-        // and it is driven off the REMEMBERED scale so a long frame cannot
-        // compound the shrink into nothing early
-        if (!p.s0) p.s0 = { x: m.scale.x, y: m.scale.y, z: m.scale.z };
-        const f = Math.max(0, (p.life + 2 - p.t) * 0.5);
-        if (f <= 0) { dropPiece(i); continue; }
-        m.scale.set(p.s0.x * f, p.s0.y * f, p.s0.z * f);
+        // (it goes when nobody looks at it: it used to shrink to nothing in front of him)
+        if (!CBZ.unseenAge || CBZ.unseenAge(p, m)) { dropPiece(i); continue; }
       }
     }
   }

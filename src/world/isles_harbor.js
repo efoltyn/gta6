@@ -328,8 +328,10 @@
       yield* step(0.3, function (u) { H.l.w = H.r.w = 1 - u; H.lean = 0.46 * (1 - u); });
     } finally { M.hold(ch, null); G.settle(it); if (lob) intoWater(T2, lob); }
   }
-  // six will lie in it; the rest go in the cold store under the awning when more come
-  function intoWater(T2, m) { const n = T2.in.length % 6; if (T2.in.length >= 6) { const o = T2.in.shift(); if (o.parent) o.parent.remove(o); } m.position.set(T2.x + (n % 3 - 1) * 0.125, T2.y, T2.z + (n > 2 ? 0.09 : -0.09)); m.rotation.set(0, n * 1.7 + 0.4, 0); T2.in.push(m); snd("splash", T2.x, T2.z, 0.3); }
+  // six lie side by side in it, three deep; past that the undermost goes (nobody sees that one)
+  function intoWater(T2, m) {
+    if (T2.in.length >= 18) { const o = T2.in.shift(); if (o.parent) o.parent.remove(o); } const k = T2.n = T2.in.length ? (T2.n | 0) + 1 : 0, n = k % 6;
+    m.position.set(T2.x + (n % 3 - 1) * 0.125, T2.y + Math.min(2, k / 6 | 0) * 0.035, T2.z + (n > 2 ? 0.09 : -0.09)); m.rotation.set(0, n * 1.7 + 0.4 + (k / 6 | 0) * 0.5, 0); T2.in.push(m); snd("splash", T2.x, T2.z, 0.3); }
   function emptyTub() { for (const m of Q.tub.in) if (m.parent) m.parent.remove(m); Q.tub.in.length = 0; }
   function* pull(p, t, to) {
     yield* L.walk(p, t.st.x + 0.2, t.st.z + 0.72, { stop: 0.2, face: Math.PI }); p.ped.char.pose = "table"; snd("cloth", t.st.x, t.st.z);
