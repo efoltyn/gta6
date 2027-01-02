@@ -607,8 +607,11 @@
     }
     // an NPC-driven car is still traffic: the AI loop animates its visual
     if (!ride.npc && CBZ.cityUpdatePlayerCarVisual) { try { CBZ.cityUpdatePlayerCarVisual(car, dt); } catch (e) {} }
-    // the same recenter the driven car uses, on the same veto
-    if (CBZ.cam && sp > 3 && !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
+    // from his seat he looks where he likes, out of the window too: the car turns under his look, it does not pull it round.
+    // From outside, the same recenter the driven car uses, on the same veto
+    const turned = ride.lastH == null ? 0 : Math.atan2(Math.sin(car.heading - ride.lastH), Math.cos(car.heading - ride.lastH)); ride.lastH = car.heading;
+    if (CBZ.cam && ride.npc && CBZ.carFpActive && CBZ.carFpActive()) CBZ.cam.yaw += turned;
+    else if (CBZ.cam && sp > 3 && !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, car.heading + Math.PI, 1 - Math.pow(0.02, dt));
     }
   });

@@ -23,9 +23,9 @@
   const LINING=0xb9ae92,CHAIR=0x521f17,DARK=0x17191c,FLOOR=0x38322a,STEEL=0x9da3a6,panes=[];for(let z=3.5;z>-4.6;z-=1)panes.push([z-1,z]);panes.push([-5.12,-4.5]);
   const S={
     kind:"coach",L:M.L,hw:M.hw,y0:.42,belt:M.belt,head:M.head,yr:2.70,top:M.top,crown:.06,rF:.5,rB:.34,lean:.30,bow:.10,zF:M.zF,zR:[M.zR],R:M.R,Ra:.60,floor:M.floor,ceil:2.42,height:M.top+.16,rows:M.rows+1,plateY:.80,plateOff:.03,lining:LINING,
-    doors:[{side:-1,z0:M.door[0],z1:M.door[1]}],windows:{L:[[3.5,4.86]].concat(panes),R:[[2.5,3.84]].concat(panes.slice(1))},
+    well:{half:.56,y:2.87,z0:-5.1,z1:4.9},doors:[{side:-1,z0:M.door[0],z1:M.door[1],steps:[[-.14,M.floor],[-.50,.78],[-.90,.5],[-1.16,.5]]}],windows:{L:[[3.5,4.86]].concat(panes),R:[[2.5,3.84]].concat(panes.slice(1))},
     screen:{half:1.0,y0:1.62,y1:2.46,split:true},cornerPane:true,back:{half:.82,y0:1.86,y1:2.42},mirror:{y:2.42},wheel:{y:1.86,z:4.70,r:.23,rake:.9},dash:{z:4.86,y:1.78},board:{y:1.90,z:4.84,w:.32,rx:.45},
-    strips:[[-.09,.09,-4.9,3.4]],seats,dress,
+    strips:[[-.72,-.62,-4.9,3.4],[.62,.72,-4.9,3.4]],seats,dress,
     mats:K=>{const green=K.paintMat("coach",0x2f5a4c,{metalness:.2,roughness:.4,envMapIntensity:.8}),cream=K.sharedMat("coach-cream",0xded5ba);return{high:cream,post:cream,bright:K.chromeMat(),coats:[[1.08,green],[1.15,cream],[9,green]]};},
   };
   function dress(B){
@@ -60,7 +60,7 @@
     fl(IN,-IN,M.floor,-5.42,d0-.04);fl(-.3,-IN,M.floor,d0-.04,5.2);fl(IN,-.3,.50,d0,d1);D.box(room,-.72,-.3,.50,.78,d0,d1,FLOOR,"Xy");D.box(room,-.32,-.3,.78,M.floor,d0,d1,LINING,"Xy");D.box(room,IN,-.3,.5,M.floor,d0-.05,d0-.04,LINING,"xXyz");D.box(room,IN,-.3,.5,1.30,d1+.02,d1+.03,LINING,"xXyZ");
     for(const [x0,x1,y] of [[IN,IN+.05,.5],[-.72,-.67,.78],[-.32,-.27,M.floor]])D.box(room,x0,x1,y,y+.004,d0,d1,0xc9b25a,"xXyzZ");
     D.box(room,-.24,.24,M.floor,M.floor+.006,-5.2,3.6,0x3f1613,"xXyzZ");D.box(room,IN,-IN,M.floor,1.86,-5.43,-5.36,LINING,"xXyz");
-    D.box(room,.3,hw-.08,M.floor,1.66,3.68,3.72,LINING,"y");D.rod(room,[[.3,M.floor,3.7],[.3,2.42,3.7]],.018,STEEL);D.rod(room,[[-.30,M.floor,d0-.05],[-.30,2.42,d0-.05]],.018,STEEL);D.rod(room,[[-1.1,1.55,d0-.06],[-.30,1.55,d0-.06]],.015,STEEL);D.box(room,IN,-.32,M.floor,1.5,d0-.075,d0-.055,LINING,"y");
+    D.box(room,.3,hw-.08,M.floor,1.66,3.68,3.72,LINING,"y");D.rod(room,[[.3,M.floor,3.7],[.3,2.87,3.7]],.018,STEEL);D.rod(room,[[-.30,M.floor,d0-.05],[-.30,2.87,d0-.05]],.018,STEEL);D.rod(room,[[-1.1,1.55,d0-.06],[-.30,1.55,d0-.06]],.015,STEEL);D.box(room,IN,-.32,M.floor,1.5,d0-.075,d0-.055,LINING,"y");
     // ---- the racks over the seats, and what somebody has put up there
     sides(s=>{D.box(room,s*.78,s*1.14,2.255,2.275,-5.1,2.9,LINING);D.rod(room,[[s*.78,2.33,-5.1],[s*.78,2.33,2.9]],.013,STEEL,6);for(let z=-5.1;z<3;z+=phone?4:1)D.box(room,s*.775,s*.785,2.255,2.42,z-.012,z+.012,STEEL,"yY");});
     for(const [c,z,s] of [[0x8c2f24,.9,1],[DARK,-1.7,-1],[0x6a5a3c,-3.4,1],[0x3b5a78,-.2,-1]])D.rbox(room,s*.82,s*1.10,2.28,2.41,z-.30,z+.28,.04,c);
@@ -73,10 +73,10 @@
     // ---- where he drives: the board, its dials, the wheel; the gangway's side of it is lower
     D.rbox(room,.12,1.02,1.30,1.62,4.84,5.30,.06,DARK);D.rbox(room,.38,1.06,1.55,1.80,4.86,5.08,.05,0x1b1e20);D.rbox(room,-1.0,.12,1.36,1.58,4.95,5.30,.05,DARK);
     B.steer(.72,1.86,4.70,.23,.9);D.rod(room,[[.38,M.floor,4.55],[.38,1.62,4.50]],.014,STEEL,6);D.rbox(room,.35,.41,1.60,1.68,4.47,4.53,.02,DARK);
-    // ---- the door: one leaf of glass in a green frame, it goes back along the flank (coach.js slides this group)
+    // ---- the door: one leaf of glass in a green frame, it goes back along the flank (buses.js doorHold slides this group)
     { const g=new THREE.Group(),E=B.pen(),z0=d0+.02,z1=d1-.02,X=-hw+.03,p=(m,y0,y1,a,b,t)=>E.rbox(m,X-(t||.05)/2,X+(t||.05)/2,y0,y1,a,b,.012);
       p(green,.46,.98,z0,z1);p(cream,2.38,2.48,z0,z1);p(green,.97,2.39,z0,z0+.08);p(green,.97,2.39,z1-.08,z1);p(green,1.50,1.58,z0+.07,z1-.07);E.box(glass,X-.006,X+.006,.98,2.38,z0+.06,z1-.06,0,"yYzZ");p(dark,.46,2.48,z0-.012,z0+.002,.06);p(dark,.46,2.48,z1-.002,z1+.012,.06);
-      p(chrome,1.14,1.18,z0+.12,z0+.30,.10);if(!phone)E.rod(chrome,[[X+.05,1.25,z1-.16],[X+.09,1.28,z1-.16],[X+.09,2.0,z1-.16],[X+.05,2.03,z1-.16]],.012);E.done(g);g.name="coach_door";B.root.add(g); }
+      p(chrome,1.14,1.18,z0+.12,z0+.30,.10);if(!phone)E.rod(chrome,[[X+.05,1.25,z1-.16],[X+.09,1.28,z1-.16],[X+.09,2.0,z1-.16],[X+.05,2.03,z1-.16]],.012);E.done(g);g.name="busdoor:0:s";B.root.add(g); }
   }
   C.carStyleBuilders=C.carStyleBuilders||{};C.carStyleBuilders.coach=()=>kit.build(S);
 })(window.CBZ);

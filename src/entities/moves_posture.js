@@ -697,7 +697,7 @@
 
   function finish(R) {
     const Q = R.seq, a = R.actor, ch = charOf(a);
-    R.seq = null;
+    R.seq = null; a._aboard = null;
     freePlayer(a);
     const cbDone = R.onDone, spot = R.spot;
     R.onDone = null;
@@ -774,6 +774,7 @@
   function abort(R, stall, keepTransform) {
     const a = R.actor, ch = charOf(a), g = groupOf(a);
     const cb = R.onAbort, spot = R.spot;
+    a._aboard = null;
     R.seq = null; R.onDone = null; R.onAbort = null;
     freePlayer(a);
     R.state = "stand"; R.b = null; R.sink = null; R.lean = 0; R.kb = 0;
@@ -1427,6 +1428,118 @@
     },
   });
 
+  /* ---- A BUS HAS A GANGWAY ------------------------------------------------
+     Nobody slides out of the fourth row of a coach through its wall. V.way is
+     the walk somebody really makes (boarding.js gangWay): out of the chair, a
+     sidestep to the gangway, along it, down the steps, clear of the door; or
+     the same walk the other way round.
+       pts    [{x,y,z}] in the car's own frame, chair first; g: on the road
+       stand  which point he stands up at, aisle: where he is in the gangway
+       sill   the last point that is still inside
+       lane   everybody using this door, the order they stand in is theirs
+       may()  may he get up now   open() is the door open, the bus standing
+       clear(pts) where he ends up, asked as he steps down
+       pace   metres a second */
+  const GAP = 0.64, ROOM = 0.78; let wayId = 0;
+  const WP = { x: 0, y: 0, z: 0, hx: 0, hz: 1 };
+  function wayMeasure(Q) {
+    const P = Q.V.way.pts; let s = 0; P[0].s = 0;
+    for (let i = 1; i < P.length; i++) P[i].s = s += Math.max(0.01, Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
+    Q.len = s;
+  }
+  function wayAt(Q, s) {
+    const V = Q.V, P = V.way.pts; let i = 1; while (i < P.length - 1 && P[i].s < s) i++;
+    const a = P[i - 1], b = P[i], k = clamp((s - a.s) / (b.s - a.s), 0, 1);
+    const w = cw(V, mix(a.x, b.x, k), 0, mix(a.z, b.z, k), _c0), f = cw(V, 0, 0, 0, _c1).y;
+    WP.x = w.x; WP.z = w.z; WP.y = mix(a.g ? Q.gy : f + a.y, b.g ? Q.gy : f + b.y, k);
+    WP.hx = b.x - a.x; WP.hz = b.z - a.z; WP.steep = Math.abs((a.g || b.g ? 0.3 : b.y - a.y)) > 0.1;
+    return WP;
+  }
+  function lane(Q) {
+    const L = Q.V.way.lane;
+    for (let i = L.length - 1; i >= 0; i--) if (L[i].R.seq !== L[i].Q) L.splice(i, 1);
+    return L;
+  }
+  // the car is gone, or a wreck: he is out of it
+  function wayLost(R, Q) {
+    const v = Q.V.veh; if (v && !v.dead && v.group && v.group.parent) return false;
+    if (Q.kind === "board") { Q.abandon = true; return true; }
+    wayAt(Q, Q.len); R.x = WP.x; R.z = WP.z; R.y = Q.gy; R.scale = 1; R.b = null; R.sink = null; R.lean = 0;
+    rigStand(charOf(R.actor)); Q.i = Q.names.length - 1; return true;
+  }
+  function wayFace(R, Q, h, rate, dt) { R.yaw = MV.turnToward(R.yaw, Q.V.yaw() + h, rate * dt); }
+  ENTER.wsit = function (R, Q) { wayMeasure(Q); Q.s = 0; Q.left = Q.len; Q.V.way.lane.push({ R: R, Q: Q }); R.actor._aboard = Q.V.veh; };
+  ENTER.wrise = function (R, Q) { Q.on = true; };
+  ENTER.wgo = function (R, Q) { if (Q.kind === "board") { wayMeasure(Q); Q.s = 0; Q.v = 0; Q.in = Q.on = true; Q.V.way.lane.push({ R: R, Q: Q }); } Q.v = Q.v || 0; };
+  Object.assign(PH, {
+    // in his chair until there is room for him in the gangway; those nearer the door are on their feet first
+    wsit(R, Q, dt) {
+      if (wayLost(R, Q)) return true;
+      const V = Q.V, W = V.way, sw = cw(V, V.S.x, V.S.y, V.S.z, _c1), me = Q.len - W.pts[W.aisle].s;
+      R.x = sw.x; R.y = sw.y; R.z = sw.z; R.yaw = V.yaw() + (V.yawS || 0); R.scale = V.fit; R.lean = 0; R.spd = 0;
+      carSeated(R, Q, charOf(R.actor), 1);
+      if (Q.t < W.wait || !W.may()) return false;
+      if (R.actor === CBZ.player && Q.t > 2.5) return true;
+      for (const E of lane(Q)) {
+        if (E.Q === Q) continue; const O = E.Q.V.way;
+        if (E.Q.in || E.Q.on && Math.abs(E.Q.left - me) < ROOM) return false;
+        if (!E.Q.on && O.row === W.row && O.side === W.side && O.off < W.off - 0.1) return false;
+      }
+      return true;
+    },
+    wrise(R, Q, dt) {
+      if (wayLost(R, Q)) return true;
+      const V = Q.V, W = V.way, u = Math.min(1, (Q.t + dt) / (W.pace > 1.8 ? 0.5 : 0.8)), e = smooth((u - 0.1) / 0.9), hb = 1 - smooth((u - 0.12) / 0.8);
+      const sw = cw(V, V.S.x, V.S.y, V.S.z, _c2), x = sw.x, y = sw.y, z = sw.z;
+      Q.s = W.pts[W.stand].s * e; Q.left = Q.len - Q.s; wayAt(Q, W.pts[W.stand].s);
+      R.x = mix(x, WP.x, e); R.z = mix(z, WP.z, e); R.y = mix(y, WP.y, e); R.scale = mix(1, V.fit, hb); R.spd = 0;
+      R.lean = 0.42 * Math.sin(PI * clamp(u / 0.85, 0, 1)); R.yaw = V.yaw() + (V.yawS || 0);
+      if (u < 1) carSeated(R, Q, charOf(R.actor), hb);
+      else { rigStand(charOf(R.actor)); R.b = null; R.sink = null; R.lean = 0; R.scale = 1; Q.s = W.pts[W.stand].s; }
+      return u >= 1;
+    },
+    wgo(R, Q, dt) {
+      if (wayLost(R, Q)) return true;
+      const V = Q.V, W = V.way, P = W.pts, inward = Q.kind === "board", end = inward ? P[W.stand].s : Q.len;
+      let room = end - Q.s;
+      if (!inward) {
+        for (const E of lane(Q)) { if (E.Q === Q || E.Q.in || !E.Q.on) continue; const d = Q.left - E.Q.left; if (d > 0 || d === 0 && E.Q.id < Q.id) room = Math.min(room, d - GAP); }
+        // (he waits on the top step for the door, and for the bus to stand)
+        const sill = P[W.sill].s; if (Q.s <= sill) { if (sill - Q.s < 2.6 && W.open()) { if (!Q.out) { Q.out = true; const gy = W.clear(P); if (gy != null) Q.gy = gy; wayMeasure(Q); room = Math.min(room, Q.len - Q.s); } } else if (!Q.out || V.way.moving()) room = Math.min(room, sill - Q.s); }
+      } else W.open();
+      const at = wayAt(Q, Q.s + 0.02), want = Math.max(0, Math.min(W.pace * (at.steep ? 0.62 : 1), Math.sqrt(Math.max(0, room) * (room >= end - Q.s - 0.01 && !inward ? 40 : 7))));
+      Q.v += clamp(want - Q.v, -9 * dt, 4.5 * dt); if (room <= 0.005) Q.v = 0;
+      const d = Math.min(Q.v * dt, Math.max(0, room)); Q.s += d; Q.left = Q.len - Q.s;
+      wayAt(Q, Q.s); R.x = WP.x; R.y = WP.y; R.z = WP.z; R.scale = 1; R.spd = d / Math.max(dt, 1e-4); R.lean = 0;
+      wayAt(Q, Math.min(Q.len, Q.s + 0.28)); if (d > 1e-4 || !Q.turned) { Q.turned = true; wayFace(R, Q, Math.atan2(WP.hx, WP.hz), 6.5, dt); }
+      if (!inward && Q.s > P[W.sill].s + 0.5) R.actor._aboard = null; else R.actor._aboard = V.veh;
+      if (end - Q.s > 0.03) return false;
+      Q.v = 0; return true;
+    },
+    // round to face the way the chair does, and down into it
+    wdown(R, Q, dt) {
+      if (wayLost(R, Q)) return true;
+      const V = Q.V, ch = charOf(R.actor), u = Math.min(1, (Q.t + dt) / 0.95), hb = smooth((u - 0.38) / 0.6), e = smooth((u - 0.25) / 0.7);
+      const sw = cw(V, V.S.x, V.S.y, V.S.z, _c2), x = sw.x, y = sw.y, z = sw.z; wayAt(Q, Q.V.way.pts[Q.V.way.stand].s);
+      R.x = mix(WP.x, x, e); R.z = mix(WP.z, z, e); R.y = mix(WP.y, y, e); R.scale = mix(1, V.fit, hb);
+      R.yaw = yawMix(Q.syaw, V.yaw() + (V.yawS || 0), smooth(u / 0.55)); R.spd = u < 0.4 ? 0.5 : 0; R.lean = 0.35 * Math.sin(PI * clamp((u - 0.3) / 0.7, 0, 1));
+      if (u > 0.38) carSeated(R, Q, ch, hb);
+      if (u >= 1) R.lean = 0;
+      return u >= 1;
+    },
+    // his turn at the door: not while somebody is on the way down the steps
+    wturn(R, Q, dt) {
+      if (wayLost(R, Q)) return true;
+      const V = Q.V, W = V.way, w = cw(V, V.H.x, 0, V.H.z, _c0), e = smooth(Math.min(1, Q.t / 0.3)); R.x = mix(Q.sx, w.x, e); R.z = mix(Q.sz, w.z, e); R.y = Q.gy; R.spd = 0;
+      wayFace(R, Q, V.yawH, 7, dt); beatOf(R, "wait", 1);
+      if (V.jack && !Q.jacked) { if (!W.open() && Q.t < 1.2) return false; Q.jacked = true; try { V.jack(); } catch (e2) {} return false; }
+      const free = W.open() && (!V.clear || V.clear()) && (V.jack || !lane(Q).some(E => E.Q.on && !E.Q.in));
+      if (free && Q.t > 0.25) return true;
+      if (Q.t > (V.waitMax || 9)) { if (V.pull) Q.abandon = true; else return true; return true; }
+      return false;
+    },
+  });
+
   /* THE FEET, PLANTED. After the rig has posed (animate), each foot with a
      weight is pulled onto its target by the shared two-bone leg solve. */
   let _fv = null, _fpole = null;
@@ -1510,6 +1623,12 @@
     }
     const names = [];
     if (dH > 0.15 || V.via) names.push("cwalk");
+    if (V.way) {
+      names.push("wturn");
+      if (opts.pullOnly && V.jack) Q.pullOnly = true; else names.push("wgo", "wdown");
+      begin(R, "board", names, Q);
+      return true;
+    }
     names.push("cpull");
     if (V.jack) names.push("cwait");
     // PULL-OUT ONLY (city/pullout.js): walk to the door, pull it, drag
@@ -1527,7 +1646,7 @@
     const R = recOf(a);
     if (R.seq) abort(R);
     const ff = V.speed > 0 ? V.speed : (V.fast && !V.victim ? 1.22 : 1);
-    const Q = { V: V, legs: seatLegs(ch, V.ref, postOf(V.ref), {}), ff: ff };
+    const Q = { V: V, legs: seatLegs(ch, V.ref, postOf(V.ref), {}), ff: V.way ? 1 : ff, id: ++wayId };
     R.V = V; R.spot = null; R.feet = null;
     R.onDone = opts.onDone || null; R.onAbort = opts.onAbort || null;
     // from the seat THIS frame: never one frame of a full-size man on the kerb
@@ -1543,7 +1662,7 @@
       a._spawnHidden = false; a._hidT = 0;
       groupOf(a).visible = true;
     }
-    const phases = V.victim ? ["aout", "astep"] :
+    const phases = V.way ? ["wsit", "wrise", "wgo"] : V.victim ? ["aout", "astep"] :
       (V.fast || V.leaveOpen) ? ["aopen", "aout", "astep"] : ["aopen", "aout", "astep", "ashut"];
     begin(R, "alight", phases, Q);
     apply(R);

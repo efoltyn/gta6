@@ -229,15 +229,20 @@
      after that every degree of free-look is the player's own. */
   function faceForward(car) {
     if (!CBZ.cam || !car) return;
-    CBZ.cam.yaw = (car.heading || 0) + Math.PI;
+    // (a passenger has the back of a chair before him: his head is turned a little to his window)
+    const st = ridden(car) && CBZ.carPlayerSeat && CBZ.carPlayerSeat(car);
+    CBZ.cam.yaw = (car.heading || 0) + Math.PI + (st && st.row ? (st.side || 0) * 0.5 : 0);
     CBZ.cam.pitch = 0;
   }
 
+  /* SOMEBODY ELSE DRIVES: you are in the back of it, so that is where you see it from, whatever you like best at
+     the wheel. [V] looks at it from outside for as long as this ride lasts, and changes nothing about your own cars. */
+  let outOf = null;
+  const ridden = (car) => !!(car && CBZ.cityPaxNpcRide && CBZ.cityPaxNpcRide(car));
   function carFpToggle() {
     const car = fpCarNow();
     if (!car) return false;
-    fpWant = !fpOn;
-    fpOn = fpWant;
+    if (ridden(car)) { outOf = fpOn ? car : null; fpOn = !fpOn; } else fpOn = fpWant = !fpOn;
     fpCar = fpOn ? car : null;
     resetHead();
     if (fpOn) faceForward(car);
@@ -251,10 +256,10 @@
   // into the seat without a word about it (the phone, city/phone.js): true when there is a seat and he was not in it
   CBZ.carFpSeat = function () {
     const car = fpCarNow(); if (!car || fpOn) return false;
-    fpWant = fpOn = true; fpCar = car; resetHead(); faceForward(car); return true;
+    if (ridden(car)) outOf = null; else fpWant = true; fpOn = true; fpCar = car; resetHead(); faceForward(car); return true;
   };
-  CBZ.carFpActive = function () { return fpOn; };
-  CBZ.carFpSetView = function (v) { fpWant = !!v; if (!v) { fpOn = false; fpCar = null; } return fpOn; };
+  CBZ.carFpActive = function () { return fpOn && !!(CBZ.player && CBZ.player.driving); };
+  CBZ.carFpSetView = function (v) { const c = fpCarNow(); if (ridden(c)) { outOf = v ? null : c; } else fpWant = !!v; if (!v) { fpOn = false; fpCar = null; } return fpOn; };
   CBZ.carFpAudit = function () {
     return {
       fpFlag: CFG.CAR_FP_VIEW !== false,
@@ -272,11 +277,12 @@
      null, which means "you own the camera, draw the chase". */
   CBZ.carFpPose = function (fdt) {
     const car = fpCarNow();
-    if (!car) { if (fpOn) { fpOn = false; fpCar = null; resetHead(); } return null; }
+    if (!car) { outOf = null; if (fpOn) { fpOn = false; fpCar = null; resetHead(); } return null; }
     const marine = isHull(car);
+    const rides = ridden(car);
     if (!fpOn) {
-      if (!fpWant && CFG.CAR_FP_DEFAULT !== true) {
-        if (!fpTold && !CBZ.touchMode && CBZ.city && CBZ.city.note) {
+      if (rides ? outOf === car : !fpWant && CFG.CAR_FP_DEFAULT !== true) {
+        if (!rides && !fpTold && !CBZ.touchMode && CBZ.city && CBZ.city.note) {
           fpTold = true;
           CBZ.city.note(marine ? "[V] the wheel view" : "[V] driver's seat", 1.6);
         }
