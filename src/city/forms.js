@@ -85,7 +85,7 @@
     const had = key && CACHE.get(key); if (had) return had;
     if (typeof rings === "function") rings = rings();
     o = o || {};
-    const E0 = o.e || 2, turn = o.turn || 0, tol = o.fine ? SEEN / 3 : SEEN;
+    const E0 = o.e || 2, turn = o.turn || 0, tol = o.tol || (o.fine ? SEEN / 3 : SEEN);
     let n = Math.max(3, o.seg || SEG), big = 0, sq = E0; for (const R of rings) { big = Math.max(big, R[1], R[2]); if (R[3] && (R[3].e || R[3].rr != null)) sq = Math.max(sq, R[3].rr != null ? 9 : R[3].e); }
     if (sq < 3) n = around(n, big / 2, tol);
     const pos = [], nor = [], idx = [], ao = [], per = n >> 2;
@@ -311,7 +311,7 @@
       const key = (s.pillow ? "pw" : "so" + mm(s.soft) + "c" + mm(s.crown == null ? -1 : s.crown)) + ax + at;
       return CACHE.get(key) || loft(key, function () {
         if (s.pillow) {
-          return PUFF[big < 0.1 ? 0 : LOW || big < 0.34 ? 1 : 2].map(function (q) { return [q[0] * T / 2, A * q[1], Z * q[1], { e: 3.2 + 2.6 * q[1], ao: ax === "y" && q[0] < 0 ? 0.72 : 1 }]; });
+          return PUFF[big < 0.1 || PHONE ? 0 : LOW || big < 0.34 ? 1 : 2].map(function (q) { return [q[0] * T / 2, A * q[1], Z * q[1], { e: 3.2 + 2.6 * q[1], ao: ax === "y" && q[0] < 0 ? 0.72 : 1 }]; });
         }
         const c = s.crown == null ? T * 0.22 : Math.min(s.crown, T * 0.45), lo = ax === "y" ? c * 0.3 : c,        // (what lies has hardly any belly under it)
           b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = 3, R = [], rc = Math.min(b * 1.15 + 0.012, A * 0.3, Z * 0.3);
@@ -323,7 +323,7 @@
         ring(T / 2 - c * 0.35, inn, 1);
         ring(T / 2, Math.max(A, Z), 1);
         return R;
-      }, s.pillow ? { axis: ax, seg: LOW || big < 0.34 ? 8 : 12, turn: LOW || big < 0.34 ? 0.3927 : 0.2618 } : { axis: ax, seg: sg });
+      }, s.pillow ? { axis: ax, seg: LOW || big < 0.34 ? 8 : 12, turn: LOW || big < 0.34 ? 0.3927 : 0.2618 } : { axis: ax, seg: sg, tol: PHONE ? 0.016 : 0 });
     }
     if (s.lathe) {
       const n = s.fine ? s.seg : sides(s.seg, Math.max(w, d)), key = "la" + s.lathe + n + (s.fine ? "f" : "") + at, P = LATHE[s.lathe];
