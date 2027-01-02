@@ -1451,14 +1451,18 @@
      is one of more than MOSTV corners: that is a thing already merged, and its maker holds its parts apart.
      o: { room, tired, fixed (boxes that stand there, in root's frame), only, skip(mesh) } */
   const MOSTV = 400; let _mw, _mi, _me, _mt, _vt;
+  // from where to where these corners go along a direction (FT: read at once)
+  const FT = [0, 0], along = function (P, v0, v1, x, y, z) { let a = 1e9, b = -1e9; for (let v = v0; v < v1; v += 3) { const q = P[v] * x + P[v + 1] * y + P[v + 2] * z; if (q < a) a = q; if (q > b) b = q; } FT[0] = a; FT[1] = b; };
   FO.apartMeshes = function (root, o) { return drain(FO.apartMeshesSteps(root, o)); };
   FO.apartMeshesSteps = function* (root, o) {
     const THREE = window.THREE; if (!_mw) { _mw = new THREE.Matrix4(); _mi = new THREE.Matrix4(); _me = new THREE.Matrix4(); _mt = new THREE.Matrix4(); _vt = new THREE.Vector3(); }
-    /* (own: the mesh, which of its instances, its block, first corner, corners; say: eighteen numbers each, its three directions, its
-       stretch along them, its bounds. block: the corners, their normals and where they were, of many pieces after one another, given back at the end) */
+    /* (own: the mesh, which of its instances, its block, first corner, corners; say: twenty-four numbers each, its three directions, its
+       stretch along them, its bounds, from where to where it went along each direction before. block: the corners and their normals of many
+       pieces after one another; the normals are given back once they are read, the corners at the end) */
     const blocks = []; let block = null, used = 0;
-    o = o || {}; const parts = [], own = [], say = [], D = new Array(9).fill(0), s = [0, 0, 0], B = [0, 0, 0, 0, 0, 0], q = [0, 0, 0], tired = o.tired || NEVER, fixed = o.fixed || [];
+    o = o || {}; const parts = [], own = [], say = new CBZ.Row(Float64Array), D = new Array(9).fill(0), s = [0, 0, 0], B = [0, 0, 0, 0, 0, 0], q = [0, 0, 0], tired = o.tired || NEVER, fixed = o.fixed || [];
     for (const f of fixed) parts.push(null, f, 0, 0, -1);
+    parts.read = function () { for (const b of blocks) CBZ.giveBack(b.N); };
     root.updateWorldMatrix(true, false); _mi.copy(root.matrixWorld).invert();
     const world = CBZ.worldOf || function (m) { return m.matrixWorld; };
     const take = function (m, i) {
@@ -1470,7 +1474,7 @@
       // (its own three directions; one that is skewed has none)
       for (let k = 0; k < 9; k++) D[k] = e[(k / 3 | 0) * 4 + k % 3] / s[k / 3 | 0];
       for (let k = 0; k < 9; k += 3) { const b = (k + 3) % 9; if (Math.abs(D[k] * D[b] + D[k + 1] * D[b + 1] + D[k + 2] * D[b + 2]) > 1e-4) return; }
-      if (!block || (used + c) * 3 > block.P.length) { const n = Math.max(c * 3, Math.min(48000, block ? block.P.length * 2 : 3000)); blocks.push(block = { P: new Float32Array(n), N: new Float32Array(n), was: new Float32Array(n) }); used = 0; }
+      if (!block || (used + c) * 3 > block.P.length) { const n = Math.max(c * 3, Math.min(48000, block ? block.P.length * 2 : 3000)); blocks.push(block = { P: new Float32Array(n), N: new Float32Array(n) }); used = 0; }
       const P = block.P, N = block.N, v0 = used, v1 = used += c; B[0] = B[2] = B[4] = 1e9; B[1] = B[3] = B[5] = -1e9;
       for (let v = 0; v < c; v++) {
         q[0] = p.getX(v); q[1] = p.getY(v); q[2] = p.getZ(v); const x = n.getX(v) / s[0], y = n.getY(v) / s[1], z = n.getZ(v) / s[2], t = (v0 + v) * 3;
@@ -1480,11 +1484,11 @@
         }
         const l = Math.hypot(N[t], N[t + 1], N[t + 2]) || 1; N[t] /= l; N[t + 1] /= l; N[t + 2] /= l;
       }
-      block.was.set(P.subarray(v0 * 3, v1 * 3), v0 * 3);
       let look = mat.uuid; if (mat.vertexColors && g.attributes.color) { const h = g.attributes.color; look += "|" + h.getX(0) + "|" + h.getY(0) + "|" + h.getZ(0); } if (i >= 0 && m.instanceColor) { const h = m.instanceColor.array; look += "|" + h[i * 3] + "|" + h[i * 3 + 1] + "|" + h[i * 3 + 2]; }
-      own.push(m, i, block, v0, c); for (let k = 0; k < 9; k++) say.push(D[k]); say.push(s[0], s[1], s[2], B[0], B[1], B[2], B[3], B[4], B[5]); parts.push(P, N, v0, v1, look);
+      own.push(m, i, block, v0, c); say.push(D[0], D[1], D[2], D[3], D[4], D[5]); say.push(D[6], D[7], D[8], s[0], s[1], s[2]); say.push(B[0], B[1], B[2], B[3], B[4], B[5]);
+      for (let k = 0; k < 9; k += 3) { along(P, v0 * 3, v1 * 3, D[k], D[k + 1], D[k + 2]); say.push(FT[0], FT[1]); } parts.push(P, N, v0, v1, look);
     };
-    const done = function (moved) { parts.length = own.length = say.length = 0; for (const b of blocks) for (const a of [b.P, b.N, b.was]) if (a.buffer.transfer) a.buffer.transfer(0); blocks.length = 0; block = null; return moved; };
+    const done = function (moved) { parts.length = own.length = 0; say.over(); for (const b of blocks) CBZ.giveBack(b.P, b.N); blocks.length = 0; block = null; return moved; };
     // (a mesh just made stands at the origin until somebody asks where it is: so ask, and its parents before it)
     const asked = new Set([root]), place = function (m) {
       const up = m.parent; if (up && !asked.has(up)) { asked.add(up); place(up); }
@@ -1498,16 +1502,15 @@
     else { const walk = [root]; while (walk.length) { const q = walk.pop(); if (q.visible === false || q !== root && q.userData && q.userData.dynamic && !q.isMesh) continue; each(q); const L = q.children; for (let i = L.length - 1; i >= 0; i--) walk.push(L[i]); if (tired()) { yield; tired(true); } } }
     if (own.length < 1 || parts.length < 10) return done(0);
     const moved = yield* FO.apartSteps(parts, !!o.room, tired); if (!moved) return done(0);
-    const seen = new Set(), T = [0, 0, 0], K = [1, 1, 1];
-    for (let j = 0, S = 0; j < own.length; j += 5, S += 18) {
+    const seen = new Set(), T = [0, 0, 0], K = [1, 1, 1], Y = say.all();
+    for (let j = 0, S = 0; j < own.length; j += 5, S += 24) {
       // how far each of its six sides went, along its own directions
-      const m = own[j], i = own[j + 1], P = own[j + 2].P, was = own[j + 2].was, v0 = own[j + 3] * 3, v1 = v0 + own[j + 4] * 3; let any = false; T[0] = T[1] = T[2] = 0; K[0] = K[1] = K[2] = 1;
+      const m = own[j], i = own[j + 1], P = own[j + 2].P, v0 = own[j + 3] * 3, v1 = v0 + own[j + 4] * 3; let any = false; T[0] = T[1] = T[2] = 0; K[0] = K[1] = K[2] = 1;
       for (let k = 0; k < 3; k++) {
-        const d0 = say[S + k * 3], d1 = say[S + k * 3 + 1], d2 = say[S + k * 3 + 2]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
-        for (let v = v0; v < v1; v += 3) { const a = was[v] * d0 + was[v + 1] * d1 + was[v + 2] * d2, b = P[v] * d0 + P[v + 1] * d1 + P[v + 2] * d2; if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+        along(P, v0, v1, Y[S + k * 3], Y[S + k * 3 + 1], Y[S + k * 3 + 2]); const a0 = Y[S + 18 + k * 2], a1 = Y[S + 19 + k * 2], b0 = FT[0], b1 = FT[1];
         if (Math.abs(a0 - b0) < 1e-5 && Math.abs(a1 - b1) < 1e-5) continue; any = true;
         if (a1 - a0 > 1e-5 && b1 - b0 > 1e-5) K[k] = (b1 - b0) / (a1 - a0);
-        T[k] = (b0 - a0) / say[S + 9 + k] + say[S + 12 + k * 2] * (1 - K[k]);                       // (in its geometry's own measure)
+        T[k] = (b0 - a0) / Y[S + 9 + k] + Y[S + 12 + k * 2] * (1 - K[k]);                       // (in its geometry's own measure)
       }
       if (!any) continue;
       if (i >= 0) { m.getMatrixAt(i, _me); _me.multiply(_mw.makeScale(K[0], K[1], K[2]).setPosition(T[0], T[1], T[2])); m.setMatrixAt(i, _me); m.instanceMatrix.needsUpdate = true; seen.add(m); continue; }
@@ -1619,6 +1622,7 @@
         lease.keys[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
       }
     }
+    if (parts.read) parts.read();                                        // (nobody asks for a normal from here on)
     const run = [], went = []; let moved = 0, before = -1, side = -1, K = lease.keys.subarray(0, W).sort(), fresh = null;
     /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap in one
        plane and are of two paints, one of them is cut back to where the other begins (2: trim), and where neither can be, the smaller stands a

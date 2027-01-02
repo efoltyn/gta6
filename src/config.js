@@ -2168,10 +2168,10 @@
      Paint, uv and indices need no doubles; places and normals that faces are compared by do.
        new CBZ.Row(Float64Array)   .push(up to six)   .length   .all(): the numbers, a view, valid until the next push
        .over(): done with, its room given back now. What is to last is copied out first
-     CBZ.giveBack(a, b, ...)  the same for typed arrays nobody else holds (an empty place is passed over): gone now, not at the next collection */
+     CBZ.giveBack(a, b, ...)  the same for typed arrays nobody else holds (an empty place, or one that is gone already, is passed over): gone now, not at the next collection */
   let spare = new WeakRef([]);
   const spares = function () { let r = spare.deref(); if (!r) spare = new WeakRef(r = []); return r; };
-  const gone = CBZ.giveBack = function () { for (let i = 0; i < arguments.length; i++) { const a = arguments[i]; if (a && a.buffer.transfer) a.buffer.transfer(0); } };
+  const gone = CBZ.giveBack = function () { for (let i = 0; i < arguments.length; i++) { const a = arguments[i]; if (a && a.buffer.transfer && a.buffer.byteLength) a.buffer.transfer(0); } };
   const Row = CBZ.Row = function (Kind) { this.Kind = Kind; this.a = null; this.length = 0; };
   Row.prototype.push = function (p, q, r, s, t, u) {
     const n = this.length, k = arguments.length;
