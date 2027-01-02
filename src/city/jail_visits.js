@@ -10,7 +10,8 @@
   const records=()=>U.held().filter(eligible);
   const info=(ok,msg)=>({ok,msg,line:msg,why:ok?undefined:msg});
   const face=r=>String(r.name||"Detainee").split(" ")[0];
-  let world, chosen, active, escaping, time=0;
+  let world, chosen, active, escaping, time=0, greeted=null;
+  const going=[];                              // let go: {b, r, t, through}
   const selected=()=>world===g.cityWorld?chosen:null;
   const privileged=r=>r.kind==="former"||r.kind==="boss"||r.kind==="gang"&&!!r.title;
   const same=(a,b)=>a?.sid&&b?.sid?a.sid===b.sid:!!a?.name&&a.name===b?.name;
@@ -126,13 +127,11 @@
     if(!eligible(r)||!access(r).ok||pardon&&!pres())return false;
     const price=pardon?0:fee??cost(r);
     if((g.cash||0)<price)return false;
-    if(!C.FRONTIER)U.endVisit(r.id);
-    const done=U.release(r.id,{how:pardon?"pardoned":"bail",body:false});
+    // (whoever is in the cell walks out of it by its door; else he comes out of the gate where nobody sees him come)
+    const b=desk()&&U.inmate(r.id);
+    const done=U.release(r.id,{how:pardon?"pardoned":"bail",body:!C.FRONTIER});
     if(!done)return false;
-    if(!C.FRONTIER&&desk()){
-      const d=desk(),b=C.cityPostNpc?.(d.x+1,d.z+.6,U.personOptions(r,false));
-      if(b){U.identify(b,r);r.body=true;C.cityErrand?.free(b);}
-    }
+    if(b){U.identify(b,r);r.body=true;going.push({b,t:0});}
     g.cash-=price;
     if(r.gang!=null)C.cityGangAddStanding?.(r.gang,15);
     if(pardon){
@@ -144,7 +143,7 @@
   }
   const desk=()=>!C.FRONTIER&&C.jailDesk?.(), atDesk=()=>dist(player(),desk())<3.6&&Math.abs(player()?.y||0)<2;
   function finish(){
-    if(active&&active!==escaping)U.endVisit(active);
+    if(active&&active!==escaping)U.leaveVisit(active);
     active=null;
   }
   function admit(r){
@@ -153,8 +152,7 @@
     if(active&&active!==r.id)finish();
     const result=U.visit(r.id,{admit:true});
     if(!result.ok){note(result.why);return false;}
-    active=r.id;chosen=r.id;
-    C.citySay?.(U.inmate(active),quote(r),null,{secs:4,force:true});return true;
+    active=r.id;chosen=r.id;greeted=null;return true;
   }
   const current=()=>active&&U.inmate(active)&&eligible(U.get(active))?U.get(active):null;
   function decision(pardon){
@@ -179,10 +177,7 @@
   // Lead the prisoner across the actual wall plane, keeping the public window secure.
   function onBreach(){
     const d=desk();if(!d?.breached)return;
-    for(const r of ordered().slice(0,d.cells.length))if(!U.inmate(r.id)){
-      const before=r.visits;
-      U.visit(r.id,{admit:true});r.visits=before;
-    }
+    U.stockCell(ordered().slice(0,d.cells.length).filter(r=>!U.inmate(r.id)));
   }
   C.onJailBreach=onBreach;
   function nearby(){
@@ -198,6 +193,7 @@
   function follow(b){
     if(!b||nearby()!==b||!b._held||escaping)return false;
     escaping=b._held;
+    U.loose(escaping);
     b.staffPost=null;
     C.cityErrand?.hold(b);
     C.citySay?.(b,"Okay. I'll follow you.",null,2);return true;
@@ -208,7 +204,7 @@
   function run(){
     const d=desk(),b=U.inmate(escaping),p=player(),E=C.cityErrand;
     if(!d?.breached||!b||b.dead||!p||C.player.dead||C.player.driving||!E||dist(p,b.pos)>24){
-      if(b&&!b.dead)U.endVisit(escaping);
+      if(b&&!b.dead)U.leaveVisit(escaping);
       escaping=null;return;
     }
     const w=d.wall;
@@ -223,13 +219,32 @@
     const out=p.z<w.z+1;
     E.through(b,out?d.out:p,4.1,{door:w,nx:0,nz:1});
   }
+  // out by the cell's door and off into the street
+  function goOut(dt){
+    const d=desk(),E=C.cityErrand;let open=0;
+    for(let i=going.length-1;i>=0;i--){
+      const o=going[i],b=o.b,G=d?.gate;o.t+=dt;
+      if(!G||!E||b.dead||!b.group?.parent||o.t>30){if(!b.dead)E?.free(b);going.splice(i,1);continue;}
+      const near=dist(b.pos,G.in)<.35;
+      if(b.pos.z>G.z+1){E.free(b);going.splice(i,1);open=dist(b.pos,G)<1.2?1:open;continue;}
+      if(near||o.through||G.k>0&&dist(b.pos,G)<1.9)open=1;
+      if(near&&G.k>.9)o.through=true;
+      if(o.through)E.through(b,G.out,1.5,{door:G,nx:0,nz:1});
+      else if(near)E.stand(b);else E.through(b,G.in,1.5,null);
+    }
+    if(d?.gate)d.gate.want=open;
+  }
   C.onUpdate?.(40.63,dt=>{
     if(g.mode!=="city"||g.state!=="playing")return;
     if(escaping)run();
+    if(going.length||desk()?.gate.want)goOut(dt);
     if((time+=dt||0)<.5)return;
     const step=time;time=0;
     if(world!==g.cityWorld||!world?.jailCases&&!C.net?.guest?.())openBook();
-    if(active&&active!==escaping&&(dist(player(),desk())>9||!safe()||!current()))finish();
+    if(active&&active!==escaping&&(dist(player(),desk())>9||!safe()||!eligible(U.get(active))))finish();
+    const met=current(),D0=desk();
+    if(met&&greeted!==active&&dist(U.inmate(active).pos,D0)<4.6){greeted=active;C.citySay?.(U.inmate(active),quote(met),null,{secs:4,force:true});}
+    if(D0&&!D0.breached&&world===g.cityWorld&&dist(player(),D0)<60)U.stockCell(ordered().slice(0,3).filter(r=>!U.inmate(r.id)));
     if(desk()?.breached&&dist(player(),desk().cell)<19&&!escaping)onBreach();
     for(const r of (world?.custody?.records||[])){
       if(!r.requested||!eligible(r))continue;

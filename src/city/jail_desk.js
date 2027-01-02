@@ -9,6 +9,7 @@
   // Repair between visits. Never rebuild a wall on top of the player or
   // cut off a rescue while someone is still near the precinct.
   C.onUpdate(41.91,dt=>{
+    site?.swing(dt);
     if(!site?.breached||C.game.mode!=="city"||C.game.state!=="playing")return;
     const D=C.jailDesk(),p=C.player?.pos;
     if(!D||!p)return;
@@ -42,6 +43,11 @@
     const D=site={...at(0,-1),arena:A,cell:at(0,-4.6),out:at(0,-21),breached:false,breach:null,
       wall:{...at(0,-17),nx:0,nz:-1}};
     D.cells=[D.cell,at(-1.65,-4.6),at(1.65,-4.6),at(-1.3,-6.2),at(1.3,-6.2)];
+    // (before and after a visit they are back by the bunks; in the corners beside the window nobody at the counter sees them come)
+    D.bunks=[at(-1.55,-9.4),at(1.55,-9.4),at(-1.55,-12.4),at(1.55,-12.4),at(0,-14.4)];
+    D.nooks=[at(2.72,-4.1),at(-2.85,-3.85)];
+    // the steel door beside the window, for who is let go: D.gate.want opens it, into the cell
+    D.gate={...at(2.71,-3),nx:0,nz:1,k:0,want:0,in:at(2.55,-4.6),out:at(2.5,-1.3)};
     const root=new T.Group();
     root.name="Precinct 13 holding and visits";
     root.userData.dynamic=true;
@@ -82,8 +88,13 @@
     for(const s of [-1,1]){
       box(s*3.32,2,-10,.38,4,14.5,stone,true);
       box(s*2.76,2,-17,1.12,4,.5,stone,true);
-      box(s*2.85,2,-3,1.32,4,.48,stone,true);
-      box(s*2.85,1.08,-2.74,1.32,.24,.06,blue);
+      if(s<0){
+        box(s*2.85,2,-3,1.32,4,.48,stone,true);
+        box(s*2.85,1.08,-2.74,1.32,.24,.06,blue);
+      }else{
+        box(2.245,2,-3,.11,4,.48,stone,true);
+        box(2.715,3.08,-3,.83,1.84,.48,stone,true);
+      }
       box(s*2.94,1.08,-17.28,1.1,.24,.06,blue);
       box(s*3.53,1.08,-10,.06,.24,14.4,blue);
       // Steel bunks, bedding and ceiling strips along the side walls.
@@ -126,6 +137,22 @@
       const label=new T.Mesh(new T.PlaneGeometry(6,.75),new T.MeshBasicMaterial({map:tex}));
       label.position.set(0,3.36,-2.65);root.add(label);
     }
+    box(-.4,1.06,0,.8,2.1,.07,steel);
+    box(-.4,1.08,0,.8,.24,.085,blue);
+    box(-.4,1.62,0,.34,.3,.08,dark);
+    for(const v of [-1,1])box(-.69,1.04,v*.06,.05,.2,.05,dark);
+    const leaf=finish("Cell door"),shut=block(2.715,1.06,-3,.83,2.12,.2);
+    leaf.position.set(3.115,0,-3);leaf.castShadow=true;
+    D.swing=dt=>{
+      const G=D.gate,p=C.player?.pos;
+      // (not on him, nor behind him)
+      const u=p?p.x-X:99,v=p?p.z-Z:99,held=Math.abs(u)<3.3&&v<-2&&v>-17.2;
+      const to=G.want||G.k>0&&held?1:0;
+      if(to===G.k)return;
+      G.k=to?Math.min(1,G.k+dt/.9):Math.max(0,G.k-dt/1.1);
+      leaf.rotation.y=-1.5*G.k*G.k*(3-2*G.k);
+      shut.y0=G.k>.1?1e9:0;shut.y1=G.k>.1?1e9+1:2.12;
+    };
     // Separate the breakable panel before batching. One collider covers
     // the exact same span as the removable masonry.
     const col=box(0,1.55,-17,4.4,3.1,.5,stone,true);

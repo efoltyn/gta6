@@ -1731,6 +1731,23 @@
     const v = VISITS[id];
     return v && inWorld(v.body) ? v.body : null;
   }
+  // the visit is over: he goes back to the bunks, and is gone when you are far and nobody can look in (stepVisits)
+  function leaveVisit(id) {
+    const v = VISITS[id];
+    if (!inmate(id)) { delete VISITS[id]; return false; }
+    if (!CBZ.jailDesk || !safe(CBZ.jailDesk)) return endVisit(id);
+    v.back = true; v.at = null; v.to = placeFor(v, CBZ.jailDesk().bunks); v.loose = false;
+    return true;
+  }
+  const placeFor = function (v, L) {
+    const q = L.find(q => !Object.values(VISITS).some(a => a !== v && a.body && (a.to === q || a.at === q))) || L[L.length - 1];
+    return q;
+  };
+  // who is held here is in the cell before you look into it
+  function stockCell(list) {
+    for (const r of list) if (!VISITS[r.id] && r.facility?.id !== "redbluff") { const v = { rec: r, body: null, back: true }; VISITS[r.id] = v; if (!seat(v)) delete VISITS[r.id]; return; }
+  }
+  const clearOf = q => !CBZ.unseen || !!safe(function () { return CBZ.unseen({ x: q.x, z: q.z, r: 0.45, h: 1.85 }); });
   function endVisit(id) {
     const b = inmate(id);
     if (b) exitBody(b);
@@ -1739,17 +1756,31 @@
   }
   function seat(v) {
     const r = v.rec, f = r.facility;
-    if (inmate(r.id) || !CBZ.cityPostNpc || f.id === "redbluff") return;
+    if (!CBZ.cityPostNpc || f.id === "redbluff") return false;
     const D = CBZ.jailDesk && safe(CBZ.jailDesk);
-    const spots = D?.cells || [D?.cell || { x: f.x + 1.6, z: f.z + 1.6 }];
-    const cell = spots.find(q => !Object.values(VISITS).some(a => a.body && a.cell === q.x + "/" + q.z));
-    if (!cell) return;
+    if (inmate(r.id)) { if (v.back && D) { v.back = false; v.at = null; v.to = placeFor(v, D.cells); } return true; }
+    // at the bunk, or in the corner beside the window, or wherever he is brought out to: where nobody sees him come
+    const place = D ? placeFor(v, v.back ? D.bunks : D.cells) : { x: f.x + 1.6, z: f.z + 1.6 };
+    const cell = (D ? (v.back ? [place] : D.nooks.concat(D.bunks)) : [place]).find(clearOf);
+    if (!cell) return false;
     const opts = personOptions(r, true);
-    opts.pin = true; opts.face = Math.atan2((D?.x ?? f.x) - cell.x, (D?.z ?? f.z) - cell.z);
+    opts.pin = !D; opts.face = Math.atan2((D?.x ?? f.x) - cell.x, (D?.z ?? f.z) - cell.z);
     const b = safe(function () { return CBZ.cityPostNpc(cell.x, cell.z, opts); });
-    if (!b) return;
+    if (!b) return false;
     identify(b, r); b._held = r.id; b._custody = { visit: r.id, state: "held" };
-    v.cell = cell.x + "/" + cell.z; v.body = b; r.visits = (r.visits | 0) + 1;
+    v.body = b; v.at = null; v.to = D ? place : null;
+    return true;
+  }
+  // his few steps in the cell, and standing there
+  function inCell(v, dt) {
+    const b = v.body, E = CBZ.cityErrand, D = CBZ.jailDesk && safe(CBZ.jailDesk), q = v.to;
+    if (!E || !D || b.dead || v.loose) return;
+    if (q && hyp(b.pos.x, b.pos.z, q.x, q.z) > 0.4) { b.staffPost = null; E.through(b, q, 1.5, D.breached && b.pos.z < D.wall.z ? { door: D.wall, nx: 0, nz: 1 } : null); return; }
+    if (q) { v.at = q; v.to = null; }
+    E.stand(b);
+    if (v.back || !b.group) return;
+    const a = Math.atan2(D.x - b.pos.x, D.z - b.pos.z) - b.group.rotation.y;
+    b.group.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, 5 * dt);
   }
   function visit(id, o) {
     settle();
@@ -1760,10 +1791,9 @@
     const f = r.facility || {};
     if (f.x == null) return { ok: false, why: "The location is unknown." };
     const v = VISITS[r.id] || (VISITS[r.id] = { rec: r, body: null });
-    if (o?.admit) {
-      seat(v);
-      if (!inmate(r.id)) { delete VISITS[r.id]; return { ok: false, why: "No visiting space available." }; }
-    } else if (CBZ.fullMap?.setWaypoint) safe(function () { CBZ.fullMap.setWaypoint(f.x, f.z, r.name || "Detainee"); });
+    // (not in the cell yet and every corner of it looked into: he is brought as soon as one is not, stepVisits)
+    if (o?.admit) { if (!v.body) v.back = false; seat(v); r.visits = (r.visits | 0) + 1; }
+    else if (CBZ.fullMap?.setWaypoint) safe(function () { CBZ.fullMap.setWaypoint(f.x, f.z, r.name || "Detainee"); });
     return { ok: true, facility: f.name, x: f.x, z: f.z, line: (r.name || "They") + " is at " + f.name + "." };
   }
   function stepVisits(dt) {
@@ -1775,7 +1805,8 @@
       if (!IN_CUSTODY[r.status] || get(k) !== r) { delete VISITS[k]; continue; }
       const d = hyp(P.pos.x, P.pos.z, f.x, f.z);
       if (f.id === "redbluff") { if (d < 25) delete VISITS[k]; continue; }
-      if (!v.body && d < 25) seat(v);
+      if (v.body && !v.body.dead) inCell(v, dt);
+      if (!v.body && d < 25) { if ((v.ask = (v.ask || 0) - dt) <= 0) { v.ask = 0.25; seat(v); } }
       // (far is not unseen: he stays in his cell while it can be looked into)
       else if (v.body && d > 80 && (d > DRAW_R || (v.ask = (v.ask || 0) - dt) <= 0 && (v.ask = 0.3, hidden(v.body.pos.x, v.body.pos.z, 40)))) {
         endVisit(k);
@@ -1893,7 +1924,8 @@
     jobs: function () { return JOBS.map(function (j) { return { id: j.id, name: j.t && j.t.name, phase: j.phase, cuffed: j.cuffed, departed: !!j.departed, car: !!j.car, unit: j.unit ? j.unit.state : null, by: j.by, verb: j.verb, held: !!j.held, holder: (lead(j) || {}).name || (j.held ? "player" : null), dispatched: !!j.dispatched, playerHands: !!j.playerHands }; }); },
     jail: jail, search: search, execute: execute, free: free,
     book: book, records: records, held: held, get: get, release: release, pardon: pardon, trial: trial, visit: visit,
-    inmate, endVisit, personOptions, identify, transfer, reserved, facility: facilityFor, agencyKey: agencyKey,
+    inmate, endVisit, leaveVisit, stockCell, personOptions,
+    loose: function (id) { if (VISITS[id]) { VISITS[id].loose = true; VISITS[id].to = VISITS[id].at = null; } }, identify, transfer, reserved, facility: facilityFor, agencyKey: agencyKey,
     audit: function () { return Object.assign({ jobs: JOBS.length, leavers: LEAVERS.length, held: held().length, records: store().records.length }, STATS); },
     _job: function (t) { return jobOf(t); },
   };
