@@ -46,7 +46,9 @@
   const g = CBZ.game;
   let _s = 90210;
   function rng() { _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
-  const wall = () => Date.now();
+  // (milliseconds of the world's own clock. It was the computer's: put the game down for a night and everybody in it had lived two
+  // days, earned, spent and gone hungry, in a city where it was still the same minute)
+  const wall = () => CBZ.paceTime ? CBZ.paceTime() * CBZ.PACE_DAY_SECONDS * 1000 : Date.now();
   const hostSim = () => !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
 
   // ---- the SUN HOUR: 0..24 derived from the sun's actual arc (sunrise 6,
@@ -546,6 +548,7 @@
   //  world persistence surface (consumed by src/net/netpersist.js, guarded)
   // ============================================================
   CBZ.cityNpcLedger = {
+    now: wall,
     reserve,
     serialize: function () {
       for (const sid in liveBy) {                    // bank every standing body first
@@ -558,13 +561,14 @@
     },
     apply: function (obj) {
       if (!obj || obj.v !== 1 || !Array.isArray(obj.ids)) return;
-      led = {}; list = []; liveBy = {};
+      led = {}; list = []; liveBy = {}; const at = wall();
       for (let i = 0; i < obj.ids.length && list.length < CAP; i++) {
         const e = obj.ids[i];
         if (!e || !e.sid || !e.name || led[e.sid]) continue;
         // migrate legacy saved entries that carried the removed "(Socialite)" tag/archetype
         if (/\(Socialite\)\s*$/i.test(String(e.name))) e.name = String(e.name).replace(/\s*\(Socialite\)\s*$/i, "");
         if (String(e.arch || "").toLowerCase() === "socialite") { e.arch = "professional"; e.aff = 1; }
+        if (e.t > at) e.t = at; if (e.seen > at) e.seen = at;      // (a save from when this was the computer's clock)
         e.alive = true;
         led[e.sid] = e; list.push(e);
         reserve(e.sid);
