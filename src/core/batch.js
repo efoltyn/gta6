@@ -798,7 +798,7 @@
     if (mat.map || mat.transparent || mat.opacity < 1) return null;
     // the one ground skin is a shader, not a colour: merged under a shared
     // Lambert it would lose the turf (a lawn back to one flat green)
-    if (mat.userData && mat.userData.groundSkin) return null;
+    if (mat.udV && mat.udV.groundSkin) return null;
     // a ShaderMaterial (pool water, any custom surface) IS its shader: a
     // merge re-materials the bucket by colour and would paint it flat
     if (mat.isShaderMaterial) return null;
@@ -832,7 +832,7 @@
     if (!mat || Array.isArray(mat)) return null;
     if (worded(mat)) return null;
     if (mat.map || mat.transparent || mat.opacity < 1) return null;
-    if (mat.userData && mat.userData.groundSkin) return null;   // see mergeableKey
+    if (mat.udV && mat.udV.groundSkin) return null;   // see mergeableKey
     if (mat.polygonOffset) return null;                   // see mergeableKey
     if (mat.emissive && mat.emissive.getHex() !== 0) return null;
     if (!(mat.isMeshLambertMaterial || mat.isMeshBasicMaterial)) return null; // Standard/Phong keep their look

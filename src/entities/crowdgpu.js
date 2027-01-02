@@ -921,16 +921,13 @@
     if (!B) { GPU.why = "no human rig"; return false; }
     const lim = Math.min(GPU.maxTex, 4096);
     if (B.width > lim || B.height > lim) { GPU.why = "bone texture " + B.width + "x" + B.height + " over " + lim; return false; }
-    const bt = new THREE.DataTexture(B.data, B.width, B.height, THREE.RGBAFormat, THREE.FloatType);
+    // The texture's picture IS the bake, so that the holder bake() hung on it (packImage) is the one three reads
+    // through and the one that is packed again after the upload. A second picture with the same numbers left the
+    // first holder with the array open for good (3.2 MB).
+    const bt = new THREE.DataTexture(null, B.width, B.height, THREE.RGBAFormat, THREE.FloatType);
+    bt.image = B;
     bt.magFilter = bt.minFilter = THREE.NearestFilter; bt.generateMipmaps = false; bt.flipY = false; bt.needsUpdate = true;
     if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(bt);
-    // Keep one owner of the bone atlas. Otherwise BAKE retains the original
-    // pixels after the texture packs them. The image restores them on demand.
-    if (CBZ.isMobileDevice) {
-      const image = bt.image;
-      Object.defineProperty(B, "data", { configurable: true, enumerable: true,
-        get() { return image.data; }, set(v) { image.data = v; } });
-    }
     GPU.boneTex = bt;
     palData = new Uint8Array(PAL_N * 4);
     for (let i = 0; i < palHex.length; i++) { const h = palHex[i]; palData[i * 4] = (h >> 16) & 255; palData[i * 4 + 1] = (h >> 8) & 255; palData[i * 4 + 2] = h & 255; palData[i * 4 + 3] = 255; }

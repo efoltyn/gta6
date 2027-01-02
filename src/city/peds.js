@@ -3093,6 +3093,8 @@
   // HIS BODY, for good (an officer's too, city/police.js)
   const freeBody = CBZ.cityFreeBody = function (ped) {
     rigGone(ped.char); CBZ.farcullForget?.(ped.group);
+    // (a shop asks its last keeper one thing, whether he is dead: it kept the whole of him for that)
+    const lot = ped.vendor; if (lot && lot._keeper === ped) lot._keeper = ped.dead ? { dead: true } : null;
     if (ped._tailorJ) { ped._tailorJ.drop(); ped._tailorJ = null; }
     if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
     if (ped.group) ped.group.traverse(function (o) {
@@ -8711,6 +8713,7 @@
     const chosen = ray && len < 0.15 ? null : gunpointPick(P.pos, (ray && CBZ.camera?.position) || P.pos,
       len ? ray.x/len : -Math.sin(yaw), len ? ray.z/len : -Math.cos(yaw), len ? ray.y/len : 0,
       11, grid ? _gpBuf : CBZ.cityPeds, CBZ.cityMedics);
+    _gpBuf.length = 0;
     if (chosen !== gunpointFocus) { gunpointFocus = chosen; gunpointTime = 0; }
     if (chosen && (gunpointTime += Math.min(dt, 0.1)) >= holdTime(chosen)) coverGunpoint(chosen, P);
     // Only bodies previously covered can require the look-away grace beat.

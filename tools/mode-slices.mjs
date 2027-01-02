@@ -834,12 +834,14 @@ const SCRIPT_LINE_RE = /^[ \t]*<script\s+src="(src\/[^"?]+)(?:\?[^"]*)?"[^>]*><\
 // Each generated file only assigns its table when !CBZ.FRONTIER. The shared
 // city entry point can still select either world via ?frontier=1.
 export const CITY_FAR_TABLES = new Set(['src/city/far_things.js', 'src/city/far_roofs.js']);
+// ... and these two only when CBZ.FRONTIER. Gang City held their text for nothing, 2.4 MB.
+export const FRONTIER_FAR_TABLES = new Set(['src/frontier/far_things.js', 'src/frontier/far_roofs.js']);
 
 export function pruneHtmlForMode(html, mode, { sourceRoot, frontier = false }) {
   const allScripts = [];
   for (const m of html.matchAll(SCRIPT_LINE_RE)) allScripts.push(m[1]);
   const drop = dropSetForMode(mode, allScripts, sourceRoot);
-  if (mode === 'city' && frontier) for (const p of CITY_FAR_TABLES) drop.add(p);
+  if (mode === 'city') for (const p of frontier ? CITY_FAR_TABLES : FRONTIER_FAR_TABLES) drop.add(p);
   const kept = [];
   const dropped = [];
   let keptBytes = 0;

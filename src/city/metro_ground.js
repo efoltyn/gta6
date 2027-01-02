@@ -191,6 +191,11 @@
     return out.filter(function (p) { return p.x1 - p.x0 >= min && p.z1 - p.z0 >= min; });
   }
 
+  /* THE FINE CELLS SOMEBODY ASKED ABOUT, one table for all the cities: a cell has one place in it (a window of
+     512 x 256 m lies in it without two on one place) and whoever comes later takes the place; the list is cut again
+     when it is asked again. A Map a city stood at 256 KB each and held every city's last 4,096 lists. */
+  const FINE_N = 8192, fineKey = new Int32Array(FINE_N), fineOf = new Array(FINE_N).fill(null), fineList = new Array(FINE_N).fill(null);
+
   /* ==================================================================
      THE SOLVE — pure data. Cached per plan.
      ================================================================== */
@@ -1127,10 +1132,9 @@
        cut from its coarse list the first time a question lands in it: items
        in insertion order, then a stable sort by priority, exactly the order
        the full fine lists had. Only the fine cells someone asks about exist
-       (capped: past FINE_MAX the cache starts over. Safari's Map takes 256 KB
-       for up to 4,096 entries and 1 MB for one more, in every city). */
-    const COARSE = CELL * 8, FINE_MAX = 4096;
-    let buckets = new Map(), fine = new Map(), BB = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9 }, bucketed = 0;
+       (they are kept in the one table above, fineList). */
+    const COARSE = CELL * 8;
+    let buckets = new Map(), fineTok = {}, BB = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9 }, bucketed = 0;
     function rebucket() {
       for (let i = bucketed; i < items.length; i++) {
         const it = items[i];
@@ -1143,13 +1147,13 @@
           }
       }
       bucketed = items.length;
-      fine = new Map();
+      fineTok = {};                 // (what was cut for this city before is not its any more)
     }
     const EMPTY = [];
     function fineCell(fx, fz) {
-      const k = fx * 65536 + fz;
-      let l = fine.get(k);
-      if (l !== undefined) return l;
+      const k = (fx * 65536 + fz) | 0, h = ((fx & 127) << 6) | (fz & 63);
+      if (fineKey[h] === k && fineOf[h] === fineTok) return fineList[h];
+      let l;
       const C = buckets.get(Math.floor(fx / 8) * 65536 + Math.floor(fz / 8));
       l = EMPTY;
       if (C) {
@@ -1163,8 +1167,7 @@
         }
         if (out) { if (out.length > 1) out.sort(function (a, b) { return a.pri - b.pri; }); l = out; }
       }
-      if (fine.size >= FINE_MAX) fine = new Map();
-      fine.set(k, l);
+      fineKey[h] = k; fineOf[h] = fineTok; fineList[h] = l;
       return l;
     }
     /* THE BUCKETS ARE MADE BY THE FIRST QUESTION THAT LANDS IN THIS CITY.
@@ -1485,7 +1488,7 @@
     // the solve itself needed the floor (lamps, drives, tile bins); the city
     // may never be stood in: let the buckets, pad segGrids, and solve-only maps
     // go; the first question in it remakes only the cell/pad it touches
-    buckets = new Map(); fine = new Map(); bucketed = 0;
+    buckets = new Map(); fineTok = {}; bucketed = 0;
     for (let i = 0; i < segGridBuilt.length; i++) segGridBuilt[i].segGrid = null;
     segGridBuilt.length = 0;
     S.byId.clear(); S.nodeMap.clear(); S.padByCell.clear(); cornerIdx.clear();

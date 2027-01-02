@@ -83,22 +83,54 @@
   /* Mesher: indexed quads/tris with position, normal, uv, colour. Winding
      is decided by a FACE hint (the direction the face should look), so
      callers list corners in any cyclic order and never think about it. */
+  /* A growing list of numbers kept at the width the mesh wants. The whole
+     building is gathered before any of it is emitted; in ordinary lists that
+     was several times the mesh itself. Held in pieces: nothing is copied or
+     thrown away as it grows. */
+  function Row(T) { this.T = T; this.a = new T(64); this.n = 0; this.full = []; this.len = 0; }
+  Row.prototype.push = function (x) {
+    if (this.n === this.a.length) { this.full.push(this.a); this.len += this.n; this.a = new this.T(Math.min(4096, this.n * 2)); this.n = 0; }
+    this.a[this.n++] = x;
+  };
+  Row.prototype.all = function (T) {
+    const out = new (T || this.T)(this.len + this.n);
+    let at = 0;
+    for (const p of this.full) { out.set(p, at); at += p.length; }
+    out.set(this.a.subarray(0, this.n), at);
+    return out;
+  };
+  const i8 = (v) => Math.max(-127, Math.min(127, Math.round(v * 127)));
+  const u8 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  const UV_AT = [0, 0];                // (_uv's answer, read at once)
+
   function Mesher(opts) {
     opts = opts || {};
-    this.P = []; this.N = []; this.UV = []; this.C = []; this.I = [];
+    // (a phone's normals and colours are bytes: made bytes as they come in)
+    const mob = this.mob = typeof window !== "undefined" && !!(window.CBZ && window.CBZ.isMobileDevice);
+    this.P = new Row(Float32Array); this.UV = new Row(Float32Array); this.I = new Row(Uint32Array);
+    this.N = new Row(mob ? Int8Array : Float32Array); this.C = new Row(mob ? Uint8Array : Float32Array);
     this.nv = 0; this.uvScale = opts.uvScale || 4; this.lit = opts.lit || null;
   }
   Mesher.prototype.v = function (p, nx, ny, nz, u, v, c) {
-    this.P.push(p[0], p[1], p[2]); this.N.push(nx, ny, nz); this.UV.push(u, v);
+    const P = this.P, N = this.N, C = this.C;
+    P.push(p[0]); P.push(p[1]); P.push(p[2]);
+    this.UV.push(u); this.UV.push(v);
     const k = this.lit ? this.lit(p[0], p[1], p[2]) : 1;
-    this.C.push(c[0] * k, c[1] * k, c[2] * k);
+    if (this.mob) {
+      N.push(i8(nx)); N.push(i8(ny)); N.push(i8(nz));
+      C.push(u8(c[0] * k)); C.push(u8(c[1] * k)); C.push(u8(c[2] * k));
+    } else {
+      N.push(nx); N.push(ny); N.push(nz);
+      C.push(c[0] * k); C.push(c[1] * k); C.push(c[2] * k);
+    }
     return this.nv++;
   };
   Mesher.prototype._uv = function (p, nx, ny, nz) {
     const S = this.uvScale, ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
-    if (ay >= ax && ay >= az) return [p[0] / S, p[2] / S];
-    if (ax >= az) return [p[2] / S, p[1] / S];
-    return [p[0] / S, p[1] / S];
+    if (ay >= ax && ay >= az) { UV_AT[0] = p[0] / S; UV_AT[1] = p[2] / S; }
+    else if (ax >= az) { UV_AT[0] = p[2] / S; UV_AT[1] = p[1] / S; }
+    else { UV_AT[0] = p[0] / S; UV_AT[1] = p[1] / S; }
+    return UV_AT;
   };
   Mesher.prototype.quad = function (a, b, c, d, col, face, uvs) {
     const e1x = c[0] - a[0], e1y = c[1] - a[1], e1z = c[2] - a[2];
@@ -114,10 +146,11 @@
     }
     const i0 = this.nv;
     for (let k = 0; k < 4; k++) {
-      const uv = t ? [t[k * 2], t[k * 2 + 1]] : this._uv(q[k], nx, ny, nz);
-      this.v(q[k], nx, ny, nz, uv[0], uv[1], col);
+      if (t) this.v(q[k], nx, ny, nz, t[k * 2], t[k * 2 + 1], col);
+      else { const uv = this._uv(q[k], nx, ny, nz); this.v(q[k], nx, ny, nz, uv[0], uv[1], col); }
     }
-    this.I.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+    const I = this.I;
+    I.push(i0); I.push(i0 + 1); I.push(i0 + 2); I.push(i0); I.push(i0 + 2); I.push(i0 + 3);
   };
   Mesher.prototype.tri = function (a, b, c, col, face, uvs) {
     const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
@@ -131,10 +164,10 @@
     }
     const i0 = this.nv;
     for (let k = 0; k < 3; k++) {
-      const uv = t ? [t[k * 2], t[k * 2 + 1]] : this._uv(q[k], nx, ny, nz);
-      this.v(q[k], nx, ny, nz, uv[0], uv[1], col);
+      if (t) this.v(q[k], nx, ny, nz, t[k * 2], t[k * 2 + 1], col);
+      else { const uv = this._uv(q[k], nx, ny, nz); this.v(q[k], nx, ny, nz, uv[0], uv[1], col); }
     }
-    this.I.push(i0, i0 + 1, i0 + 2);
+    this.I.push(i0); this.I.push(i0 + 1); this.I.push(i0 + 2);
   };
   /* box from a centre and three half-extent vectors (any orientation) */
   Mesher.prototype.boxv = function (c, X, Y, Z, col, opt) {
@@ -177,25 +210,13 @@
   /* (o.noUV: a mesh whose material has no map carries no uv) */
   Mesher.prototype.geometry = function (THREE, o) {
     const CB = typeof window !== "undefined" ? window.CBZ : null;
-    const mob = !!(CB && CB.isMobileDevice), uv = !(o && o.noUV);
+    const mob = this.mob, uv = !(o && o.noUV);
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.P, 3));
-    if (mob) {
-      const nArr = new Int8Array(this.N.length);
-      for (let i = 0; i < this.N.length; i++) nArr[i] = Math.max(-127, Math.min(127, Math.round(this.N[i] * 127)));
-      g.setAttribute("normal", new THREE.BufferAttribute(nArr, 3, true));
-      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
-      const cArr = new Uint8Array(this.C.length);
-      for (let i = 0; i < this.C.length; i++) cArr[i] = Math.max(0, Math.min(255, Math.round(this.C[i] * 255)));
-      g.setAttribute("color", new THREE.BufferAttribute(cArr, 3, true));
-      const idx = this.nv <= 65535 ? new Uint16Array(this.I) : new Uint32Array(this.I);
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-    } else {
-      g.setAttribute("normal", new THREE.Float32BufferAttribute(this.N, 3));
-      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
-      g.setAttribute("color", new THREE.Float32BufferAttribute(this.C, 3));
-      g.setIndex(this.I);
-    }
+    g.setAttribute("position", new THREE.BufferAttribute(this.P.all(), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(this.N.all(), 3, mob));
+    if (uv) g.setAttribute("uv", new THREE.BufferAttribute(this.UV.all(), 2));
+    g.setAttribute("color", new THREE.BufferAttribute(this.C.all(), 3, mob));
+    g.setIndex(new THREE.BufferAttribute(this.I.all(this.nv <= 65535 ? Uint16Array : Uint32Array), 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     if (mob && CB && CB.gpuOnlyAttrs) CB.gpuOnlyAttrs(g, uv ? ["normal", "uv", "color"] : ["normal", "color"]);

@@ -125,9 +125,32 @@
       + q4 * y * y + 2 * q5 * y * z + 2 * q6 * y + q7 * z * z + 2 * q8 * z + q9;
   }
 
+  /* THE WORKING ROOM is kept from mesh to mesh (it was hundreds of MB of fresh lists while a world built). room() hands out
+     n noughts. A run takes the whole room and gives it back at its end, so one that starts while another is paused makes its own.
+     Up to three megabytes of it stay: with the largest mesh's room kept, twenty stood in the worker all through play. */
+  let spare = null;
+  function keep(S) {
+    let n = 0; const H = S.heap, L = [H.c, H.u, H.v, H.su, H.sv];
+    for (const k in S) if (S[k] !== H) L.push(S[k]);
+    for (const a of L) n += a.byteLength;
+    if (n <= 3e6) { spare = S; return; }
+    for (const a of L) if (a.buffer.transfer) a.buffer.transfer(0);
+  }
+  function room(S, name, T, n) {
+    let b = S[name];
+    if (!b || b.length < n) { if (b && b.buffer.transfer) b.buffer.transfer(0); b = S[name] = new T(Math.max(n, b ? b.length * 2 : 1024)); }
+    else b.fill(0, 0, n);
+    return b.subarray(0, n);
+  }
+
   // min-heap of (cost, u, v, su, sv) in parallel arrays
-  function Heap() { this.c = []; this.u = []; this.v = []; this.su = []; this.sv = []; this.n = 0; }
+  function Heap() { this.grow(1024); this.n = 0; }
+  Heap.prototype.grow = function (cap) {
+    const w = (T, a) => { const b = new T(cap); if (a) { b.set(a); if (a.buffer.transfer) a.buffer.transfer(0); } return b; };
+    this.c = w(Float64Array, this.c); this.u = w(Int32Array, this.u); this.v = w(Int32Array, this.v); this.su = w(Int32Array, this.su); this.sv = w(Int32Array, this.sv);
+  };
   Heap.prototype.push = function (cost, u, v, su, sv) {
+    if (this.n === this.c.length) this.grow(this.n * 2);
     let i = this.n++;
     const C = this.c, U = this.u, V = this.v, SU = this.su, SV = this.sv;
     while (i > 0) {
@@ -178,8 +201,11 @@
     const eps2 = eps * eps;
     const EW = opt.edgeWeight || EDGE_WEIGHT;
 
+    const S = spare || {};
+    spare = null;
+
     // --- groups (multi-material geometries keep their ranges) ---
-    const triGroup = new Int32Array(nTri0);
+    const triGroup = room(S, "triGroup", Int32Array, nTri0);
     const groups = geo.groups && geo.groups.length ? geo.groups : null;
     if (groups) {
       triGroup.fill(-1);
@@ -193,9 +219,9 @@
     const drE = dr && isFinite(dr.count) ? Math.min(nTri0, ((dr.start + dr.count) / 3) | 0) : nTri0;
 
     // --- weld: positions, then wedges (every attribute equal), by sorting ---
-    const used = new Uint8Array(pa.count);
-    const TA = new Int32Array(nTri0 * 3);       // corner -> source attribute vertex
-    const inRange = new Uint8Array(nTri0);
+    const used = room(S, "used", Uint8Array, pa.count);
+    const TA = room(S, "TA", Int32Array, nTri0 * 3);       // corner -> source attribute vertex
+    const inRange = room(S, "inRange", Uint8Array, nTri0);
     for (let t = 0; t < nTri0; t++) {
       if (t < drS || t >= drE || (groups && triGroup[t] < 0)) continue;
       inRange[t] = 1;
@@ -203,9 +229,9 @@
     }
     let nu = 0;
     for (let i = 0; i < pa.count; i++) if (used[i]) nu++;
-    const U = new Int32Array(nu);
+    const U = room(S, "U", Int32Array, nu);
     for (let i = 0, j = 0; i < pa.count; i++) if (used[i]) U[j++] = i;
-    const QP = new Int32Array(pa.count * 3);
+    const QP = room(S, "QP", Int32Array, pa.count * 3);
     for (let j = 0; j < nu; j++) {
       const i = U[j];
       QP[i * 3] = rnd(P[i * 3] * 1e5); QP[i * 3 + 1] = rnd(P[i * 3 + 1] * 1e5); QP[i * 3 + 2] = rnd(P[i * 3 + 2] * 1e5);
@@ -233,7 +259,7 @@
     // every other keyed attribute (uv of a textured material...) must match exactly to re-home
     const strict = [];
     for (let i = 0; i < others.length; i++) if (others[i] !== NA && others[i] !== CA) strict.push(others[i]);
-    const QA = new Int32Array(Math.max(1, pa.count * K));
+    const QA = room(S, "QA", Int32Array, Math.max(1, pa.count * K));
     for (let j = 0; j < nu; j++) {
       const i = U[j];
       let o = i * K;
@@ -243,16 +269,17 @@
       }
     }
     yield 0;
-    const byPos = Array.from(U);
+    const byPos = U;
     byPos.sort(function (a, b) {
       return (QP[a * 3] - QP[b * 3]) || (QP[a * 3 + 1] - QP[b * 3 + 1]) || (QP[a * 3 + 2] - QP[b * 3 + 2]);
     });
-    const pvOf = new Int32Array(pa.count);
-    const px = [];
+    const pvOf = room(S, "pvOf", Int32Array, pa.count);
+    const px = room(S, "px", Float64Array, nu * 3);
+    let nP = 0;
     for (let j = 0; j < nu; j++) {
       const i = byPos[j];
-      if (j === 0 || QP[i * 3] !== QP[byPos[j - 1] * 3] || QP[i * 3 + 1] !== QP[byPos[j - 1] * 3 + 1] || QP[i * 3 + 2] !== QP[byPos[j - 1] * 3 + 2]) px.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
-      pvOf[i] = px.length / 3 - 1;
+      if (j === 0 || QP[i * 3] !== QP[byPos[j - 1] * 3] || QP[i * 3 + 1] !== QP[byPos[j - 1] * 3 + 1] || QP[i * 3 + 2] !== QP[byPos[j - 1] * 3 + 2]) { px[nP * 3] = P[i * 3]; px[nP * 3 + 1] = P[i * 3 + 1]; px[nP * 3 + 2] = P[i * 3 + 2]; nP++; }
+      pvOf[i] = nP - 1;
     }
     yield 0;
     const byW = byPos;                  // positions already grouped: sort within by attributes
@@ -263,31 +290,31 @@
       return 0;
     });
     yield 0;
-    const wedgeOfAttr = new Int32Array(pa.count);
-    const wedgeSrc = [], wedgeP = [];
+    const wedgeOfAttr = room(S, "wedgeOfAttr", Int32Array, pa.count);
+    const wedgeSrc = room(S, "wedgeSrc", Int32Array, nu), wedgeP = room(S, "wedgeP", Int32Array, nu);
+    let nW = 0;
     for (let j = 0; j < nu; j++) {
       const i = byW[j];
       let same = j > 0 && pvOf[i] === pvOf[byW[j - 1]];
       if (same) { const b = byW[j - 1]; for (let k = 0; k < K; k++) if (QA[i * K + k] !== QA[b * K + k]) { same = false; break; } }
-      if (!same) { wedgeSrc.push(i); wedgeP.push(pvOf[i]); }
-      wedgeOfAttr[i] = wedgeSrc.length - 1;
+      if (!same) { wedgeSrc[nW] = i; wedgeP[nW] = pvOf[i]; nW++; }
+      wedgeOfAttr[i] = nW - 1;
     }
-    const TW = new Int32Array(nTri0 * 3);       // corner wedges
-    const alive = new Uint8Array(nTri0);
+    const TW = room(S, "TW", Int32Array, nTri0 * 3);       // corner wedges
+    const alive = room(S, "alive", Uint8Array, nTri0);
     for (let t = 0; t < nTri0; t++) {
       if (!inRange[t]) continue;
       for (let k = 0; k < 3; k++) TW[t * 3 + k] = wedgeOfAttr[TA[t * 3 + k]];
       const a = wedgeP[TW[t * 3]], b = wedgeP[TW[t * 3 + 1]], c = wedgeP[TW[t * 3 + 2]];
       if (a !== b && b !== c && a !== c) alive[t] = 1;
     }
-    const nP = px.length / 3;
-    const X = new Float64Array(px);
-    const TP = new Int32Array(nTri0 * 3);
+    const X = px.subarray(0, nP * 3);
+    const TP = room(S, "TP", Int32Array, nTri0 * 3);
     for (let i = 0; i < nTri0 * 3; i++) TP[i] = alive[(i / 3) | 0] ? wedgeP[TW[i]] : -1;
 
     yield 0;
     // --- face normals (current + original) ---
-    const FN = new Float64Array(nTri0 * 3), FN0 = new Float64Array(nTri0 * 3);
+    const FN = room(S, "FN", Float64Array, nTri0 * 3), FN0 = room(S, "FN0", Float64Array, nTri0 * 3);
     function faceNormal(a, b, c, out, o) {
       const ax = X[a * 3], ay = X[a * 3 + 1], az = X[a * 3 + 2];
       const ux = X[b * 3] - ax, uy = X[b * 3 + 1] - ay, uz = X[b * 3 + 2] - az;
@@ -301,7 +328,7 @@
 
     yield 0;
     // --- tiny connected parts go (their removal is an error < eps) ---
-    const uf = new Int32Array(nP);
+    const uf = room(S, "uf", Int32Array, nP);
     for (let i = 0; i < nP; i++) uf[i] = i;
     const find = (i) => { while (uf[i] !== i) { uf[i] = uf[uf[i]]; i = uf[i]; } return i; };
     for (let t = 0; t < nTri0; t++) {
@@ -309,46 +336,56 @@
       const a = find(TP[t * 3]), b = find(TP[t * 3 + 1]), c = find(TP[t * 3 + 2]);
       uf[b] = a; uf[find(c)] = a;
     }
-    const bb = new Map();
+    const bb = room(S, "bb", Float64Array, nP * 6), boxed = room(S, "boxed", Uint8Array, nP);     // per part's root: min xyz, max xyz
     for (let i = 0; i < nP; i++) {
-      const r = find(i);
-      let B = bb.get(r);
-      if (!B) { B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; bb.set(r, B); }
-      for (let k = 0; k < 3; k++) { const v = X[i * 3 + k]; if (v < B[k]) B[k] = v; if (v > B[k + 3]) B[k + 3] = v; }
+      const r = find(i), B = r * 6;
+      if (!boxed[r]) { boxed[r] = 1; bb.fill(Infinity, B, B + 3); bb.fill(-Infinity, B + 3, B + 6); }
+      for (let k = 0; k < 3; k++) { const v = X[i * 3 + k]; if (v < bb[B + k]) bb[B + k] = v; if (v > bb[B + k + 3]) bb[B + k + 3] = v; }
     }
     let dropped = 0;
     for (let t = 0; t < nTri0; t++) {
       if (!alive[t]) continue;
-      const B = bb.get(find(TP[t * 3]));
-      const dx = B[3] - B[0], dy = B[4] - B[1], dz = B[5] - B[2];
+      const B = find(TP[t * 3]) * 6;
+      const dx = bb[B + 3] - bb[B], dy = bb[B + 4] - bb[B + 1], dz = bb[B + 5] - bb[B + 2];
       if (dx * dx + dy * dy + dz * dz < eps2) { alive[t] = 0; dropped++; }
     }
 
     yield 0;
     // --- adjacency: position vertex -> triangles ---
-    const vt = new Array(nP);
-    for (let i = 0; i < nP; i++) vt[i] = [];
+    // one chain per vertex through the corners that stand on it (corner o = triangle * 3 + k), in the order they were added
+    const head = room(S, "head", Int32Array, nP), tail = room(S, "tail", Int32Array, nP), nxt = room(S, "nxt", Int32Array, nTri0 * 3);
+    head.fill(-1);
+    function chain(v, o) { nxt[o] = -1; if (head[v] < 0) head[v] = o; else nxt[tail[v]] = o; tail[v] = o; }
     for (let t = 0; t < nTri0; t++) {
       if (!alive[t]) continue;
       faceNormal(TP[t * 3], TP[t * 3 + 1], TP[t * 3 + 2], FN, t * 3);
       FN0[t * 3] = FN[t * 3]; FN0[t * 3 + 1] = FN[t * 3 + 1]; FN0[t * 3 + 2] = FN[t * 3 + 2];
-      vt[TP[t * 3]].push(t); vt[TP[t * 3 + 1]].push(t); vt[TP[t * 3 + 2]].push(t);
+      chain(TP[t * 3], t * 3); chain(TP[t * 3 + 1], t * 3 + 1); chain(TP[t * 3 + 2], t * 3 + 2);
     }
 
     yield 0;
     // --- edges: border / seam / non-manifold ---
-    const edgeMap = new Map();          // "a,b" (a<b) -> [tri, tri, ...]
+    // edges (a < b) in the order first met: how many triangles, and the first two. Found through an open hash table.
+    let bits = 4;
+    while (1 << bits < nTri0 * 6) bits++;
+    const slots = room(S, "slots", Int32Array, 1 << bits);     // edge number + 1
+    const eA = room(S, "eA", Int32Array, nTri0 * 3), eB = room(S, "eB", Int32Array, nTri0 * 3);
+    const eN = room(S, "eN", Int32Array, nTri0 * 3), eT0 = room(S, "eT0", Int32Array, nTri0 * 3), eT1 = room(S, "eT1", Int32Array, nTri0 * 3);
+    let nE = 0;
     for (let t = 0; t < nTri0; t++) {
       if (!alive[t]) continue;
       for (let k = 0; k < 3; k++) {
-        const a = TP[t * 3 + k], b = TP[t * 3 + (k + 1) % 3];
-        const key = a < b ? a * nP + b : b * nP + a;
-        const l = edgeMap.get(key);
-        if (l) l.push(t); else edgeMap.set(key, [t]);
+        let a = TP[t * 3 + k], b = TP[t * 3 + (k + 1) % 3];
+        if (a > b) { const s = a; a = b; b = s; }
+        let h = Math.imul(Math.imul(a, 0x9E3779B1) ^ b, 0x85EBCA6B) >>> (32 - bits), e;
+        while ((e = slots[h] - 1) >= 0 && (eA[e] !== a || eB[e] !== b)) h = (h + 1) & ((1 << bits) - 1);
+        if (e < 0) { e = nE++; slots[h] = nE; eA[e] = a; eB[e] = b; eT0[e] = t; }
+        else if (eN[e] === 1) eT1[e] = t;
+        eN[e]++;
       }
     }
-    const border = new Uint8Array(nP), locked = new Uint8Array(nP);
-    const Q = new Float64Array(nP * 10);
+    const border = room(S, "border", Uint8Array, nP), locked = room(S, "locked", Uint8Array, nP);
+    const Q = room(S, "Q", Float64Array, nP * 10);
     for (let t = 0; t < nTri0; t++) {
       if (!alive[t]) continue;
       const nx = FN[t * 3], ny = FN[t * 3 + 1], nz = FN[t * 3 + 2];
@@ -372,30 +409,27 @@
       qAddPlane(Q, a * 10, cx, cy, cz, d, EW);
       qAddPlane(Q, b * 10, cx, cy, cz, d, EW);
     }
-    edgeMap.forEach(function (tl, key) {
-      const a = Math.floor(key / nP), b = key - a * nP;
-      if (tl.length === 1) { border[a] = border[b] = 1; constrain(tl[0], a, b); }
-      else if (tl.length > 2) { locked[a] = locked[b] = 1; }
-      else {
-        const t0 = tl[0], t1 = tl[1];
-        if (wedgeAt(t0, a) !== wedgeAt(t1, a) || wedgeAt(t0, b) !== wedgeAt(t1, b)) { constrain(t0, a, b); constrain(t1, a, b); }
-      }
-    });
+    for (let e = 0; e < nE; e++) {
+      const a = eA[e], b = eB[e], t0 = eT0[e], t1 = eT1[e];
+      if (eN[e] === 1) { border[a] = border[b] = 1; constrain(t0, a, b); }
+      else if (eN[e] > 2) { locked[a] = locked[b] = 1; }
+      else if (wedgeAt(t0, a) !== wedgeAt(t1, a) || wedgeAt(t0, b) !== wedgeAt(t1, b)) { constrain(t0, a, b); constrain(t1, a, b); }
+    }
 
     yield 0;
     // --- the collapse loop ---
-    const stamp = new Int32Array(nP);
-    const dead = new Uint8Array(nP);
-    const mark = new Int32Array(nP);        // neighbour marking for the link test
+    const stamp = room(S, "stamp", Int32Array, nP);
+    const dead = room(S, "dead", Uint8Array, nP);
+    const mark = room(S, "mark", Int32Array, nP);        // neighbour marking for the link test
     let markId = 0;
-    const heap = new Heap();
+    const heap = S.heap || (S.heap = new Heap());
+    heap.n = 0;
     const mapFrom = [], mapTo = [];
 
     function sharedTris(u, v, out) {
       out.length = 0;
-      const L = vt[u];
-      for (let i = 0; i < L.length; i++) {
-        const t = L[i];
+      for (let c = head[u]; c >= 0; c = nxt[c]) {
+        const t = (c / 3) | 0;
         if (!alive[t]) continue;
         if (TP[t * 3] === v || TP[t * 3 + 1] === v || TP[t * 3 + 2] === v) out.push(t);
       }
@@ -406,9 +440,8 @@
     function closestWedge(wu, v) {
       const a = wedgeSrc[wu];
       let best = -1, bestD = Infinity;
-      const Lv = vt[v];
-      for (let i = 0; i < Lv.length; i++) {
-        const t = Lv[i];
+      for (let c = head[v]; c >= 0; c = nxt[c]) {
+        const t = (c / 3) | 0;
         if (!alive[t]) continue;
         const wv = wedgeAt(t, v);
         if (wv === best) continue;
@@ -438,16 +471,15 @@
       if (border[u] && sh.length !== 1) return -1;        // a border vertex only slides along its border
       // link condition: common neighbours == the apexes of the shared tris
       markId++;
-      const Lu = vt[u], Lv = vt[v];
-      for (let i = 0; i < Lu.length; i++) {
-        const t = Lu[i]; if (!alive[t]) continue;
+      for (let c = head[u]; c >= 0; c = nxt[c]) {
+        const t = (c / 3) | 0; if (!alive[t]) continue;
         for (let k = 0; k < 3; k++) mark[TP[t * 3 + k]] = markId;
       }
       let common = 0;
       markId++;
       const m2 = markId;
-      for (let i = 0; i < Lv.length; i++) {
-        const t = Lv[i]; if (!alive[t]) continue;
+      for (let c = head[v]; c >= 0; c = nxt[c]) {
+        const t = (c / 3) | 0; if (!alive[t]) continue;
         for (let k = 0; k < 3; k++) {
           const w = TP[t * 3 + k];
           if (w === u || w === v) continue;
@@ -467,8 +499,8 @@
         if (j < 0) { mapFrom.push(wu); mapTo.push(wv); } else if (mapTo[j] !== wv) return -1;
       }
       const vx = X[v * 3], vy = X[v * 3 + 1], vz = X[v * 3 + 2];
-      for (let i = 0; i < Lu.length; i++) {
-        const t = Lu[i];
+      for (let c = head[u]; c >= 0; c = nxt[c]) {
+        const t = (c / 3) | 0;
         if (!alive[t]) continue;
         const o = t * 3;
         if (TP[o] === v || TP[o + 1] === v || TP[o + 2] === v) continue;
@@ -507,12 +539,9 @@
       }
     }
     let nEdge = 0;
-    for (const [key, tl] of edgeMap) {
+    for (let e = 0; e < nE; e++) {
       if ((++nEdge & 2047) === 0) yield 0;
-      const a = Math.floor(key / nP), b = key - a * nP;
-      let any = false;
-      for (let i = 0; i < tl.length; i++) if (alive[tl[i]]) { any = true; break; }
-      if (any) pushEdge(a, b);
+      pushEdge(eA[e], eB[e]);          // (every edge is of a living face: nothing has collapsed yet)
     }
     const top = [0, 0, 0, 0, 0];
     const nbr = [];
@@ -527,9 +556,9 @@
       if (cost < 0 || cost > eps2) continue;
       if (cost > top[0] + 1e-12) { heap.push(cost, u, v, stamp[u], stamp[v]); continue; }
       // apply u -> v (mapFrom/mapTo were filled by tryCost)
-      const Lu = vt[u], Lv = vt[v];
-      for (let i = 0; i < Lu.length; i++) {
-        const t = Lu[i];
+      for (let c = head[u], after; c >= 0; c = after) {
+        after = nxt[c];
+        const t = (c / 3) | 0;
         if (!alive[t]) continue;
         const o = t * 3;
         if (TP[o] === v || TP[o + 1] === v || TP[o + 2] === v) { alive[t] = 0; continue; }
@@ -538,21 +567,21 @@
           TW[o + k] = mapTo[mapFrom.indexOf(TW[o + k])];
         }
         faceNormal(TP[o], TP[o + 1], TP[o + 2], FN, o);
-        Lv.push(t);
+        chain(v, c);
       }
-      Lu.length = 0;
+      head[u] = -1;
       for (let k = 0; k < 10; k++) Q[v * 10 + k] += Q[u * 10 + k];
       dead[u] = 1;
       stamp[v]++;
       collapses++;
       // compact v's list and re-queue its edges
-      let n = 0;
-      for (let i = 0; i < Lv.length; i++) if (alive[Lv[i]]) Lv[n++] = Lv[i];
-      Lv.length = n;
+      let c = head[v];
+      head[v] = -1;
+      for (let after; c >= 0; c = after) { after = nxt[c]; if (alive[(c / 3) | 0]) chain(v, c); }
       markId++;
       nbr.length = 0;
-      for (let i = 0; i < n; i++) {
-        const o = Lv[i] * 3;
+      for (let c = head[v]; c >= 0; c = nxt[c]) {
+        const o = ((c / 3) | 0) * 3;
         for (let k = 0; k < 3; k++) {
           const w = TP[o + k];
           if (w !== v && mark[w] !== markId) { mark[w] = markId; nbr.push(w); }
@@ -565,24 +594,24 @@
     // --- output: indexed, original attribute values only ---
     let nTri = 0;
     for (let t = 0; t < nTri0; t++) if (alive[t]) nTri++;
-    const outOfWedge = new Int32Array(wedgeSrc.length).fill(-1);
-    const order = [];
+    const outOfWedge = room(S, "outOfWedge", Int32Array, nW).fill(-1);
+    const order = room(S, "order", Int32Array, nW);
     const ngroups = groups ? groups.length : 1;
     const out = { attrs: [], index: null, groups: [], userData: null };
-    const idx = [];
+    const idx = room(S, "idx", Int32Array, nTri0 * 3);
+    let nv = 0, ni = 0;
     for (let g = 0; g < ngroups; g++) {
-      const start = idx.length;
+      const start = ni;
       for (let t = 0; t < nTri0; t++) {
         if (!alive[t] || (groups && triGroup[t] !== g)) continue;
         for (let k = 0; k < 3; k++) {
           const w = TW[t * 3 + k];
-          if (outOfWedge[w] < 0) { outOfWedge[w] = order.length; order.push(w); }
-          idx.push(outOfWedge[w]);
+          if (outOfWedge[w] < 0) { outOfWedge[w] = nv; order[nv++] = w; }
+          idx[ni++] = outOfWedge[w];
         }
       }
-      if (groups) out.groups.push({ start: start, count: idx.length - start, materialIndex: groups[g].materialIndex });
+      if (groups) out.groups.push({ start: start, count: ni - start, materialIndex: groups[g].materialIndex });
     }
-    const nv = order.length;
     for (let i = 0; i < names.length; i++) {
       const src = geo.attributes[names[i]], s = src.itemSize, arr = src.array;
       const dst = new arr.constructor(nv * s);
@@ -592,10 +621,11 @@
       }
       out.attrs.push({ name: names[i], array: dst, itemSize: s, normalized: !!src.normalized });
     }
-    out.index = nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
+    out.index = nv > 65535 ? new Uint32Array(idx.subarray(0, ni)) : new Uint16Array(idx.subarray(0, ni));
     let nb = 0, nl = 0, nseam = 0;
     for (let i = 0; i < nP; i++) { if (border[i]) nb++; if (locked[i]) nl++; }
-    out.userData = { carLod: true, srcTris: nTri0, tris: nTri, eps: eps, dropped: dropped, collapses: collapses, nP: nP, nW: wedgeSrc.length, border: nb, locked: nl };
+    out.userData = { carLod: true, srcTris: nTri0, tris: nTri, eps: eps, dropped: dropped, collapses: collapses, nP: nP, nW: nW, border: nb, locked: nl };
+    keep(S);
     return out;
   }
   return decimateSteps;
@@ -744,9 +774,12 @@
     try {
       if (typeof Worker === "undefined" || typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) { workerDead = true; return null; }
       const src = "var decimateSteps = (" + DECIMATOR.toString() + ")();\n" +
+        "function free(a) { var b = a && a.buffer; if (b && b.transfer && b.byteLength) b.transfer(0); }\n" +
         "onmessage = function (e) { var j = e.data, out = null;\n" +
         "  try { var it = decimateSteps(j.geo, j.eps, j.opt), r; do { r = it.next(); } while (!r.done); out = r.value; } catch (err) { out = null; }\n" +
         "  var tr = []; if (out) { for (var i = 0; i < out.attrs.length; i++) tr.push(out.attrs[i].array.buffer); tr.push(out.index.buffer); }\n" +
+        // the copies this thread was sent are its own, and nobody reads them again
+        "  for (var k in j.geo.attributes) free(j.geo.attributes[k].array); if (j.geo.index) free(j.geo.index.array);\n" +
         "  postMessage({ id: j.id, out: out }, tr); };\n";
       const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
       worker = new Worker(url);
@@ -758,15 +791,19 @@
   }
   // the geometry as the decimator reads it, with arrays the clone can copy
   // cheaply (a view into a bigger buffer would ship the whole buffer)
-  function plainGeo(geo) {
+  // (`give`: what lies packed is read into a copy of our own, which goes to the worker with the message: nothing is
+  // opened here, and no second copy is left behind on this thread)
+  function plainGeo(geo, give) {
+    const H = CBZ.held, lent = function (a) { const c = H && H.copy ? H.copy(a) : null; if (c) give.push(c.buffer); return c; };
     const attrs = {};
     for (const k in geo.attributes) {
       const a = geo.attributes[k];
-      if (!a || a.isInterleavedBufferAttribute || !a.array) return null;
-      const arr = a.array, own = arr.byteOffset === 0 && arr.byteLength === arr.buffer.byteLength;
+      if (!a || a.isInterleavedBufferAttribute) return null;
+      const arr = lent(a) || a.array; if (!arr) return null;
+      const own = arr.byteOffset === 0 && arr.byteLength === arr.buffer.byteLength;
       attrs[k] = { array: own ? arr : arr.slice(), itemSize: a.itemSize, count: a.count, normalized: !!a.normalized };
     }
-    const ia = geo.index && geo.index.array;
+    const ia = geo.index && (lent(geo.index) || geo.index.array);
     const mp = geo.morphAttributes && geo.morphAttributes.position;
     return {
       attributes: attrs,
@@ -794,15 +831,15 @@
     while (inflight < MAX_INFLIGHT && jobs.length && sent++ < PER_PUMP) {
       const job = jobs.shift();
       if (job.it) { jobs.unshift(job); work(BUDGET_MS); return; }   // a main-thread job already half done: finish it there
-      // what lies packed is opened for the copy alone, and shut again when the copy is made (core/heldpack.js asItWas)
+      // (what had to be opened after all is shut again when the copy is made, core/heldpack.js asItWas)
       const shut = [];
       for (const k in job.geo.attributes) { const a = job.geo.attributes[k]; if (a && a._cbzZ) shut.push(a); }
       if (job.geo.index && job.geo.index._cbzZ) shut.push(job.geo.index);
-      const pg = plainGeo(job.geo);
+      const give = [], pg = plainGeo(job.geo, give);
       if (!pg) { finish(job, null); continue; }
       job.id = ++jobSeq;
       inFlight.set(job.id, job); inflight++;
-      try { w.postMessage({ id: job.id, geo: pg, eps: EPS / Math.max(1e-3, job.s), opt: job.tex ? null : { ignore: ["uv", "uv2"] } }); }
+      try { w.postMessage({ id: job.id, geo: pg, eps: EPS / Math.max(1e-3, job.s), opt: job.tex ? null : { ignore: ["uv", "uv2"] } }, give); }
       catch (err) { inFlight.delete(job.id); inflight--; jobs.unshift(job); failWorker(); return; }
       if (CBZ.held) for (let i = 0; i < shut.length; i++) CBZ.held.asItWas(shut[i]);
     }

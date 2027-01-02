@@ -60,7 +60,8 @@
 
   let ver = 0, sig = "", sigAt = -1e9, arenaRef = null;
   let claims = null;            // [{own, kind, minX,maxX,minZ,maxZ | cx,cz,r, area}]
-  const cache = new Map();
+  // countryAt's 16 m chunks, each with one place: a window of 1 km lies in it without two on one place
+  const ckKey = new Int32Array(4096), ckId = new Array(4096);
   let geo = null, geoVer = -1;  // grid-derived polygons/borders/labels
 
   // FRONTIER'S SIXTEEN COUNTRIES have their own survey (src/frontier/lands.js): the map, the radar and the crossing draw
@@ -93,7 +94,7 @@
     sigAt = t;
     const s = signature();
     if (claims && s === sig) return;
-    sig = s; ver++; cache.clear(); claims = buildClaims();
+    sig = s; ver++; ckId.fill(undefined); claims = buildClaims();
   }
 
   // ---------------------------------------------------------- the claims
@@ -195,10 +196,10 @@
     fresh();
     const ix = Math.floor(x / CHUNK) | 0, iz = Math.floor(z / CHUNK) | 0;
     const key = ((ix + 16000) * 32000 + (iz + 16000)) | 0;
-    if (cache.has(key)) return cache.get(key);
-    if (cache.size > 30000) cache.clear();
+    const h = ((ix & 63) << 6) | (iz & 63);
+    if (ckKey[h] === key && ckId[h] !== undefined) return ckId[h];
     const id = exact((ix + 0.5) * CHUNK, (iz + 0.5) * CHUNK);
-    cache.set(key, id);
+    ckKey[h] = key; ckId[h] = id;
     return id;
   }
   function countryRecAt(x, z) {

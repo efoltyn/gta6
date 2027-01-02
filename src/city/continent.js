@@ -1224,7 +1224,7 @@
     const DG_RAD = Math.max(1, Math.ceil(BUILT_REACH / DG_CELL));
     const dgNX = Math.max(1, Math.ceil(W / DG_CELL) + 1), dgNZ = Math.max(1, Math.ceil(D / DG_CELL) + 1);
     const dgHas = new Uint8Array(dgNX * dgNZ);
-    const dgBox = new Float32Array(dgNX * dgNZ * 4);
+    let dgBox = new Float32Array(dgNX * dgNZ * 4);
     let dgLive = false, dgCells = 0;
     let builtFromLots = 0, builtFromRoads = 0, builtFromVenues = 0;
     function dgStamp(x0, x1, z0, z1) {
@@ -1385,9 +1385,9 @@
     const lfNX = Math.max(2, Math.ceil(W / LF) + 1), lfNZ = Math.max(2, Math.ceil(D / LF) + 1);
     const LF_BIG = 1e7;
     const lfT0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
-    const fRoad = new Float32Array(lfNX * lfNZ).fill(LF_BIG);    // roads, highways, decks
-    const fPlace = new Float32Array(lfNX * lfNZ).fill(LF_BIG);   // anything built or graded
-    const fTown = new Float32Array(lfNX * lfNZ).fill(LF_BIG);    // where people live (lots, towns, metros)
+    let fRoad = new Float32Array(lfNX * lfNZ).fill(LF_BIG);    // roads, highways, decks
+    let fPlace = new Float32Array(lfNX * lfNZ).fill(LF_BIG);   // anything built or graded
+    let fTown = new Float32Array(lfNX * lfNZ).fill(LF_BIG);    // where people live (lots, towns, metros)
     function lfRect(F, x0, x1, z0, z1) {
       if (!(x1 >= x0) || !(z1 >= z0)) return;
       let i0 = Math.floor((x0 - minX) / LF) - 1, i1 = Math.ceil((x1 - minX) / LF) + 1;
@@ -3214,24 +3214,26 @@
       /* A CHUNK KEEPS ITS PLANTS AS ROWS OF NUMBERS. Its near form waits for the streamer, mostly for ever,
          and a hundred thousand plant and plan records waited with it. rowAt reads one row into the one
          record there is: valid until the next row is read. */
-      const ROW = 9;                     // x, z, closure, size, gradient x, z, altitude, conifer, ground (NaN: not asked yet)
+      // x and z stay whole (every position hash reads them); the rest only sizes and tints
+      const ROW = 7;                     // closure, size, gradient x, z, altitude, conifer, ground (NaN: not asked yet)
       function rowsOf(list) {
-        const R = new Float64Array(list.length * ROW);
+        const at = new Float64Array(list.length * 2), R = new Float32Array(list.length * ROW);
         for (let i = 0; i < list.length; i++) {
           const s = list[i], g = s.grad, o = i * ROW;
-          R[o] = s.x; R[o + 1] = s.z; R[o + 2] = s.c; R[o + 3] = s.sc;
-          R[o + 4] = g ? g.gx : NaN; R[o + 5] = g ? g.gz : NaN; R[o + 6] = g ? g.alt : NaN;
-          R[o + 7] = s.conifer ? 1 : 0; R[o + 8] = NaN;
+          at[i * 2] = s.x; at[i * 2 + 1] = s.z;
+          R[o] = s.c; R[o + 1] = s.sc;
+          R[o + 2] = g ? g.gx : NaN; R[o + 3] = g ? g.gz : NaN; R[o + 4] = g ? g.alt : NaN;
+          R[o + 5] = s.conifer ? 1 : 0; R[o + 6] = NaN;
         }
-        return R;
+        return { at: at, v: R };
       }
       const _slope = { gx: 0, gz: 0, alt: 0 }, _plant = { x: 0, z: 0, c: 0, sc: 1, grad: null, conifer: false, gy: 0 };
-      function rowAt(R, i) {
-        const o = i * ROW, p = _plant;
-        p.x = R[o]; p.z = R[o + 1]; p.c = R[o + 2]; p.sc = R[o + 3]; p.conifer = R[o + 7] === 1;
-        _slope.gx = R[o + 4]; _slope.gz = R[o + 5]; _slope.alt = R[o + 6]; p.grad = R[o + 4] === R[o + 4] ? _slope : null;
-        if (R[o + 8] !== R[o + 8]) R[o + 8] = reliefAt(p.x, p.z);
-        p.gy = R[o + 8];
+      function rowAt(rows, i) {
+        const o = i * ROW, p = _plant, R = rows.v;
+        p.x = rows.at[i * 2]; p.z = rows.at[i * 2 + 1]; p.c = R[o]; p.sc = R[o + 1]; p.conifer = R[o + 5] === 1;
+        _slope.gx = R[o + 2]; _slope.gz = R[o + 3]; _slope.alt = R[o + 4]; p.grad = R[o + 2] === R[o + 2] ? _slope : null;
+        if (R[o + 6] !== R[o + 6]) R[o + 6] = reliefAt(p.x, p.z);
+        p.gy = R[o + 6];
         return p;
       }
       for (const c of chunkMap.values()) {
@@ -3851,6 +3853,12 @@
       reg(city.minX - BAY1, city.maxX + BAY1, minZ + WALK_IN, city.minZ - BAY1);                  // south band
     } else {
       reg(minX + WALK_IN, maxX - WALK_IN, minZ + WALK_IN, maxZ - WALK_IN);
+    }
+    // THE FIELDS THE LAND WAS MADE FROM GO. Once the plate's own grid answers for the ground, only the
+    // analytic height reads them, and nothing in the game asks it any more: so it goes with them.
+    if (reliefAt === reliefSample) {
+      CBZ.countryTerrainHeightAt = CBZ.countryFreedomAt = CBZ.countryTownDistAt = CBZ.countryRoadDistAt = null;
+      fRoad = fPlace = fTown = dgBox = null;
     }
   }), 97);   // after every island/biome/mini-city/country builder
 })();

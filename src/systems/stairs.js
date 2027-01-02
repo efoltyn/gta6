@@ -171,7 +171,7 @@
         ramp: { dir: true, ox: B.x, oz: B.z, dx: ux, dz: uz, len: run, y0: B.y, y1: T.y },
       };
     }
-    plat.stair = true;
+    plat.stair = true; plat._standAt = 0;
     const nSteps = spec.steps | 0;
     if (nSteps >= 2) plat.ramp.steps = nSteps;
     CBZ.platforms.push(plat);
@@ -243,14 +243,15 @@
      (a quake collapse, a nuke, a player-built piece knocked down) takes the
      flight's platform out of CBZ.platforms and none of them has to know this
      file exists: route() only offers a link whose own walk surface is still
-     in the world. Membership Set rebuilt when the platform array changes size. */
-  let liveSet = null, liveLen = -1;
+     in the world. The flights that stand are stamped when the platform array
+     changes size (a Set of every platform in the world stood at 0.7 MB). */
+  let liveStamp = 0, liveLen = -1;
   function standing(L) {
     const p = L.plats && L.plats[0];
     if (!p) return true;                         // a bare link (ladder): trust its owner
     const plats = CBZ.platforms;
-    if (!liveSet || liveLen !== plats.length) { liveSet = new Set(plats); liveLen = plats.length; }
-    return liveSet.has(p);
+    if (liveLen !== plats.length) { liveStamp++; for (let i = 0; i < plats.length; i++) if (plats[i].stair) plats[i]._standAt = liveStamp; liveLen = plats.length; }
+    return p._standAt === liveStamp;
   }
   // is there floor at this level all the way from a to b (one sample every
   // 2 m, and both ends)? A body on the street is always supported, so street

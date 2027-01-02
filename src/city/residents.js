@@ -120,7 +120,7 @@
   // the new list is whole: it takes the place of the old one, with every door that is a real one by now
   function take(t) {
     REAL.forEach(function (L, k) { const a = t.AT.get(k); if (!a || a.every(function (h) { return h.real; })) return; const out = new Set(a); t.HOMES = t.HOMES.filter(function (h) { return !out.has(h); }); a.forEach(function (h) { t.IDS.delete(h.id); }); t.AT.set(k, L.slice()); for (const h of L) { h.town = a[0].town; t.IDS.set(h.id, h); t.HOMES.push(h); } });
-    HOMES = t.HOMES; AT = t.AT; IDS = t.IDS; WORKS = t.WORKS; NEAR.length = 0; HABITS.fill(null); hands = staffing(HOMES);
+    HOMES = t.HOMES; AT = t.AT; IDS = t.IDS; WORKS = t.WORKS; SEEN = t.seen; NEAR.length = 0; HABITS.fill(null); hands = staffing(HOMES);
   }
   /* Who works in which shop, looked through once: city/homeward.js asks when one comes near it */
   let STAFF = null;
@@ -138,28 +138,56 @@
     const X = A.annex, len = lengthOf; let n = len(A.lots) + len(A.homeLots); if (X) n += len(X.lots) + len(X.homeLots);
     const M = CBZ.metroCities || NO_TOWNS; let m = 0; for (let i = 0; i < M.length; i++) { const c = M[i]; m += c && c.plan && c.plan.bldgs ? c.plan.bldgs.length : 0; }
     if (of === A && ln === n && metros === m) return;
-    of = A; ln = n; metros = m; work = { it: write([A.lots, A.homeLots, X && X.lots, X && X.homeLots], M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
+    const lists = [A.lots, A.homeLots, X && X.lots, X && X.homeLots];
+    if (of === A && metros === m && n > ln && !work && SEEN.size && late(lists)) { ln = n; return; }
+    of = A; ln = n; metros = m; work = { it: write(lists, M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
   }
   function workAt(town, kind, name, x, z, k) { const W = T.WORKS; let a = W.get(town); if (!a) W.set(town, a = []); a.push({ kind: kind, name: name, job: TRADE[kind] || "shop assistant", x: x, z: z, k: k }); }
   function* write(L, M) {
     let k = 0; const some = function () { return ++k % 120 === 0; };
     // (every town's lots are in the list from the start, built or not: a town out there has its people before one has been to it)
-    const F = land(), near = function (x, z) { if (!F || !F.places) return null; let b = null, bd = 1e9; F.places.forEach(function (p, i) { const L = F.layoutOf ? F.layoutOf(i) : null, R = L && L.rect, d = R ? Math.hypot(Math.max(R.minX - x, 0, x - R.maxX), Math.max(R.minZ - z, 0, z - R.maxZ)) : Math.max(0, Math.hypot(p[1] - x, p[2] - z) - 160); if (d < bd) { bd = d; b = p[0]; } }); return bd < 260 ? b : null; };
     const seen = new Set();
     const cells = new Set(); for (const a of L) if (Array.isArray(a)) for (const l of a) { const b = l && l.building; if (b) cells.add(cell(at0(b.ox, b.x, l.cx), at0(b.oz, b.z, l.cz))); }
     for (const a of L) if (Array.isArray(a)) for (const l of a) {
       if (!l || seen.has(l)) continue; seen.add(l);
-      const town = near(l.cx, l.cz), sb = l.building; if (sb && sb.shop && sb.door) workAt(town, l.kind, sb.name, sb.door.x, sb.door.z, cell(l.cx, l.cz)); yield* lot(l, town); if (some()) yield;
+      yield* one1(l); if (some()) yield;
     }
+    for (const l of seen) if (!l.building) seen.delete(l);      // (nothing was written of it: asked again when more are added)
+    T.seen = seen;
     // (flats that stand in a building that is no block by its record)
     REAL.forEach(function (L, k) { if (cells.has(k)) for (const h of L) if (!T.IDS.has(h.id)) { h.town = near(h.bx, h.bz); add(h); } });
-    // who is passing through has a room at the motel (city/motel.js): some of them, each night other ones
-    if (CBZ.cityMotels) for (const m of CBZ.cityMotels()) { if (REAL.has(cell(m.lot.cx, m.lot.cz))) continue; const n = 6; for (let i = 0; i < n; i++) { const c = m.lot; add({ id: "room:" + Math.round(c.cx) + "_" + Math.round(c.cz) + ":" + i, kind: "room", motel: true, x: c.cx, z: c.cz, bx: c.cx, bz: c.cz, n: 1, u: i, town: near(c.cx, c.cz) }); } }
+    motels();
     // the planned cities: one row a building (n: everybody in it)
     for (const c of M) { const P = c && c.plan; if (!P || !P.bldgs) continue; for (let i = 0; i < P.bldgs.length; i++) {
       if (some()) yield; const b = P.bldgs[i];
       const fa = (b.w || 0) * (b.d || 0) * (b.st || 1), u = b.type === "house" ? 1 : b.type === "row" ? (b.st >= 3 ? 2 : 1) : b.type === "apt" ? Math.round(fa / 85) : b.type === "tower" ? Math.round(fa * 0.35 / 95) : 0; if (!u) continue;
       add({ id: b.type === "house" ? "house:" + b.x + "," + b.z : "metro:" + c.name + ":" + (b.id != null ? b.id : "i" + i), kind: b.type === "house" ? "house" : "metro", x: b.x, z: b.z, bx: b.x, bz: b.z, n: b.type === "house" ? pair("house:" + b.x + "," + b.z) : Math.max(1, Math.round(u * 1.55)), town: c.name }); } }
+  }
+
+  // the town a spot lies in or by (the Frontier's), or null
+  function near(x, z) { const F = land(); if (!F || !F.places) return null; let b = null, bd = 1e9; F.places.forEach(function (p, i) { const L = F.layoutOf ? F.layoutOf(i) : null, R = L && L.rect, d = R ? Math.hypot(Math.max(R.minX - x, 0, x - R.maxX), Math.max(R.minZ - z, 0, z - R.maxZ)) : Math.max(0, Math.hypot(p[1] - x, p[2] - z) - 160); if (d < bd) { bd = d; b = p[0]; } }); return bd < 260 ? b : null; }
+  // one lot: the place to work at that it is, and who lives there
+  function* one1(l, late) {
+    const town = near(l.cx, l.cz), sb = l.building; if (sb && sb.shop && sb.door) workAt(town, l.kind, sb.name, sb.door.x, sb.door.z, cell(l.cx, l.cz));
+    if (late && sb && REAL.has(cell(at0(sb.ox, sb.x, l.cx), at0(sb.oz, sb.z, l.cz)))) return;      // (its real doors are in the list already)
+    yield* lot(l, town);
+  }
+  // who is passing through has a room at the motel (city/motel.js): some of them, each night other ones
+  function motels() { if (CBZ.cityMotels) for (const m of CBZ.cityMotels()) { if (REAL.has(cell(m.lot.cx, m.lot.cz))) continue; const n = 6; for (let i = 0; i < n; i++) { const c = m.lot; add({ id: "room:" + Math.round(c.cx) + "_" + Math.round(c.cz) + ":" + i, kind: "room", motel: true, x: c.cx, z: c.cz, bx: c.cx, bz: c.cz, n: 1, u: i, town: near(c.cx, c.cz) }); } } }
+  /* LOTS ADDED TO A LIST THAT IS WHOLE (the city raises its venues one at a time, dozens of them, and nearly none has anybody
+     in it): only those are written, into the list in use. All thirteen thousand homes were written again beside it for each
+     one, in the frame that asked. false: a lot has gone, so all of it again. */
+  let SEEN = new Set();
+  function late(lists) {
+    const all = new Set(), fresh = []; let had = 0;
+    for (const a of lists) if (Array.isArray(a)) for (const l of a) { if (!l || all.has(l)) continue; all.add(l); if (SEEN.has(l)) had++; else if (l.building) fresh.push(l); }
+    if (had < SEEN.size) return false;
+    const homes = HOMES.length; let places = 0, now = 0; WORKS.forEach(function (a) { places += a.length; });
+    T = { HOMES: HOMES, AT: AT, IDS: IDS, WORKS: WORKS };      // (the ones in use)
+    try { for (const l of fresh) { SEEN.add(l); const it = one1(l, true); while (!it.next().done); } motels(); } finally { T = null; }
+    WORKS.forEach(function (a) { now += a.length; });
+    if (HOMES.length !== homes || now !== places) { NEAR.length = 0; HABITS.fill(null); CEN = null; hands = staffing(HOMES); }
+    return true;
   }
 
   // ---------------------------------------------------------------- the people

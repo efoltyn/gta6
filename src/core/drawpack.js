@@ -620,7 +620,9 @@
     SH.buf = new THREE.InstancedInterleavedBuffer(arr, LINE, 1); SH.buf.setUsage(THREE.DynamicDrawUsage); SH.buf._cbzSheet = true;
     SH.arr = arr; SH.cap = cap; SH.wets = 0;
     for (const q of SH.recs) views(q, q.im);
-    if (old) cardList().remove(old);
+    // (the old one is emptied, not only let go: three remembers, for every shape not drawn since, which buffer it was bound to,
+    // and with it every sheet there had been was held, twice over the one in use)
+    if (old) { cardList().remove(old); old.array = new Float32Array(0); }
   }
   const cardList = () => self.__cbzGLAttr && self.__cbzGLAttr.get(SH.gl) || null;
   function flush() {
@@ -1224,6 +1226,8 @@
   }
   // (whoever has left the scene, or was not seen for a minute and a half, gives his place back)
   function tidy() {
+    // (the lists a mesh is divided with grow to the longest there ever was, and are idle once the streets stand)
+    if (!job && rA.length > 4096 && V.frame - jobAt > 600) { rA = new Uint32Array(4096); rN = new Uint32Array(4096); rC = new Uint32Array(4096); }
     // (the tables a new shape or a new street is written out in grow to the largest ever and are idle once it stands)
     for (const k in PADS) if (V.frame - PAD_AT[k] > 600) { delete PADS[k]; delete PAD_AT[k]; }
     for (let i = PG.all.length - 1; i >= 0; i--) {
@@ -1795,7 +1799,7 @@
      its turn comes: a little of them a frame, what the picture has asked for
      first, drawn or not. */
   const soon = [], waiting = [];
-  let job = null;
+  let job = null, jobAt = 0;
   function hold(o, g, now) {
     if (g._cbzPackNo || g._cbzPk) return;
     let R = g._cbzPkRaw;
@@ -1816,6 +1820,7 @@
         job = startMesh(R.o, R.x, R.p); if (!job) { g._cbzPkRaw = null; g._cbzPackNo = true; continue; }
       }
       const J = job, g = J.g;
+      jobAt = V.frame;
       if (scanMesh(J, until)) {
         job = null; g._cbzPkRaw = null;
         if (g.index === J.X && g.attributes.position === J.P && J.o.geometry === g) {      // (else it was made again under us: it asks again)

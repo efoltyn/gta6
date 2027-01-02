@@ -1142,7 +1142,7 @@
     // queue each builder's new programs for the GPU while the next builder
     // runs (core/fxwarm.js). Ground slabs wait: the fog sweep below rewrites
     // their shaders, and mode.js queues the finished world after the batch.
-    const deferSurface = function (o) { return !!(o.userData && o.userData.worldSurface); };
+    const deferSurface = function (o) { return !!(o.udV && o.udV.worldSurface); };
     // CITY SLICES (core/slice.js): which builders this boot runs. With no
     // slice, sliceDecide says "run" for every one and nothing below changes.
     const trace = CBZ.SLICE_TRACE ? sliceTraceBegin(city) : null;

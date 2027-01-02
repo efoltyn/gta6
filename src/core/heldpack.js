@@ -472,6 +472,12 @@
     const s = h && h._cbzZ; if (!s || h._cbzCuts) return null;
     return inHand(s) || decode(s, new Uint8Array(new ArrayBuffer(readBytes(s))));
   }
+  /* A COPY THAT IS THE ASKER'S OWN, to read and then give to a worker or back (peek may hand over the very array,
+     which is somebody's). It stays packed. null: not packed, or somebody holds the array: read `array`. */
+  function copy(h) {
+    const s = h && h._cbzZ; if (!s || h._cbzCuts || inHand(s)) return null;
+    return decode(s, new Uint8Array(new ArrayBuffer(readBytes(s))));
+  }
   // Read-only inputs for a one-shot table upload. Each slot lasts until
   // the next shape. Never attach scratch to a mesh or expose it to gameplay.
   // Dynamic land cuts still take the normal mutable path.
@@ -1301,6 +1307,8 @@
       const q = aside(o, g); let d = Math.abs(q);
       // (nobody will send it yet: it lies packed till then. Every street that was hung in waited here with its arrays open)
       if (d > 400 && (i + turn8) % 8 === 0) lookGeo(g, true, 120);
+      // (its street is put away: the mesh hangs in its parcel, and the parcel nowhere. It keeps its place in line, and nothing of it is sent)
+      if (!inWorld(o)) continue;
       // (new ones all round him, when those are done. Not where memory is short: a town set up round a man who stands still went to the
       // card whole, two thirds of it behind him, and what is near and behind him is the last to leave. As he turns it is in line)
       if (q < 0) { if (g._cbzNew !== true || d > 400 || M.tight > 1) continue; d += 1000; }
@@ -1375,7 +1383,7 @@
   }
   // the pictures of morph targets on the card (tools/three/morph-texture.js): how many, and their bytes
   function morphs() { const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); return K && K.cbz && K.cbz.morphs ? K.cbz.morphs() : null; }
-  CBZ.held = { stats: S, store: shelf, size: size, drop: drop, morphs: morphs, probe: probe, open: open, peek: peek, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { packed: packedN, pieces: shelf.stats.pieces, gaps: shelf.stats.dead / 1048576, moved: shelf.stats.moved / 1048576, decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  CBZ.held = { stats: S, store: shelf, size: size, drop: drop, morphs: morphs, probe: probe, open: open, peek: peek, copy: copy, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { packed: packedN, pieces: shelf.stats.pieces, gaps: shelf.stats.dead / 1048576, moved: shelf.stats.moved / 1048576, decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };

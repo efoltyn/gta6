@@ -174,7 +174,7 @@
     }
     return out;
   })();
-  const _st = { w: 0, yt: 0, yb: 0, p: 2, pb: 2 };
+  const _st = { w: 0, yt: 0, yb: 0, p: 2, pb: 2 }, _v5 = [0, 0, 0, 0, 0, 0];
   function station(z) {
     const s = -z;
     let i = 0;
@@ -182,7 +182,7 @@
     const h = SZ[i + 1] - SZ[i], t = clamp((s - SZ[i]) / h, 0, 1);
     const t2 = t * t, t3 = t2 * t;
     const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
-    const v = [];
+    const v = _v5;
     for (let c = 1; c < 6; c++) v[c] = h00 * FUS[i][c] + h10 * h * SLOPE[c][i] + h01 * FUS[i + 1][c] + h11 * h * SLOPE[c][i + 1];
     _st.w = Math.max(0.001, v[1]); _st.yt = v[2]; _st.yb = v[3]; _st.p = v[4]; _st.pb = v[5];
     return _st;
@@ -514,14 +514,15 @@
           P[k] = _p[0]; P[k + 1] = _p[1]; P[k + 2] = _p[2];
         }
       }
-      const idx = [];
-      for (let i = 0; i < rings - 1; i++) for (let j = 0; j < NR; j++) {
+      const idx = new Uint32Array((rings - 1) * NR * 6);
+      for (let i = 0, w = 0; i < rings - 1; i++) for (let j = 0; j < NR; j++, w += 6) {
         const a = i * (NR + 1) + j, b = a + 1, c = a + NR + 1, d = c + 1;
-        if (flipped) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+        idx[w] = a; idx[w + 1] = flipped ? b : c; idx[w + 2] = flipped ? c : b;
+        idx[w + 3] = b; idx[w + 4] = flipped ? d : c; idx[w + 5] = flipped ? c : d;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      g.setIndex(idx);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
       if (rings > 2) yield;
       g.computeVertexNormals();
       if (rings > 2) yield;
@@ -530,7 +531,7 @@
         const a = (i * (NR + 1)) * 3, b = (i * (NR + 1) + NR) * 3;
         for (let q = 0; q < 3; q++) { const v = (Nn[a + q] + Nn[b + q]) / 2; Nn[a + q] = v; Nn[b + q] = v; }
       }
-      const out = Object.create(null);
+      const out = Object.create(null), tri = [0, 0, 0];
       for (let t = 0; t < idx.length; t += 6) {
         if (t && !(t % 6144)) yield;
         const a = idx[t], b = idx[t + 1], c = idx[t + 2], e = idx[t + 4];
@@ -540,24 +541,26 @@
         const r = sort(cx, cy, cz);
         if (!r) continue;
         const key = r[0] + "|" + r[1];
-        const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: [], n: [], idx: [], refs: new Uint32Array(P.length / 3) });
+        const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: CBZ.unitKit.row(), n: CBZ.unitKit.row(), idx: CBZ.unitKit.row(Uint32Array), refs: new Uint32Array(P.length / 3) });
         for (let q = 0; q < 6; q++) {
           const v = idx[t + q];
           // A shared loft vertex already has its final normal. Keep its
           // identity inside this part only, including the seam duplicates.
-          if (L.refs[v]) { L.idx.push(L.refs[v] - 1); continue; }
-          L.idx.push(L.p.length / 3);
-          L.refs[v] = L.p.length / 3 + 1;
-          L.p.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-          L.n.push(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]);
+          if (!L.refs[v]) {
+            L.p.push3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+            L.n.push3(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]);
+            L.refs[v] = L.p.length / 3;
+          }
+          tri[q % 3] = L.refs[v] - 1;
+          if (q % 3 === 2) L.idx.push3(tri[0], tri[1], tri[2]);
         }
       }
       const list = [];
       for (const k in out) {
         const L = out[k], gg = new THREE.BufferGeometry();
-        gg.setAttribute("position", new THREE.Float32BufferAttribute(L.p, 3));
-        gg.setAttribute("normal", new THREE.Float32BufferAttribute(L.n, 3));
-        gg.setIndex(out[k].idx);
+        gg.setAttribute("position", new THREE.BufferAttribute(L.p.done(), 3));
+        gg.setAttribute("normal", new THREE.BufferAttribute(L.n.done(), 3));
+        gg.setIndex(new THREE.BufferAttribute(out[k].idx.done(gg.attributes.position.count > 65535 ? Uint32Array : Uint16Array), 1));
         list.push({ node: L.node, bucket: L.bucket, g: gg });
       }
       g.dispose();

@@ -781,7 +781,7 @@
          and packed (core/batch.js's queue, as core/farcull.js evicts a far
          one), or its buffers would stay on the GPU for as long as it waits. */
       const merged = g && g._cbzFreed && g._evictable;
-      if (away && g && (merged || !(g._shared || (g.userData && g.userData._shared))) && CBZ.batchQueueEvict && CBZ.isMobileDevice && g.attributes && g.attributes.position && g.attributes.position._cbzUploaded && !reuploadable(g)) {
+      if (away && g && (merged || !(g._shared || (g.udV && g.udV._shared))) && CBZ.batchQueueEvict && CBZ.isMobileDevice && g.attributes && g.attributes.position && g.attributes.position._cbzUploaded && !reuploadable(g)) {
         CBZ.batchQueueEvict(g, away, function () {
           if (merged) compactGeo(g, true);        // (anything else is packed with all that nobody reads: core/heldpack.js)
           g.dispose();
@@ -1512,11 +1512,15 @@
   // One shared snapshot for a detached parcel's static, follow-up and
   // instance passes. takeLos/sliceDropDetachedLos have already found its
   // blockers. An immediate build never left the live lists.
-  function streamRefs(job, parked) {
-    const refs = new Set(job.los || (parked ? [] : CBZ.losBlockers || []));
+  /* ONLY WHAT HANGS UNDER THE GROUP BEING PASSED is ever asked for (batch.js, localinst.js, freeStaticArrays ask of the
+     meshes they walk). A Set of every sight blocker in the world was 8 MB, twice a settle. */
+  function addUnder(refs, o, root) { for (let p = o; p; p = p.parent) if (p === root) { refs.add(o); return; } }
+  function streamRefs(job, parked, G) {
+    const refs = new Set();
+    for (const m of (job.los || (parked ? [] : CBZ.losBlockers || []))) addUnder(refs, m, G);
     // A platform overlapping a slice boundary can be in either list.
-    for (const p of (job.plats || [])) if (p && p.ref) refs.add(p.ref);
-    for (const p of (CBZ.platforms || [])) if (p && p.ref) refs.add(p.ref);
+    for (const p of (job.plats || [])) if (p && p.ref) addUnder(refs, p.ref, G);
+    for (const p of (CBZ.platforms || [])) if (p && p.ref) addUnder(refs, p.ref, G);
     return refs;
   }
   function* settleGroup(job) {
@@ -1535,7 +1539,7 @@
         if (isAirLandmark(job)) G.userData.keepFar = true;
         for (const it of mine) { if (it.o.parent) it.o.parent.remove(it.o); G.add(it.o); }
         job._settleG = G;
-        if (CFG.BATCH_V2 && CBZ.colliderRefHas) G._streamRefs = streamRefs(job, false);
+        if (CFG.BATCH_V2 && CBZ.colliderRefHas) G._streamRefs = streamRefs(job, false, G);
         job.objs = mine.length === job.objs.length ? [] : job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
         try { yield* CBZ.stepped(CBZ.batchStaticUnder, null, [G]); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
@@ -1854,7 +1858,7 @@
     if (cands && cands.length) {
       // Until attachment the job's own raycast blockers are off the live list.
       const L = (opts && opts.los) || CBZ.losBlockers || [], C = CBZ.colliders || [];
-      if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) if (L[i]) losSet.add(L[i]); }
+      if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) addUnder(losSet, L[i], root); }      // (only the root's own: the candidates are)
       if (tired()) { yield; tired(true); }
       if (C.length && !isRef) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
       for (let i = 0; i < cands.length; i++) {
@@ -1985,7 +1989,7 @@
     for (const it of mine) { expandTree(it.o); G.add(it.o); }
     const scoped = CFG.BATCH_V2 && CBZ.colliderRefSay && CBZ.colliderRefHas;
     if (scoped) {
-      G._streamRefs = streamRefs(job, true);
+      G._streamRefs = streamRefs(job, true, G);
       for (const c of (job.cols || [])) if (c && c.ref) CBZ.colliderRefSay(c.ref);
     }
     // The original batcher also reads height and bounds from each box.
