@@ -126,7 +126,7 @@
   // with KIT_HYST of hysteresis so a cell on a level edge does not flip.
   // Only cells up to level 1 (~110 m) cast shadows: the sun's shadow
   // frustum is ~70 m round the player anyway. ?cfg_METRO_FACADES=0 = off.
-  const KIT_R = _PHONE_METRO ? 140 : (_MOB_METRO ? 250 : 380), KIT_DROP = _PHONE_METRO ? 190 : (_MOB_METRO ? 300 : 460), KIT_HYST = 15, KIT_SHADOW_LOD = 1;
+  const KIT_R = _PHONE_METRO ? 140 : (_MOB_METRO ? 250 : 380), KIT_DROP = _PHONE_METRO ? 175 : (_MOB_METRO ? 300 : 460), KIT_HYST = 15, KIT_SHADOW_LOD = 1;
 
   CBZ.metroCities = [];
   // EVERYTHING THE STREAMER DRIVES: the planned cities, then the countryside
@@ -1181,18 +1181,23 @@
     if (b >= 0 && b !== L && d >= R[b] - KIT_HYST && (b + 1 >= R.length || d < R[b + 1] + KIT_HYST)) return b;
     return L;
   }
-  const kitFade = new Map();        // cell -> 1 it comes, -1 it goes (metro_fabric.js kitMesh)
+  /* A CELL'S RELIEF IS DRAWN OUT OF ITS WALL BY DISTANCE (metro_fabric.js kitVertex): none of it at KIT_R, where the cell is built,
+     or beyond, so a cell comes and goes with nothing to be seen. One that was late comes out in a second and a half. */
+  const kitLate = new Set();
+  let _kitR = KIT_R, _kitWant = KIT_R;
   function kitTick(dt) {
-    const k = Math.min(0.25, Math.max(0, +dt || 0.016)) / (CBZ.openingShot ? 0.001 : 1.5);
-    kitFade.forEach(function (w, c) {
-      const u = c.readyU; if (!u) { kitFade.delete(c); return; }
-      u.value = Math.max(0, Math.min(1, u.value + w * k));
-      if (w > 0 ? u.value >= 1 : u.value <= 0) { kitFade.delete(c); if (w < 0) kitDrop(c); }
+    dt = Math.min(0.25, Math.max(0, +dt || 0.016));
+    const cam = CBZ.camera;
+    _kitR += (_kitWant - _kitR) * Math.min(1, dt * 2);
+    if (cam && CBZ.metroFabric && CBZ.metroFabric.kitRange) CBZ.metroFabric.kitRange(_kitR, Math.max(0, cam.position.y - 40));
+    kitLate.forEach(function (c) {
+      const u = c.readyU; if (u) u.value = Math.min(1, u.value + dt / (CBZ.openingShot ? 0.001 : 1.5));
+      if (!u || u.value >= 1) kitLate.delete(c);
     });
   }
   function kitDrop(c) {
     if (_cur && _cur.t === c) _cur = null;
-    kitFade.delete(c); if (c.readyU) c.readyU.value = 0;
+    kitLate.delete(c); if (c.readyU) c.readyU.value = 0;
     if (c.built || c.meshes) { try { CBZ.metroFabric.disposeKit(null, c); } catch (e) {} _audit.kitDrops++; }
   }
   function kitDone(c, r) {
@@ -1200,7 +1205,7 @@
     _audit.kitMsMax = Math.max(_audit.kitMsMax, r.stats.ms);
     c.tris = r.stats.triangles;
     CBZ.metroFabric.showKit(c, !r.empty, c.lodBuilt <= KIT_SHADOW_LOD);
-    if (c.readyU && c.readyU.value < 1) kitFade.set(c, 1);
+    if (c.readyU && c.readyU.value < 1) kitLate.add(c);
   }
   /* A DISTRICT'S FAR FORM IS A COUPLE OF MILLISECONDS OF WORK, AND WITHOUT IT THERE IS A HOLE IN THE CITY. It had the ration of
      the street furniture, 0.9 ms of a picture in a plane whatever the picture took, so a slow machine flew over a meadow and the
@@ -1494,6 +1499,7 @@
       effKitR = Math.min(effKitR, Math.max(80, _showR - 40));
       effKitDrop = Math.min(effKitDrop, Math.max(effKitR + 20, _showR - 15));
     }
+    _kitWant = effKitR;
     for (const M of STREAMED) {
       const cells = M.fabric && M.fabric.kit;
       if (!cells || !cells.length) continue;
@@ -1504,13 +1510,11 @@
       for (const c of cells) {
         const dh = rectDist(c, x, z), d = eyeH > 40 ? Math.hypot(dh, eyeH - 40) : dh;
         if (far || d > effKitDrop) {
-          // (it goes back into the wall first, unless it is out of sight anyway)
-          if (!far && c.built && d < effKitDrop + 120 && c.readyU && c.readyU.value > 0) { kitFade.set(c, -1); live++; }
-          else if (c.built || (_cur && _cur.t === c)) kitDrop(c);
+          if (c.built || (_cur && _cur.t === c)) kitDrop(c);
           continue;
         }
-        if (kitFade.get(c) < 0) kitFade.set(c, 1);
         if (c.built || d < effKitR) live++;
+        if (c.signs) CBZ.metroFabric.kitSigns(c, x, z);
         if (d >= effKitR) continue;
         const lod = kitLevel(c, d);
         const a = c.built ? c.anchor : null;
