@@ -242,7 +242,8 @@
     cards(P);
     // the board, while there are names on it and you are in the part of town
     const at = C.fell.length ? hall() : null, d = at ? Math.hypot(at.x - P.x, at.z - P.z) : 1e9;
-    if (!board && d < 220) putBoard(); else if (board && d > 280) dropBoard(); if (board && board.stale && d < 120) paint(board);
+    const blind = function (q) { return !CBZ.unseen || CBZ.unseen({ x: q.x, z: q.z, r: 1.5, h: 2.5 }); };
+    if (!board && d < 220 && blind(at)) putBoard(); else if (board && d > 280 && blind(board)) dropBoard(); if (board && board.stale && d < 120) paint(board);
     // she, by day, one at a time, never coming out of nothing in front of you
     const g = gate(), gd = g ? Math.hypot(g.x - P.x, g.z - P.z) : 1e9, h = CBZ.cityHour ? +safe(CBZ.cityHour, 12) : 12;
     if (her) speaks(P);

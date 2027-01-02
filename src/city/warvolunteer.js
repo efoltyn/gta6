@@ -110,7 +110,7 @@
   }
   function table(w, P) {
     if (desk) {
-      const d = d2(desk, P); if ((!w || d > 200) && (d > 260 || unseen(desk.x, desk.z, 24))) { dropDesk(); return; }
+      const d = d2(desk, P); if ((!w || d > 200) && CBZ.unseen({ x: desk.x, z: desk.z, r: 1.6, h: 2 })) { dropDesk(); return; }
       if (w && !V && !desk.called && d < 11 && !gone(desk.p)) { desk.called = true; tell(["We're at war with " + nameOf(foeOf(w)) + ". " + money(PAY) + " a battle, and you get to keep the rifle."], desk.p); }
       return;
     }
