@@ -91,6 +91,9 @@
     relay: null,
     pad: null,
     swat: [],
+    stair: undefined,           // the Spire's roof stair (roofStair)
+    arrestCalled: false,
+    seat: null,                 // where the next traveller will be
     victims: [],
     captors: [],
     hostage: null,
@@ -293,7 +296,7 @@
     for (let i = 0; i < R.actors.length; i++) releaseActor(R.actors[i]);
     R.actors.length = 0;
     R.target = null; R.helicopter = null; R.pad = null;
-    R.swat.length = 0; R.victims.length = 0; R.captors.length = 0;
+    R.swat.length = 0; R.stair = undefined; R.arrestCalled = false; R.seat = null; R.victims.length = 0; R.captors.length = 0;
     R.hostage = null; R.familyRecord = null; R.intelPoint = null;
     R.required = 0; R.lastProgress = -1; R.transportReleased = false;
     R.t = 0; R.transitionT = 0; R.dialogueT = 0; R.kind = "";
@@ -497,7 +500,9 @@
         excluded.indexOf(lotKey(lot)) < 0 &&
         Math.hypot(lot.cx - px, lot.cz - pz) >= (minDistance || 55);
     });
-    const pool = good.length ? good : A.lots.filter(function (lot) {
+    // (the set and its people are put there now: a forecourt nobody is looking at, if there is one)
+    const hid = CBZ.unseen ? good.filter(function (lot) { const a = lotAnchor(lot); return CBZ.unseen({ x: a.x, z: a.z, r: 6, h: 5 }); }) : good;
+    const pool = hid.length ? hid : good.length ? good : A.lots.filter(function (lot) {
       return lot && lot.building && lot.building.door && excluded.indexOf(lotKey(lot)) < 0;
     });
     if (!pool.length) return null;
@@ -829,22 +834,74 @@
     say("PILOT", "Hold tight. Setting down on the Spire now.", 3.0, "phone");
   }
 
-  function spawnRooftopSwat() {
-    if (R.swat.length || !CBZ.citySpawnCop || !R.pad) return;
-    const pad = R.pad;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const rr = 4.4 + (i % 2) * 1.6;
-      let cop = null;
-      try { cop = CBZ.citySpawnCop(pad.x + Math.cos(a) * rr, pad.z + Math.sin(a) * rr, true); } catch (e) { cop = null; }
-      if (!cop) continue;
-      if (cop.pos && cop.pos.set) cop.pos.set(pad.x + Math.cos(a) * rr, pad.y + 0.05, pad.z + Math.sin(a) * rr);
-      if (cop.group && cop.pos) cop.group.position.copy(cop.pos);
-      cop._campaignRoofX = pad.x + Math.cos(a) * rr;
-      cop._campaignRoofZ = pad.z + Math.sin(a) * rr;
-      cop.sees = true; cop.alert = 1; cop.arrestT = 0; cop._campaignRoofSwat = true;
-      R.swat.push(cop);
+  /* THE SQUAD IS ON THE SPIRE'S OWN STAIR (city/elevators.js: its core comes out on the roof by a door), one behind the other on the
+     flights below the door from the moment he is over the roof, and runs out of it as he steps down: round the pad on both sides, the
+     first ones farthest. */
+  const SQUAD = 12, RUN = 5.2;
+  function roofStair() {
+    const T = CBZ.cityMegaTower && CBZ.cityMegaTower(), lot = T && T.lot;
+    let core = null;
+    try { core = lot && CBZ.cityStairCore ? CBZ.cityStairCore(lot) : null; } catch (e) { core = null; }
+    if (!core || !core.roof) return null;
+    const way = core.route(core.floors - 2, core.floors), d = way[way.length - 1];
+    return d && Math.hypot(d.x - R.pad.x, d.z - R.pad.z) < 45 ? way : null;
+  }
+  // `back` metres before the way's end, and the rest of it
+  function partWay(way, back) {
+    const rest = [way[way.length - 1]];
+    for (let i = way.length - 1; i > 0; i--) {
+      const a = way[i], b = way[i - 1], d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      if (d >= back) { const k = back / d; rest.unshift({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k }); return rest; }
+      back -= d; rest.unshift(b);
     }
+    return rest;
+  }
+  function squadComes() {
+    const n = R.swat.length, pad = R.pad;
+    if (n >= SQUAD || !CBZ.citySpawnCop) return;
+    if (R.stair === undefined) R.stair = roofStair();
+    if (!R.stair && R.t < 5.2 || CBZ.citySpawnCop.ready && !CBZ.citySpawnCop.ready(true)) return;      // (one is made at a time)
+    let cop = null;
+    try { cop = CBZ.citySpawnCop(pad.x, pad.z, true); } catch (e) { cop = null; }
+    if (!cop) return;
+    // round the pad from the side the door is on, his own place at the end of it
+    const door = R.stair ? R.stair[R.stair.length - 1] : { x: pad.x + 9, y: pad.y, z: pad.z }, a0 = Math.atan2(door.z - pad.z, door.x - pad.x);
+    const side = n % 2 ? 1 : -1, turn = (SQUAD - 1 - n + (n % 2)) * Math.PI / SQUAD, rr = 4.4 + ((n >> 1) % 2) * 1.6;
+    const way = R.stair ? partWay(R.stair, 2.4 + n * 1.05) : [door];
+    for (let a = 0; a < turn; a += 0.5) way.push({ x: pad.x + Math.cos(a0 + side * a) * 6.8, z: pad.z + Math.sin(a0 + side * a) * 6.8 });
+    way.push({ x: pad.x + Math.cos(a0 + side * turn) * rr, z: pad.z + Math.sin(a0 + side * turn) * rr });
+    const p = way.shift();
+    cop.pos.set(p.x, p.y, p.z); cop.group.position.copy(cop.pos);
+    if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
+    cop.sees = false; cop.arrestT = 0; cop._campaignRoofSwat = true;
+    cop._beatMan = { way: way, step: comeUp };                     // (police.js: his legs are this file's until he is at his place)
+    R.swat.push(cop);
+  }
+  function comeUp(c, dt) {
+    const way = this.way, go = R.t >= 3.6, pad = R.pad;
+    let left = go ? RUN * dt : 0;
+    if (!pad) { c._beatMan = null; return false; }
+    while (left > 0 && way.length) {
+      const q = way[0], dx = q.x - c.pos.x, dz = q.z - c.pos.z, dy = q.y == null ? 0 : q.y - c.pos.y, d = Math.hypot(dx, dy, dz);
+      const k = d > left ? left / d : 1;
+      c.pos.x += dx * k; c.pos.z += dz * k; c.pos.y += dy * k; left = k < 1 ? 0 : left - d;
+      if (d > 0.01 && Math.hypot(dx, dz) > 0.01) c.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(c.group.rotation.y, Math.atan2(dx, dz), Math.min(1, 9 * dt)) : Math.atan2(dx, dz);
+      if (k === 1) way.shift();
+    }
+    // (off the stair: the roof, and the deck a step higher)
+    if (way.length && way[0].y == null) { const y = Math.max(Math.abs(c.pos.x - pad.x), Math.abs(c.pos.z - pad.z)) < (pad.r || 7) ? pad.y + 0.05 : Math.min(pad.y, R.stair ? R.stair[R.stair.length - 1].y : pad.y); c.pos.y += Math.max(-3 * dt, Math.min(3 * dt, y - c.pos.y)); }
+    c.group.position.copy(c.pos); c.speed = go ? RUN : 0;
+    if (c.char && CBZ.animChar) CBZ.animChar(c.char, go ? RUN : 0, dt);
+    if (CBZ.bodyTeleported) CBZ.bodyTeleported(c);
+    if (!way.length) {
+      c._beatMan = null; c._campaignRoofX = c.pos.x; c._campaignRoofZ = c.pos.z;
+      c.sees = true; c.alert = 1; c.group.rotation.y = Math.atan2(pad.x - c.pos.x, pad.z - c.pos.z);
+    }
+    return true;
+  }
+  function callArrest() {
+    if (R.arrestCalled) return;
+    R.arrestCalled = true;
     if (CBZ.cityForceArrestSetup) {
       // wanted.js's scripted-arrest API: heat forced into the highest still-
       // ARRESTABLE band (police.js arrest-first goes lethal at 4★+), fired-upon
@@ -879,6 +936,7 @@
     const P = player();
     if (!P || !P.pos || !R.pad || !R.helicopter) return;
     R.t += dt;
+    squadComes();
     if (!landHelicopter(dt, 3.4, 19)) return;
     // Runtime release is separate from the durable checkpoint flag. Reloading a
     // save written after the first landing used to skip this entire block, leave
@@ -892,7 +950,7 @@
         commit();
       }
     }
-    if (R.t >= 5.2) spawnRooftopSwat();
+    if (R.t >= 5.2) callArrest();
     // The arrest-first cordon can legitimately complete its own cuff a beat
     // before the scripted 9.4s handoff (both funnel into CBZ.cityBust, which
     // stamps g.busted immediately). Converge on the durable flags the moment
@@ -1332,8 +1390,25 @@
       : "They are counting on what happened to your family. Commercial aircraft are live assets if the field collapses.");
   }
 
-  function tickAirportArrival() {
-    if (distTo(-40, 18) > 48) return;
+  /* THE CONCOURSE HAS PEOPLE IN IT BEFORE HE COMES: eight travellers, one at a time from 260 m out and each where nobody sees him come.
+     What they are to the story is settled when he answers the phone. */
+  const CROWD = [];
+  function castTraveller() {
+    for (let i = CROWD.length - 1; i >= 0; i--) if (CROWD[i].dead || !CROWD[i].group || !CROWD[i].group.parent) CROWD.splice(i, 1);
+    if (CROWD.length >= 8 || !CBZ.cityPostBeat) return false;
+    if (!R.seat) {
+      const x = -75 + Math.random() * 70 + _AIRW.dx, z = 12 + Math.random() * 22 + _AIRW.dz;
+      if (CBZ.unseen && !CBZ.unseen({ x: x, z: z })) return false;
+      R.seat = { x: x, z: z };
+    }
+    const p = CBZ.cityPostBeat("campaign traveller", R.seat.x, R.seat.z, { job: "traveller", archetype: "tourist", wealth: 0.55, aggr: 0.02, armed: false, homeGuard: true, allowVisibleSpawn: true, src: "campaign" });
+    if (p) { R.seat = null; CROWD.push(p); }
+    return true;
+  }
+  function tickAirportArrival(dt) {
+    const d = distTo(-40 + _AIRW.dx, 18 + _AIRW.dz);
+    if (d < 260 && (R.transitionT -= dt) <= 0) { R.transitionT = 0.15; castTraveller(); }
+    if (d > 48) return;
     recordPhase(PHASE.AIRPORT_CHOICE);
     activatePhase(true);
   }
@@ -1366,14 +1441,11 @@
 
   function stageAirportComply() {
     R.kind = "airport_comply";
-    const rng = seeded(404);
-    for (let i = 0; i < 8; i++) {
-      const x = -75 + rng() * 70;
-      const z = 12 + rng() * 22;
-      const p = spawnPed("Traveler " + (i + 1), x, z, {
-        role: "traveler", job: "traveller", archetype: "tourist", salt: 404 + i, aggr: 0.02,
-      });
-      if (p) R.victims.push(p);
+    if (CBZ.cardUp) for (let i = 0; i < 400 && CROWD.length < 8; i++) castTraveller();      // (a game taken up again here)
+    for (const p of CROWD.splice(0)) {
+      if (p.dead) continue;
+      p._campaignRole = "traveler"; p._campaignAnchor = { x: p.pos.x, z: p.pos.z };
+      R.actors.push(p); R.victims.push(p);
     }
     R.required = Math.min(6, R.victims.length);
     makeMarker(null, { x: -40 + _AIRW.dx, y: 0, z: 22 + _AIRW.dz }, 0xff776e);   // concourse
@@ -1420,7 +1492,9 @@
 
   function stageAirportRefuse() {
     R.kind = "airport_refuse";
-    const anchor = { x: -160 + _AIRW.dx, z: 18 + _AIRW.dz };   // by the control tower
+    // by the control tower, on the side of it he does not see
+    const at = [[0, 0], [0, -14], [-14, 0], [0, 14], [14, 0], [-30, -20]].map(function (o) { return { x: -160 + _AIRW.dx + o[0], z: 18 + _AIRW.dz + o[1] }; });
+    const anchor = CBZ.unseen && at.find(function (q) { return CBZ.unseen(q); }) || at[0];
     const target = castExisting("Handler Rook", anchor, { target: true, role: "handler", armed: true, weapon: "SMG", aggr: 0.98, hostile: true });
     R.target = target;
     makeMarker(target, target ? null : anchor, 0x82d7ff);
@@ -2041,7 +2115,8 @@
     else if (R.kind === "spy_intel") tickSpyIntel(dt);
     else if (R.kind === "studio_one" || R.kind === "studio_two") tickStudio();
     else if (R.kind === "family") tickFamily();
-    else if (R.kind === "airport_arrival") tickAirportArrival();
+    else if (R.kind === "airport_arrival") tickAirportArrival(dt);
+    else if (R.kind === "airport_choice") castTraveller();
     else if (R.kind === "airport_comply") tickAirportComply(dt);
     else if (R.kind === "airport_refuse") tickAirportRefuse();
     else if (R.kind === "reckoning") tickReckoning();
@@ -2058,7 +2133,7 @@
     if (R.kind === "prologue" && R.pad) {
       for (let i = 0; i < R.swat.length; i++) {
         const cop = R.swat[i];
-        if (!cop || cop.dead || !cop.pos) continue;
+        if (!cop || cop.dead || !cop.pos || cop._beatMan) continue;      // (on his way: comeUp)
         cop.pos.set(cop._campaignRoofX, R.pad.y + 0.05, cop._campaignRoofZ);
         if (cop.group) cop.group.position.copy(cop.pos);
       }
