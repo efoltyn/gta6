@@ -1177,20 +1177,20 @@
     const zN = SH.zN, zT = SH.zT, zF = SH.zF, zR = SH.zR, Ra = SH.Ra;
     const OFF = 0.0025, SEAM = 0.007;
     const sideX = sideXOf;
-    const h = 0.01;
+    const h = 0.01, work = [];      // (work: a section read at once and written over by the next)
     const sw = (x, z, y) => S.sweep ? S.sweep(Math.abs(x), z, y) : 0;
     function topPt(x, z) {
-      const y = upperY(sec(z), x);
-      const dx = (upperY(sec(z), x + h) - upperY(sec(z), x - h)) / (2 * h);
-      const dz = (upperY(sec(z + h), x) - upperY(sec(z - h), x)) / (2 * h);
+      const s = sec(z, work), y = upperY(s, x);
+      const dx = (upperY(s, x + h) - upperY(s, x - h)) / (2 * h);
+      const dz = (upperY(sec(z + h, work), x) - upperY(sec(z - h, work), x)) / (2 * h);
       const n = [-dx, 1, -dz], l = Math.hypot(n[0], n[1], n[2]);
       return { p: [x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
     function sidePt(side, y, z) {
-      const x = sideX(sec(z), y);
+      const s = sec(z, work), x = sideX(s, y);
       if (x < 0) return null;
-      const xy = (sideX(sec(z), y + h) - sideX(sec(z), y - h)) / (2 * h);
-      const xz = (sideX(sec(z + h), y) - sideX(sec(z - h), y)) / (2 * h);
+      const xy = (sideX(s, y + h) - sideX(s, y - h)) / (2 * h);
+      const xz = (sideX(sec(z + h, work), y) - sideX(sec(z - h, work), y)) / (2 * h);
       const n = [side, -xy, -xz], l = Math.hypot(n[0], n[1], n[2]);
       return { p: [side * x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
@@ -1463,7 +1463,7 @@
     for (let i = 0; i < nx; i++) xs.push(xHi * i / (nx - 1));
     for (let j = 0; j < ny; j++) ys.push(lerp(yLo, yHi, j / (ny - 1)));
     // (the tip and the nineteen places of the march are the same for every point: worked out once, not ten thousand times)
-    const tip = sec(zTip).pts, march = [];
+    const tip = sec(zTip).pts, march = [], work = [];      // (work: a section that is asked once, written over by the next: ten thousand of them a car)
     for (let t = 0.03; t <= 0.55; t += 0.03) march.push(sec(zTip - end * t).pts);
     for (let j = 0; j < ny; j++) {
       if (j) yield;
@@ -1481,7 +1481,7 @@
         if (hi < 0) { row.push(null); own.push(null); continue; }
         for (let it = 0; it < 18; it++) {
           const m = (lo + hi) / 2;
-          if (inSection(sec(zTip - end * m).pts, xs[i], ys[j])) hi = m; else lo = m;
+          if (inSection(sec(zTip - end * m, work).pts, xs[i], ys[j])) hi = m; else lo = m;
         }
         const z1 = zTip - end * hi; own.push(+z1.toFixed(4)); row.push(+(z1 + (bow ? bow(xs[i], z1, ys[j]) : 0)).toFixed(4));
       }

@@ -265,16 +265,17 @@
     const g = cv.getContext("2d");
     const id = g.createImageData(N, N), d = id.data, rnd = lcg(0xc0c2e7);
     const h01 = CBZ.hash01 || function (a, b, s) { const v = Math.sin(a * 12.9898 + b * 78.233 + s) * 43758.5453; return v - Math.floor(v); };
-    function vn(x, y, cell, salt) {
-      const gx = x / cell, gy = y / cell, ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
-      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), P = N / cell;
-      const w = function (a) { return ((a % P) + P) % P; };
-      const a = h01(w(ix), w(iy), salt), b = h01(w(ix + 1), w(iy), salt), c = h01(w(ix), w(iy + 1), salt), e = h01(w(ix + 1), w(iy + 1), salt);
+    // noise over a net of P by P knots that meets itself at the edges: the knots once, not four at every one of a quarter million dots
+    const knots = function (P, salt) { const L = new Float64Array(P * P); for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) L[y * P + x] = h01(x, y, salt); return L; }, K8 = knots(8, 11), K32 = knots(32, 12);
+    function vn(x, y, P, L) {
+      const gx = x / (N / P), gy = y / (N / P), ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), x1 = (ix + 1) % P, y0 = iy * P, y1 = (iy + 1) % P * P;
+      const a = L[y0 + ix], b = L[y0 + x1], c = L[y1 + ix], e = L[y1 + x1];
       return a + (b - a) * ux + (c - a) * uy + (a - b - c + e) * ux * uy;
     }
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
-        const blot = vn(i, j, N / 8, 11) * 0.6 + vn(i, j, N / 32, 12) * 0.4;
+        const blot = vn(i, j, 8, K8) * 0.6 + vn(i, j, 32, K32) * 0.4;
         const broom = (h01(i, j >> 1, 13) - 0.5) * 10;        // fine broom streaks run across
         let v = 150 + (blot - 0.5) * 26 + broom + (rnd() - 0.5) * 10;
         const o = (j * N + i) * 4;
