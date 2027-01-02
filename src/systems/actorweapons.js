@@ -229,6 +229,9 @@
       ud._holdSpec = spec;
       return spec;
     }
+    // (made out here: made in the steps below it held all they work with, and every grip there is kept the first gun it was worked out
+    // on, the hand that gun was in and the whole man)
+    const inHand = (p, qi, k) => function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(k); };
     // Callers dressing several people can pay for each hand on a
     // separate frame. The pose solver then uses these same cached grasps.
     function* prepareGrips(ch, prop) {
@@ -298,7 +301,7 @@
       if ((R = GRASPS.get(key))) return R;                      // (closed meanwhile by somebody who could not wait)
       const qi = q.clone().invert();
       // toH: a point of the gun (prop space) in the hand's own frame (hand metres)
-      R = { raw: f ? G : null, at: cup ? gs.at.clone().applyMatrix4(M) : null, q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(1 / ks); } };
+      R = { raw: f ? G : null, at: cup ? gs.at.clone().applyMatrix4(M) : null, q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: inHand(p, qi, 1 / ks) };
       GRASPS.set(key, R);
       return R;
     }
