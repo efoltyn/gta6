@@ -1201,7 +1201,7 @@
         const u = clamp(t.doneT / 0.9, 0, 1), e = u * u * (3 - 2 * u), h = UNDER[t.kind].h;
         t.mesh.rotation.x = -0.16 - 1.9 * e; t.mesh.position.y = t.y + h + Math.sin(u * Math.PI) * (t.kind === "rock" ? 0.12 : 0.45); t.mesh.position.x = t.sx - Math.sin(t.yaw) * 0.95 * e; t.mesh.position.z = t.sz - Math.cos(t.yaw) * 0.95 * e;
         if (u >= 1 && !t.fell) { t.fell = true; t.mesh.position.y = t.y + h * (t.kind === "rock" ? 0.9 : 0.5); t.mesh.rotation.x = -Math.PI - 0.05; if (CBZ.sfxAt) CBZ.sfxAt("collapse", t.sx, t.sz, { volume: 0.25, y: t.y }); }
-        if (t.doneT > 90) { drop(t.mesh); traps.splice(i, 1); }
+        if (t.doneT > 90 && (!CBZ.unseenAge || CBZ.unseenAge(t, t.mesh))) { drop(t.mesh); traps.splice(i, 1); }
         continue;
       }
       if (b.dead || !a || a.k !== "pinned") { if (t.men.length) for (const m of t.men.slice()) if (m.life && m.life.act && m.life.act.trap === t) stop(m); t.done = true; t.doneT = 0.95; t.fell = true; continue; }
