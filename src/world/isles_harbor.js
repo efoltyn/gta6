@@ -760,8 +760,9 @@
       b.h += Math.sin((CBZ.now || 0) / 5200) * 0.0016; b.v = 0; const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (p.ped && p.ped._npcAttached && !p.ped.dead) { const ch = p.ped.char; if (d < 260 && d > 10) ch.pose = "isleWave"; else if (ch.pose === "isleWave") ch.pose = null; const a = p.ped._npcAttached.anchor; a.yaw = wrap(Math.atan2(P.pos.x - b.x, P.pos.z - b.z) - b.h); if (d < 90 && !T.hail) { T.hail = 1; L.say(p, "Here! Over here!", { ear: 110, act: "greet" }); } if (V && d < 11 && Math.abs(V.v || 0) < 3.4) { T.on = V; l.st = "tow"; L.say(p, "Engine is dead. Take my line!", { act: "tell", ear: 30 }); L.sfx("whoosh"); } }
     }
     ride(b, dt); l.x = +b.x.toFixed(1); l.z = +b.z.toFixed(1);
-    if (l.st === "home" && !T.it && !near(b.x, b.z, 120)) { b.group.parent && b.group.parent.remove(b.group); T = null; }
-    else if (l.st !== "home" && !T.on && !T.it && !near(b.x, b.z, 700)) { if (p.ped) L.letGone(p); p.held = false; b.group.parent && b.group.parent.remove(b.group); T = null; }
+    const off = function (r) { return !near(b.x, b.z, r) && (!b.group.parent || !CBZ.unseen || CBZ.unseenAge(T, b.group)); };
+    if (l.st === "home" && !T.it && off(120)) { b.group.parent && b.group.parent.remove(b.group); T = null; }
+    else if (l.st !== "home" && !T.on && !T.it && off(700)) { if (p.ped) L.letGone(p); p.held = false; b.group.parent && b.group.parent.remove(b.group); T = null; }
   }
   const _ra = new THREE.Vector3(), _rb = new THREE.Vector3();
   function rope(b, x, y, z, d, len) {

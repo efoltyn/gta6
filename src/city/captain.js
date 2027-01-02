@@ -1125,7 +1125,7 @@
     if (!kind || !kind.crates) return;
     for (const cr of kind.crates) {
       if (hold) { try { hold.release(cr); } catch (e) {} }
-      if (cr.group && cr.group.parent) cr.group.parent.remove(cr.group);
+      if (cr.group) CBZ.unseen(cr.group, function () { if (cr.group.parent) cr.group.parent.remove(cr.group); });
     }
     kind.crates.length = 0;
   }
@@ -1157,9 +1157,8 @@
       }
       n++;
     }
-    // a quay's stack is set dressing now — it clears after a beat
-    const list = kind.crates.slice();
-    if (q) setTimeout(function () { for (const cr of list) if (cr.group && cr.group.parent) cr.group.parent.remove(cr.group); }, 9000);
+    // the quay's stack stands until nobody looks at it (nine seconds after the last one it was gone under your nose)
+    if (q) for (const cr of kind.crates) CBZ.unseen(cr.group, function () { if (cr.group.parent) cr.group.parent.remove(cr.group); });
     kind.crates.length = 0;
   }
 

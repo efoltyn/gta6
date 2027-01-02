@@ -10830,7 +10830,8 @@
       // cityDropHeld answers "the owner of this drop is still on the ground";
       // when he is collected (or culled) the drop resumes its normal 30 s life
       // from that moment. Degrade-safe: no morgue.js → the old flat 30 s.
-      if (d.t > 30 && !(CBZ.cityDropHeld && CBZ.cityDropHeld(d))) removeDrop(i);
+      // And never while one looks at it (core/sight.js); sixty of them lying about is the limit.
+      if (d.t > 30 && !(CBZ.cityDropHeld && CBZ.cityDropHeld(d))) { if (CBZ.cityDrops.length > 60 && i < 20 || CBZ.unseenAge(d, { x: d.x, y: d.y, z: d.z, r: 0.5, h: 0.3 })) removeDrop(i); }
       else if (d.t > 30) d.t = 29;
     }
   });

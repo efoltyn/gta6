@@ -396,8 +396,38 @@
     if (!runJob(J)) UJ.push(J);
     return J;
   };
+  /* ---- SOMETHING WITH A TIME TO LIVE, AND A LIST WITH A LIMIT ---------------
+     A dropped gun after its thirty seconds, the thirteenth scorch mark: gone in front of him, and a fade is no better.
+
+       CBZ.unseenAge(rec, what)     its time is over: may it go now? rec is its own note (asked as often as one likes, answered
+                                    twice a second; it waits as a job does, above)
+       CBZ.unseenThin(list, cap, where, out, hard)    takes from the list, oldest first, whatever nobody sees until it is down
+                                    to cap. If all are seen it may grow to hard (twice the cap), and then the farthest goes.
+                                    where(rec): the thing or its spot; out(rec): takes it out of the world (not of the list). */
+  let _now = 0, _nth = 0;
+  CBZ.unseenAge = function (rec, what) {
+    if (rec._goAt > _now) return false;
+    if (rec._goT0 == null) rec._goT0 = _now;
+    rec._goAt = _now + 0.45 + (_nth++ % 5) * 0.05;
+    return nobodySees(spotOf(what), Math.min(20, _now - rec._goT0));
+  };
+  CBZ.unseenThin = function (list, cap, where, out, hard) {
+    if (list.length <= cap) return;
+    for (let i = 0, asked = 0; i < list.length && list.length > cap && asked < 16;) {
+      const e = list[i], w = where(e);
+      if (!w || (!(e._goAt > _now) && (asked++, CBZ.unseenAge(e, w)))) { list.splice(i, 1); out(e); } else i++;
+    }
+    CBZ.sight();
+    for (const top = hard || 2 * cap; list.length > top;) {
+      let k = 0, far = -1;
+      // (not the one that came last: it is what he looks at)
+      for (let i = 0; i < list.length - 1; i++) { const w = where(list[i]), q = w && w.isObject3D ? w.getWorldPosition(_uv) : w, d = q ? Math.hypot(q.x - S.x, q.z - S.z) : 1e9; if (d > far) { far = d; k = i; } }
+      out(list.splice(k, 1)[0]);
+    }
+  };
   // who waits is asked five times a second, three of them at a time; behind the card all of them
   if (CBZ.onAlways) CBZ.onAlways(94.6, function (dt) {
+    _now += dt;
     if (!UJ.length || (_ut += dt) < 0.2) return;
     if (CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp) for (const J of UJ) J.t += _ut;
     _ut = 0;

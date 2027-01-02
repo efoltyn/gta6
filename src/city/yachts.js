@@ -2583,7 +2583,7 @@
     const P = CBZ.sight ? CBZ.sight() : CBZ.player && CBZ.player.pos, c = g.car, h = g.heli, r = g.heliRec;
     if (!P || c.player || Math.hypot(P.x - c.pos.x, P.z - c.pos.z) < LEFT + (g.solve && g.solve.loa || 0) / 2 || g.open > 0.001 || g.want) return;
     if (g.stow.some(function (q) { return q.at !== "home"; }) || g.cars.some(function (it) { return it.grp.parent !== g.node || it.rec && (it.rec.player || it.rec.stolen || it.rec.owned || !it.rec._yachtHoldCar); })) return;
-    if (h && (h.parent !== c.group || r && (r.player || r.taken || r.dead || r.owned))) return;
+    if (h && (h.parent !== c.group || r && (r.player || r.taken || r.dead || r.owned) || CBZ.unseen && !CBZ.unseen(h))) return;      // (the helicopter on her deck was gone at three hundred metres)
     for (const it of g.cars) { const i = it.rec ? CBZ.cityCars.indexOf(it.rec) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); }
     if (r && CBZ.cityUnregisterMilitaryVehicle) CBZ.cityUnregisterMilitaryVehicle(r);
     if (h) c.group.remove(h); if (g.node) c.group.remove(g.node);
@@ -2809,6 +2809,11 @@
     grp.position.set(pad.x, pad.y + ((grp.userData && +grp.userData.belly) || 1.2), pad.z);   // on its skids (the measured belly)
     grp.rotation.y = Math.PI;
     grp.userData.dynamic = true;
+    const at = g.car.group.localToWorld(grp.position.clone());
+    if (CBZ.unseen) CBZ.unseen({ x: at.x, y: at.y - 1.2, z: at.z, r: 7, h: 4 }, function () { if (!g.heli && GARAGES.indexOf(g) >= 0) landHeli(g, grp); });
+    else landHeli(g, grp);
+  }
+  function landHeli(g, grp) {
     g.car.group.add(grp);
     g.heli = grp;
     try {

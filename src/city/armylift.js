@@ -42,7 +42,8 @@
   function ramp() { const b = H() && H().bases ? safe(function () { return H().bases()[0]; }) : null, B = b && b.B, C = B && B.center; return b && C ? { id: b.id, x: C.x, z: C.z } : null; }
 
   function launch() {
-    const f = ramp(); if (!f) return false;
+    const f = ramp(), M = CBZ.milModels; if (!f || CBZ.unseen && !CBZ.unseen({ x: f.x, z: f.z, r: 9, h: 5 })) return false;
+    if (!model && !loading && M && M.load) { loading = true; safe(function () { M.load(["uh60_black_hawk"]).then(function () { model = true; }); }); }
     D = { kind: "lift", base: f.id, phase: "muster", t: 0, pos: { x: f.x, y: ground(f.x, f.z) + 0.2, z: f.z }, from: { x: f.x, z: f.z }, h: 0, v: 0, vy: 0, tilt: 0, roll: 0, men: MEN, lz: null, hp: 150, downed: false, radius: 5.5, group: null, tries: 0,
       hurt: function (n) { if (!D || D.downed) return; D.hp -= n || 0; if (D.hp <= 0) { D.downed = true; D.phase = "down"; const L = books(); if (L) { L.helis.lost++; L.menLost += D.men; } if (CBZ.city && CBZ.city.note) CBZ.city.note(D.men ? "The helicopter is down, and everybody in it." : "The helicopter is down.", 3); } } };
     EXTRA.push(D); return true;
@@ -54,6 +55,8 @@
     else if (!on && D.rope) { const R = D.rope; D.rope = null; if (R.parent) R.parent.remove(R); R.children.forEach(function (q) { if (q.geometry && q.geometry.dispose) q.geometry.dispose(); }); }
   }
   function strip() { if (D && D.rope) rope(false); const G = D && D.group; if (!G) return; if (G.parent) G.parent.remove(G); if (CBZ.disposeTree) safe(function () { CBZ.disposeTree(G); }); D.group = null; }
+  // it lies there in its own pieces (city/airbreak.js); it was gone in its own fireball
+  function wreck(p, vx, vz) { const G = D.group; if (!G || !CBZ.airBreak) return; rope(false); if (safe(function () { return CBZ.airBreak.crash(G, { x: p.x, y: p.y, z: p.z, vx: vx, vy: D.vy, vz: vz }); }, null)) D.group = null; }
   function end() { strip(); const i = EXTRA.indexOf(D); if (i >= 0) EXTRA.splice(i, 1); D = null; waitT = AGAIN; }
 
   // ---- it flies ---------------------------------------------------------------------------
@@ -72,13 +75,17 @@
       D.vy = (D.vy > 0 ? 0 : D.vy) - 9.8 * dt; D.pos.y += D.vy * dt; D.pos.x += Math.sin(D.h) * D.v * 0.5 * dt; D.pos.z += Math.cos(D.h) * D.v * 0.5 * dt; D.spin = (D.spin || 0) + dt * 2.6; D.h += Math.min(4, D.spin) * dt; D.roll += 0.5 * dt;
       if ((D.smokeT = (D.smokeT || 0) - dt) <= 0) { D.smokeT = 0.07; if (CBZ.cityCrashSmoke) safe(function () { CBZ.cityCrashSmoke(D.pos.x, D.pos.y, D.pos.z); }); }
       const y = ground(D.pos.x, D.pos.z), top = CBZ.airspace && CBZ.airspace.topNear ? safe(function () { return CBZ.airspace.topNear(D.pos.x, D.pos.z, 4); }, 0) : 0;
-      if (D.pos.y <= Math.max(y, top) + 1) { const p = { x: D.pos.x, y: Math.max(y, top) + 1, z: D.pos.z }; if (CBZ.cityAirWreck) safe(function () { CBZ.cityAirWreck(p.x, p.y, p.z, top > y + 1); }); end(); }
+      if (D.pos.y <= Math.max(y, top) + 1) { const p = { x: D.pos.x, y: Math.max(y, top) + 1, z: D.pos.z }; wreck(p, Math.sin(D.h) * D.v * 0.5, Math.cos(D.h) * D.v * 0.5); if (CBZ.cityAirWreck) safe(function () { CBZ.cityAirWreck(p.x, p.y, p.z, top > y + 1); }); end(); }
       return;
     }
     if (D.phase === "muster") { D.power = Math.min(1, D.t / MUSTER); if (D.t > MUSTER) { D.phase = "out"; D.t = 0; } return; }
     if (D.phase === "home") {
-      const near = head(D.from.x, D.from.z, dt, hyp(D.from.x, D.from.z, D.pos.x, D.pos.z) < 260 ? 14 : V);
-      rise(near < 30 ? ground(D.from.x, D.from.z) + 0.2 : Math.min(over(D.pos.x, D.pos.z, 50), ground(D.pos.x, D.pos.z) + 40 + near * 0.2), dt); if (near < 8 && D.pos.y < ground(D.from.x, D.from.z) + 2.5) end(); return;
+      const near = head(D.from.x, D.from.z, dt, Math.min(hyp(D.from.x, D.from.z, D.pos.x, D.pos.z) < 260 ? 14 : V, Math.max(0.5, hyp(D.from.x, D.from.z, D.pos.x, D.pos.z))));
+      rise(near < 30 ? ground(D.from.x, D.from.z) + 0.2 : Math.min(over(D.pos.x, D.pos.z, 50), ground(D.pos.x, D.pos.z) + 40 + near * 0.2), dt);
+      // (down on its pad, its engines run out, and it stands there until nobody looks: it was gone two metres over it)
+      if (near < 8 && D.pos.y < ground(D.from.x, D.from.z) + 0.5) { D.v = D.vy = 0; D.phase = "stood"; D.t = 0; } return;
+    }
+    if (D.phase === "stood") { D.tilt *= 0.95; D.roll *= 0.95; D.power = Math.max(0, 1 - D.t / 14); if (D.t > 2 && (!D.group || !CBZ.unseen || CBZ.unseenAge(D, D.group))) end(); return;
     }
     if (D.phase === "ground") {
       D.v = 0; D.vy = 0; D.tilt = D.roll = 0; const hang = D.lz && D.lz.hover != null; if (hang) { D.pos.y = D.lz.hover + Math.sin(D.t * 1.1) * 0.25; D.roll = Math.sin(D.t * 0.8) * 0.02; rope(true); }
@@ -114,14 +121,14 @@
 
   // ---- the body, the ramp, the sound ----------------------------------------------------------
   function body(dt) {
-    const near = dYou(D.pos.x, D.pos.z) < 950, M = CBZ.milModels, A = CBZ.city && CBZ.city.arena, r = A && A.root;
+    const near = dYou(D.pos.x, D.pos.z) < (CBZ.sight ? Math.min(CBZ.sightTo(16), CBZ.sight().reach + 60) : 950), M = CBZ.milModels, A = CBZ.city && CBZ.city.arena, r = A && A.root;
     if (near && !D.group && r && M && M.load) {
       if (!model) { if (!loading) { loading = true; safe(function () { M.load(["uh60_black_hawk"]).then(function () { model = true; }); }); } }
       else if (!D.noBody) { const made = safe(function () { return M.build("uh60_black_hawk", {}); }), G = made && made.group; if (G && G.userData) { G.userData.keepFar = true; G.userData.dynamic = true; r.add(G); D.group = G; } else D.noBody = true; }
     } else if (!near && D.group) strip();
     if (!D.group) return;
     D.group.position.set(D.pos.x, D.pos.y, D.pos.z); D.group.rotation.y = D.h; D.group.rotation.x = D.tilt; D.group.rotation.z = D.roll;
-    if (D.group.userData.unitDrive) safe(function () { D.group.userData.unitDrive({ thr: D.phase === "muster" ? D.power : 0.8, speed: D.v, agl: D.pos.y - ground(D.pos.x, D.pos.z), vy: D.vy }, dt); });
+    if (D.group.userData.unitDrive) safe(function () { D.group.userData.unitDrive({ thr: D.phase === "muster" || D.phase === "stood" ? D.power * 0.8 : 0.8, speed: D.v, agl: D.pos.y - ground(D.pos.x, D.pos.z), vy: D.vy }, dt); });
   }
   function stands() {
     const F = CBZ.fortBrandtFleet, R = F && F.records ? safe(function () { return F.records(); }) : null, L = R && R.length ? books() : null; if (!L) return;
@@ -162,7 +169,7 @@
     // (the fifth star goes out for a moment and comes back: it does not turn round for that)
     coolT = hot ? 0 : coolT + dt;
     if (D && !D.downed) {
-      if (coolT > 6 && D.phase !== "home" && D.phase !== "ground") { if (D.phase === "muster") end(); else { D.phase = "home"; D.t = 0; } }
+      if (coolT > 6 && D.phase !== "home" && D.phase !== "ground" && D.phase !== "stood") { if (D.phase === "muster") { D.phase = "stood"; D.t = 14 * (1 - (D.power || 0)); } else { D.phase = "home"; D.t = 0; } }
       else if (hot && D.phase === "home" && D.men && D.tries <= 24) { D.phase = "out"; D.t = 0; D.lz = null; }
     }
     if (D) { fly(dt); if (D) body(dt); }

@@ -1136,7 +1136,8 @@
     if (j.state === "parked") return true;
     const r = j.rect, P = CBZ.player && CBZ.player.pos; if (j.state !== "built" || !r || !P) return false;
     if (Math.hypot(Math.max(r.minX - P.x, 0, P.x - r.maxX), Math.max(r.minZ - P.z, 0, P.z - r.maxZ)) < 30) return false;
-    return !(CBZ.sightCanSee && CBZ.sightCanSee((r.minX + r.maxX) / 2, 6, (r.minZ + r.maxZ) / 2, Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2));
+    // (the whole of it: a wide house whose middle lay beyond the edge of the picture stood there again in one frame)
+    return !CBZ.unseen || CBZ.unseen({ x: (r.minX + r.maxX) / 2, y: 0, z: (r.minZ + r.maxZ) / 2, r: Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2, h: 14 });
   }
   function rebuild(rec, opts) {
     opts = opts || {};

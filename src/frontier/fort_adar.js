@@ -65,7 +65,10 @@
   const PARK=[["f35",stand("fighter",null,0)],["harrier",stand("fighter",null,1)],["stryker_apc",stand("apc","B",0)],["stryker_apc",stand("apc","B",1)],["technical",stand("luv","B",0)],["technical",stand("luv","B",1)],["shahed_launcher",stand("ifv","B",0)],["m35_truck",stand("truck","C",0)]].filter(q=>q[1]);
   const M={recs:[],k:0,wait:0,taken:new Set()};
   function park(dt){
-    if((M.wait-=dt)>0||M.k>=PARK.length||!C.citySpawnMilitaryUnit)return;M.wait=.8;const i=M.k++;if(M.taken.has(i))return;const [id,s]=PARK[i],w=toW(s.x,s.z),L=C.milModels&&C.milModels.load?C.milModels.load([id]):null,go=()=>{
+    // (left: what of it does not stand there yet; one he looks at goes to the end of the line)
+    if((M.wait-=dt)>0||!C.citySpawnMilitaryUnit)return;M.wait=.8;if(!M.k)M.left=PARK.map((q,i)=>i).filter(i=>!M.taken.has(i));if(!M.left.length)return;M.k=1;
+    const i=M.left.shift(),[id,s]=PARK[i],w=toW(s.x,s.z);if(C.unseen&&!C.unseen({x:w.x,z:w.z,r:8,h:5})){M.left.push(i);return;}
+    const L=C.milModels&&C.milModels.load?C.milModels.load([id]):null,go=()=>{
       let r=null;try{r=C.citySpawnMilitaryUnit(id,w.x,w.z,s.yaw||0,{hot:true,nation:"kesh",name:null,onReady:v=>{if(v&&!M.recs.some(q=>q.r===v))M.recs.push({r:v,i});}});}catch(e){}if(r&&r.pos&&!M.recs.some(q=>q.r===r))M.recs.push({r,i});};
     if(L&&L.then)L.then(go,()=>{});else go();
   }
@@ -105,7 +108,9 @@
   if(C.onUpdate)C.onUpdate(38.86,dt=>{
     acc+=dt;if(acc<.5)return;const s=acc;acc=0;if(!C.game||C.game.mode!=="city"||!F.on)return;const p=you();if(!p)return;const d=far(p);
     if(!BASE||!BASE.parent){if(G.F.length)dismiss();if(M.recs.length)clear();return;}
-    if(d<620){post();park(s);watch(p,s);}else if(d>900){if(G.F.length)dismiss();if(M.recs.length||M.k)clear();G.hot=G.in=0;G.say=0;}else watch(p,s);
+    // (its aeroplanes and cars stand there before it comes out of the haze, and until nobody sees them: they came one by one at six hundred metres)
+    const R=Math.max(620,Math.min(1500,(C.sight?C.sight().reach:900)+HX));if(d<R)park(s);
+    if(d<620){post();watch(p,s);}else if(d>900){if(G.F.length)dismiss();if((M.recs.length||M.k)&&d>R+280&&!M.recs.some(q=>q.r.group&&!C.unseen({x:q.r.pos.x,z:q.r.pos.z,r:8,h:5})))clear();G.hot=G.in=0;G.say=0;}else watch(p,s);
   });
   F.adar={center:{x:X,z:Z},minX:X-HX,maxX:X+HX,minZ:Z-HZ,maxZ:Z+HZ,gate,plan:P,posts:POSTS,state:()=>({stands:!!(BASE&&BASE.parent),posts:G.F.length,hot:G.hot,said:G.say,inside:+G.in.toFixed(1),parked:M.recs.length,taken:M.taken.size}),_tick:watch};
 })(window.CBZ);

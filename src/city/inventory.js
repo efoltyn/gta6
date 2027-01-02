@@ -454,7 +454,7 @@
         takeItemDrop(d);
         continue;
       }
-      if (d.t > d.ttl) removeItemDrop(i);
+      if (d.t > d.ttl && (drops.length > 80 && i < 20 || CBZ.unseenAge(d, { x: d.x, y: d.y0, z: d.z, r: 0.5, h: 0.3 }))) removeItemDrop(i);      // (not while one looks at it)
     }
   }
   function clearItemDrops() { for (let i = CBZ.cityItemDrops.length - 1; i >= 0; i--) removeItemDrop(i); }
