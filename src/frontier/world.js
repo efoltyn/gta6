@@ -220,8 +220,8 @@
   const step=20;
   function coast(x,z) {
     let m=min(3720-abs(x),3600-abs(z+500))+155*sin(x/233+z/365)+85*cos(z/120-x/515);
-    if(abs(x)>3650)for(const [a,b,w,h] of F.islands){
-      const dx=(x-a)/w,dz=(z-b)/h;
+    if(abs(x)>3650)for(let i=0;i<F.islands.length;i++){
+      const q=F.islands[i],w=q[2],h=q[3],dx=(x-q[0])/w,dz=(z-q[1])/h;
       m=max(m,(1-sqrt(dx*dx+dz*dz))*min(w,h)+13*sin(z/45+x/54));
     }
     if(F.vaneShore&&abs(x)>3560)m=max(m,F.vaneShore(x,z));                                                         // (the rock in the bay: estate_west.js)

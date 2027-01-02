@@ -965,12 +965,17 @@
      metres like world.js coast(), which takes the lesser: water, boats, beaches,
      the map and every lot ask that one function. With a 1 behind the four it is a
      dug basin: straight sides, no wobble, the corners rounded off. */
-  const BAYS = Object.keys(TOWNS).filter((i) => TOWNS[i].bay);
+  // (asked for every boat and every wave: so many numbers in a row, and nothing is made by asking)
+  const BAYS = Object.keys(TOWNS).filter((i) => TOWNS[i].bay).map((i) => ({ x: F.places[i][1], z: F.places[i][2], L: TOWNS[i].bay }));
   F.bayAt = (x, z) => {
     let d = Infinity, dug = Infinity;
-    for (const i of BAYS) {
-      const [, cx, cz] = F.places[i]; if (Math.abs(x - cx) > 1500 || Math.abs(z - cz) > 1700) continue;
-      for (const [a, b, w, h, box] of TOWNS[i].bay) if (box) { const u = Math.abs(x - cx - a) - w + 12, v = Math.abs(z - cz - b) - h + 12; dug = Math.min(dug, Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - 12); } else d = Math.min(d, (Math.hypot((x - cx - a) / w, (z - cz - b) / h) - 1) * Math.min(w, h));
+    for (let i = 0; i < BAYS.length; i++) {
+      const B = BAYS[i], px = x - B.x, pz = z - B.z, L = B.L; if (Math.abs(px) > 1500 || Math.abs(pz) > 1700) continue;
+      for (let k = 0; k < L.length; k++) {
+        const q = L[k], w = q[2], h = q[3];
+        if (q[4]) { const u = Math.abs(px - q[0]) - w + 12, v = Math.abs(pz - q[1]) - h + 12; dug = Math.min(dug, Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - 12); }
+        else d = Math.min(d, (Math.hypot((px - q[0]) / w, (pz - q[1]) / h) - 1) * Math.min(w, h));
+      }
     }
     return Math.min(dug, d === Infinity ? d : d + 3 * Math.sin(z / 31 + x / 47));
   };

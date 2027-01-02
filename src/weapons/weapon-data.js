@@ -705,15 +705,13 @@
     : [];
   while (prisonSlots.length < PRISON_SLOT_KEYS.length) prisonSlots.push(null);
 
-  function normalizeId(id) {
-    const w = CBZ.FPS_WEAPONS.find((x) => x.id === id || x.key === id);
-    return w ? w.id : null;
-  }
-
+  // (asked thousands of times a second in a fight: no function is made for an answer)
   function weaponById(id) {
-    const nid = normalizeId(id);
-    return nid ? CBZ.FPS_WEAPONS.find((w) => w.id === nid) : null;
+    const L = CBZ.FPS_WEAPONS;
+    for (let i = 0; i < L.length; i++) if (L[i].id === id || L[i].key === id) return L[i];
+    return null;
   }
+  function normalizeId(id) { const w = weaponById(id); return w ? w.id : null; }
 
   function reconcilePrisonSlots() {
     const owned = new Set();
