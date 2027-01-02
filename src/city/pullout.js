@@ -546,7 +546,7 @@
           const v = job.victims[k];
           if (v && M?.carBeat?.(v)) still = true;
         }
-        if (!still || job.t > K.DRAG_MAX) { land(job); job.phase = "after"; job.t = 0; }
+        if (!still || job.t > (job.spec?.way ? 6 : K.DRAG_MAX)) { land(job); job.phase = "after"; job.t = 0; }
         continue;
       }
       if (job.phase === "close") {

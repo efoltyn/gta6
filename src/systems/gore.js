@@ -5633,10 +5633,14 @@
   const DB_CELL = 2;
   let dbN = 0, dbB = new Float32Array(6 * 512), dbQ = new Uint32Array(512), dbO = new Uint16Array(512);
   const dbOwners = [], dbOwnT = [], dbOwnShown = [];   // owners held weakly: a pulled building is not pinned by its trim
-  const dbGrid = new Map();
+  /* THE 2 m CELLS, AS CHAINS IN TYPED ARRAYS. A Map with a list a cell stood at 1.5 MB. A cell is hashed into one of
+     16,384 chains and the chains keep no key: a box met from another cell of the same chain is slab-tested like any
+     other and cannot be hit unless the chord really crosses it. [box, next] pairs, in the order they were filed. */
+  const DB_CHAINS = 16384, dbHead = new Int32Array(DB_CHAINS), dbTail = new Int32Array(DB_CHAINS);
+  let dbE = new Int32Array(2 * 1024), dbEn = 1;                     // (pair 0 means "no more")
+  function dbChain(ix, iz) { return (Math.imul(ix, 0x9E3779B1) ^ Math.imul(iz, 0x85EBCA77)) >>> 18; }
   let dbQid = 0, dbFrame = 1, dbJail = 0;
   const dbSeen = new WeakSet();
-  function dbKey(ix, iz) { return (ix + 40000) * 80000 + (iz + 40000); }
   function dbGrow() {
     const n = dbQ.length * 2;
     const B = new Float32Array(n * 6); B.set(dbB); dbB = B;
@@ -5653,7 +5657,7 @@
     for (let i = 0; i < dbOwners.length; i++) if (live[i]) { to[i] = k; dbOwners[k] = dbOwners[i]; dbOwnT[k] = dbOwnT[i]; dbOwnShown[k] = dbOwnShown[i]; k++; }
     dbOwners.length = dbOwnT.length = dbOwnShown.length = k;
     let n = 512; while (n < keep) n *= 2;
-    const B = new Float32Array(n * 6), O = new Uint16Array(n); dbGrid.clear(); k = 0;
+    const B = new Float32Array(n * 6), O = new Uint16Array(n); dbHead.fill(0); dbTail.fill(0); dbE = new Int32Array(2 * 1024); dbEn = 1; k = 0;
     for (let i = 0; i < dbN; i++) {
       if (!live[dbO[i]]) continue;
       B.set(dbB.subarray(i * 6, i * 6 + 6), k * 6); O[k] = to[dbO[i]]; dbFile(k++, B);
@@ -5663,8 +5667,12 @@
   function dbFile(i, B) {
     const b = i * 6, ix1 = Math.floor(B[b + 3] / DB_CELL), iz1 = Math.floor(B[b + 5] / DB_CELL);
     for (let ix = Math.floor(B[b] / DB_CELL); ix <= ix1; ix++) for (let iz = Math.floor(B[b + 2] / DB_CELL); iz <= iz1; iz++) {
-      const k = dbKey(ix, iz), L = dbGrid.get(k);
-      if (L) L.push(i); else dbGrid.set(k, [i]);
+      const h = dbChain(ix, iz), last = dbTail[h];
+      if (last && dbE[2 * last] === i) continue;          // (two of its own cells in one chain)
+      if (2 * dbEn >= dbE.length) { const E = new Int32Array(dbE.length * 2); E.set(dbE); dbE = E; }
+      dbE[2 * dbEn] = i; dbE[2 * dbEn + 1] = 0;
+      if (last) dbE[2 * last + 1] = dbEn; else dbHead[h] = dbEn;
+      dbTail[h] = dbEn++;
     }
   }
   // (the jail's root stays when the jail goes: core/prisonlazy.js)
@@ -5753,10 +5761,8 @@
     const q = ++dbQid, B = dbB;
     let best = len, bi = -1, bax = 0, bsg = 0;
     for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-      const L = dbGrid.get(dbKey(ix, iz));
-      if (!L) continue;
-      for (let j = 0; j < L.length; j++) {
-        const k = L[j];
+      for (let e = dbHead[dbChain(ix, iz)]; e; e = dbE[2 * e + 1]) {
+        const k = dbE[2 * e];
         if (dbQ[k] === q) continue;
         dbQ[k] = q;
         const b = k * 6;

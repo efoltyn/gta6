@@ -720,12 +720,14 @@
   function setGrow(K, cap) {
     if (!K.V) { K.V = 0; K.I = 0; for (const g of K.geos) { K.V = Math.max(K.V, g.attributes.position.count); K.I = Math.max(K.I, g.index.count); } K.free = []; K.hi = 0; K.n = 0; K.cap = 0; }
     const g = new THREE.BufferGeometry(), n = cap * K.V, old = K.cap ? K.geo : null;
-    const at = function (name, A, size, norm) { if (old) A.set(old.attributes[name].array); const a = new THREE.BufferAttribute(A, size, !!norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); };
-    at("position", new Float32Array(n * 3), 3); at("color", new Float32Array(n * 4), 4); at("skinIndex", new Uint16Array(n * 4), 4);
+    // (smaller than it was: only after the rehearsal, when no mark lies in it, so there is nothing to carry over)
+    const carry = old && cap > K.cap ? old : null;
+    const at = function (name, A, size, norm) { if (carry) A.set(carry.attributes[name].array); const a = new THREE.BufferAttribute(A, size, !!norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); };
+    at("position", new Float32Array(n * 3), 3); at("color", new Uint16Array(n * 4), 4, true); at("skinIndex", new Uint16Array(n * 4), 4);
     const w = new Uint8Array(n * 4); for (let i = 0; i < n; i++) w[i * 4] = 255; g.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true));
     // WebGL reserves index 0xffff for primitive restart. Widen on growth before any vertex needs that index.
     const ix = n <= 65535 ? new Uint16Array(cap * K.I) : new Uint32Array(cap * K.I);
-    if (old) ix.set(old.index.array);
+    if (carry) ix.set(carry.index.array);
     const ia = new THREE.BufferAttribute(ix, 1); ia.setUsage(THREE.DynamicDrawUsage); g.setIndex(ia);
     if (!K.mesh) {
       const m = K.mesh = new THREE.SkinnedMesh(g, K.mat); m.name = K.name; m.renderOrder = K.ro; m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
@@ -740,13 +742,15 @@
     K.geo = g; K.cap = cap;
   }
   function touched(a, from, n) { a.addUpdateRange(from * a.itemSize, n * a.itemSize); a.needsUpdate = true; }
+  const two = (v) => v >= 1 ? 65535 : v * 65535 + 0.5;
   function setWrite(K, s, m, b) {
     const src = m.geometry, p = src.attributes.position, c = src.attributes.color, ix = src.index.array, G = K.geo, P = G.attributes.position.array, C = G.attributes.color.array, B = G.attributes.skinIndex.array, X = G.index.array;
     const mc = m.material.color, n = p.count, v0 = s * K.V, i0 = s * K.I; m.updateMatrix(); const e = m.matrix.elements;
     for (let i = 0; i < n; i++) {
       const x = p.array[i * 3], y = p.array[i * 3 + 1], z = p.array[i * 3 + 2], o = (v0 + i) * 3, q = (v0 + i) * 4;
       P[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-      C[q] = c.array[i * 4] * mc.r; C[q + 1] = c.array[i * 4 + 1] * mc.g; C[q + 2] = c.array[i * 4 + 2] * mc.b; C[q + 3] = c.array[i * 4 + 3];
+      // (0..1 in two bytes a number: a step of 0.000015, under what a dark red shows)
+      C[q] = two(c.array[i * 4] * mc.r); C[q + 1] = two(c.array[i * 4 + 1] * mc.g); C[q + 2] = two(c.array[i * 4 + 2] * mc.b); C[q + 3] = two(c.array[i * 4 + 3]);
       B[q] = b;
     }
     for (let i = 0; i < K.I; i++) X[i0 + i] = v0 + (i < ix.length ? ix[i] : 0);
@@ -6950,6 +6954,8 @@
     const a = CBZ.playerWoundActor;
     if (a) { CBZ.woundsForget(a); a._woundT = null; }
     if (CBZ.goreWipe) CBZ.goreWipe();
+    // the sixty rounds doubled the sets, and all of it came out again: back to the room they begin with
+    for (const K of KIND) if (K.cap > SET_0 && !K.n) setGrow(K, SET_0);
   }
   function rehearse() {
     const a = CBZ.playerWoundActor, P = CBZ.player;

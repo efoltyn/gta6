@@ -5641,7 +5641,7 @@
       try {
         animated = CBZ.boardingAlight(p, c, slot, {
           onDone: opts.keepTarget ? fleeFromDoor : null,
-          fast: !!opts.fast,
+          fast: !!opts.fast, hurry: !!(opts.fast || opts.hurry || opts.keepTarget),
           victim: !!opts.victim,
           leaveOpen: opts.leaveOpen !== false,
           exit: exitAt,
@@ -5740,7 +5740,7 @@
     // a body on the pavement can still say what it decided.
     p._occLastReact = kind;
     if (kind === "fight") {
-      occStepOut(c, seat, { state: "walk", stumble: false, victim: isDriver, fast: isDriver });
+      occStepOut(c, seat, { state: "walk", stumble: false, victim: isDriver, fast: isDriver, hurry: true });
       occDraw(p);
       p.rage = by || (CBZ.city && CBZ.city.playerActor) || null;
       p.alarmed = Math.max(p.alarmed || 0, 8);
@@ -10167,7 +10167,7 @@
     const cast = castRoster();             // the city's peds, or this world's own cast
     for (let ci = 0; ci < cast.length; ci++) {
       const p = cast[ci];
-      if (p.dead || p.inCar || p.culled || !p.pos) continue;      // (the prison's cast has no .pos)
+      if (p.dead || p.inCar || p.culled || p._aboard === car || !p.pos) continue;      // (the prison's cast has no .pos)
       const dx = p.pos.x - car.pos.x, dz = p.pos.z - car.pos.z;
       if (dx * dx + dz * dz > reach * reach) continue;
       // the car's own footprint, swept by this frame's travel (carstrike.js);
@@ -10248,7 +10248,7 @@
     // the road: a unit speeding to the call through that car is a crash, never
     // a run-over that kills him on the back bench, city/wanted.js ride)
     const caged = !!(CBZ.cityArrestSeated && CBZ.cityArrestSeated());
-    if (!car.player && !P.dead && !P.driving && !caged && P._rideCar !== car && P._atGun !== car && !(car.playerHitCD > 0)) {
+    if (!car.player && !P.dead && !P.driving && !caged && P._rideCar !== car && P._aboard !== car && P._atGun !== car && !(car.playerHitCD > 0)) {
       const pdx = P.pos.x - car.pos.x, pdz = P.pos.z - car.pos.z;
       // YOU ARE HIT BY THE CAR'S SHAPE, like everybody else (carstrike.js:
       // the footprint swept over this frame's travel; a 1.9 m circle round
@@ -10298,7 +10298,7 @@
       // (a body with no .pos, the prison's inmates and guards, is not struck
       // here: city/carstrike.js answers null for it, and the near-miss and
       // cut-off lines below are the city's)
-      if (p.dead || p.inCar || !p.pos) continue;
+      if (p.dead || p.inCar || p._aboard === car || !p.pos) continue;
       const dx = p.pos.x - car.pos.x, dz = p.pos.z - car.pos.z;
       const _d2 = dx * dx + dz * dz;
       if (_d2 > _reach * _reach) continue;

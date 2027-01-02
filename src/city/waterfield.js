@@ -1181,6 +1181,7 @@
     arena: arena,
     shoreAt: shoreAt,
     coastAt: coastAt,
+    forgetCoast: coastClear,      // (a builder that asked all over the map hands the corners back)
     groundWaterAt: groundWaterAt,
     deckAt: function (x, z) { return overDeck(arena(), x, z, 0.6); },      // something built stands over the water here
     depthAt: depthAt,

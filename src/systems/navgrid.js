@@ -180,10 +180,11 @@
       : (shadowBuf && shadowBuf.length === len && shadowBuf !== blocked) ? shadowBuf
       : new Uint8Array(len);
     buf.fill(0);
+    // (the door layer is made at the first door marked, doorLayer: a window without one has none)
     const dbuf = (job && job.dbuf && job.dbuf.length === len) ? job.dbuf
       : (shadowDbuf && shadowDbuf.length === len && shadowDbuf !== dgrid) ? shadowDbuf
-      : new Uint16Array(len);
-    dbuf.fill(0);
+      : null;
+    if (dbuf) dbuf.fill(0);
     shadowBuf = buf;
     shadowDbuf = dbuf;
     /* A WINDOW IS WALKED FIELD BY FIELD. All its colliders were asked for in one go
@@ -195,6 +196,14 @@
       buf: buf, dbuf: dbuf, doors: [], n: w, oX: centreX - reach, oZ: centreZ - reach,
       cx: centreX, cz: centreZ, half: reach, G: G, i: 0, row: -1, ms: 0,
     };
+  }
+
+  // door di's cells go in here: one byte a cell up to 255 doors in the window, two past that
+  function doorLayer(J, di) {
+    let d = J.dbuf;
+    if (!d) d = J.dbuf = di > 255 ? new Uint16Array(J.n * J.n) : new Uint8Array(J.n * J.n);
+    else if (di > 255 && d.BYTES_PER_ELEMENT === 1) d = J.dbuf = new Uint16Array(d);
+    return d;
   }
 
   /* A DOORWAY IS A LANE. Walls are grown by BODY_R so a free cell fits a
@@ -211,7 +220,7 @@
   function carveDoorways(J) {
     const B = CBZ.bodyDoors;
     if (!B || !B.near) return;
-    const N = J.n, buf = J.buf, dbuf = J.dbuf;
+    const N = J.n, buf = J.buf;
     B.near(J.cx, J.cz, J.half + 2, _dw);
     for (let q = 0; q < _dw.length; q++) {
       const c = _dw[q];
@@ -222,6 +231,7 @@
       const deep = (alongX ? d : w) / 2 + BODY_R + STEP;
       let di = J.doors.indexOf(c) + 1;
       if (!di) { if (J.doors.length >= 65535) continue; di = J.doors.push(c); }
+      const dbuf = doorLayer(J, di);
       const x0 = Math.max(0, ((mx - (alongX ? half : deep) - J.oX) / STEP) | 0), x1 = Math.min(N - 1, ((mx + (alongX ? half : deep) - J.oX) / STEP) | 0);
       const z0 = Math.max(0, ((mz - (alongX ? deep : half) - J.oZ) / STEP) | 0), z1 = Math.min(N - 1, ((mz + (alongX ? deep : half) - J.oZ) / STEP) | 0);
       for (let k = z0; k <= z1; k++) for (let j = x0; j <= x1; j++) {
@@ -270,9 +280,10 @@
     if (x1 >= N) x1 = N - 1; if (z1 >= N) z1 = N - 1;
     if (c._bd && J.doors.length < 65535) {
       const di = J.doors.indexOf(c) + 1 || J.doors.push(c);      // (it may stand in two fields)
+      const dbuf = doorLayer(J, di);
       for (let k = z0; k <= z1; k++) {
         const row = k * N;
-        for (let j = x0; j <= x1; j++) J.dbuf[row + j] = di;
+        for (let j = x0; j <= x1; j++) dbuf[row + j] = di;
       }
       return;
     }
@@ -491,7 +502,7 @@
       const row = k * N;
       for (let j = 0; j < N; j++) {
         const id = row + j;
-        if (g[id] || dg[id]) { L[id] = 0; continue; }
+        if (g[id] || (dg && dg[id])) { L[id] = 0; continue; }
         const w = j ? L[id - 1] : 0, u = k ? L[id - N] : 0;
         if (w) {
           L[id] = w;
@@ -509,7 +520,7 @@
     const joins = J.doors.map(() => []);
     const add = (d, v) => { const q = joins[d - 1]; if (q && q.indexOf(v) < 0) q.push(v); };
     for (let k = 0; k < N; k++) for (let j = 0, id = k * N; j < N; j++, id++) {
-      const d = dg[id];
+      const d = dg ? dg[id] : 0;
       if (!d || g[id]) continue;
       for (let e = 0; e < 4; e++) {
         const o = e === 0 ? (j ? id - 1 : -1) : e === 1 ? (j + 1 < N ? id + 1 : -1) : e === 2 ? id - N : id + N;
