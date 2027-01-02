@@ -168,13 +168,13 @@
   CBZ.cityRoll = function (o) {
     o.cause = normCause(o.cause, null); const r = rollFor(o);
     r.t1 = secs(); if (r.x == null && o.x != null) { r.x = o.x; r.z = o.z; }
-    if (o.byPlayer) r.byPlayer = true; if (o.by && o.by !== "You") r.by = o.by; if (o.place && !r.place) r.place = o.place;
+    if (o.byPlayer) { r.byPlayer = true; if (!o.mass && CBZ.presidency?.seat?.()) r.president = true; } if (o.by && o.by !== "You") r.by = o.by; if (o.place && !r.place) r.place = o.place;
     if (o.mass) { r.crowds[o.mass.id] = o.mass; o.names = o.mass.names; } else if (o.street) r.street++; else r.n += o.n == null ? 1 : o.n;
     for (const q of o.names || []) if (q && q.name && !(o.mass && r.names.some(function (w) { return w.name === q.name; }))) { r.names.push({ name: q.name, rank: q.rank | 0 }); if (r.names.length > 60) { r.names.sort(function (a, b) { return b.rank - a.rank; }); r.names.length = 40; } }
     return r;
   };
   // (a walker with a body is one of those the crowd store found out in the street: he counts once)
-  function counted(r) { let dead = r.n, hurt = 0, spare = 0, top = null; for (const k in r.crowds) { const M = r.crowds[k]; dead += M.dead | 0; hurt += M.hurt | 0; spare += M.spare | 0; if (!top || (M.dead | 0) > (top.dead | 0)) top = M; } return { dead: dead + Math.max(0, r.street - spare), hurt: hurt, top: top }; }
+  function counted(r) { let dead = r.n, rows = 0, hurt = 0, spare = 0, top = null; for (const k in r.crowds) { const M = r.crowds[k]; dead += M.dead | 0; rows += M.dead | 0; hurt += M.hurt | 0; spare += M.spare | 0; if (!top || (M.dead | 0) > (top.dead | 0)) top = M; } return { dead: dead + Math.max(0, r.street - spare), hurt: hurt, rows: rows, top: top }; }
   const commas = function (n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); };      // (toLocaleString loads a language the first time: a spike in the very frame)
   function listing(names, total) {
     const L = names.slice().sort(function (a, b) { return b.rank - a.rank; }).map(function (q) { return q.name; });
@@ -187,7 +187,7 @@
     r.said = c.dead; r.hurtSaid = c.hurt; r.words++;
     const by = r.byPlayer ? "You" : r.by || null;
     if (c.dead === 1 && !c.top && r.names.length) { log(who, r.cause, { by: by, roll: r.id, x: r.x, z: r.z }); r.one = true; return; }
-    const N = CBZ.news, M = Object.assign({ family: r.f === "nuke" ? "nuke" : r.f, cause: r.cause, crowd: null, by: null }, c.top || {}, { id: r.id, dead: c.dead, hurt: c.hurt, byPlayer: r.byPlayer, names: r.names.length ? who : "" });
+    const N = CBZ.news, M = Object.assign({ family: r.f === "nuke" ? "nuke" : r.f, cause: r.cause, crowd: null, by: null }, c.top || {}, { id: r.id, dead: c.dead, hurt: c.hurt, byPlayer: r.byPlayer, rows: c.rows, names: r.names.length ? who : "" }); if (r.president) M.president = true;
     if (!M.place) M.place = r.place || (N && N.where && r.x != null ? N.where(r.x, r.z) : null); if (M.x == null) { M.x = r.x; M.z = r.z; }
     const a = CBZ.cityRecentDeaths; for (let i = a.length - 1; i >= 0; i--) if (a[i].roll === r.id) a.splice(i, 1);
     log(who, r.cause, { by: by, n: Math.max(0, fresh), mass: M, roll: r.id });
