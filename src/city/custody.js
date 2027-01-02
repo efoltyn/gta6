@@ -1881,6 +1881,7 @@
 
   CBZ.custody = {
     walk: goTo,                         // every hunter's walk: round the wall, not into it
+    next: navNext,                      // (the next corner of it, for whoever steps the body himself: rescue.js)
     take: take, cancel: cancel, jobOf: jobOf, holds: holds, blocked: blocked, intake: intake,
     cuffed: function (t) { const j = jobOf(t); return !!(j && j.cuffed); },
     jobs: function () { return JOBS.map(function (j) { return { id: j.id, name: j.t && j.t.name, phase: j.phase, cuffed: j.cuffed, departed: !!j.departed, car: !!j.car, unit: j.unit ? j.unit.state : null, by: j.by, verb: j.verb, held: !!j.held, holder: (lead(j) || {}).name || (j.held ? "player" : null), dispatched: !!j.dispatched, playerHands: !!j.playerHands }; }); },

@@ -1148,10 +1148,12 @@
   function headHome(R, panic) {
     const site = mansion(); if (!site) return;
     if (panic) R.panic = true;
-    const T = buildTrip({ x: site.gate.x, z: site.gate.z });
+    // (he is bleeding on the back seat: to the hospital, not home. city/rescue.js carries him in)
+    const H = panic && !R.npc && CBZ.cityRescue && CBZ.cityRescue.bound ? CBZ.cityRescue.bound() : null;
+    const T = (H && buildTrip({ x: H.x, z: H.z })) || buildTrip({ x: site.gate.x, z: site.gate.z });
     if (!T) return;
     adoptTrip(T);
-    R.home = true; R.route = T.P.poly.map(function (p) { return { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 }; });
+    R.home = !H; R.route = T.P.poly.map(function (p) { return { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 }; });
     R.phase = panic ? "evac" : "drive";
     MC.phase = "drive"; MC.stopT = 0;
     if (MC.adv && carLive(MC.adv.car)) { MC.strays.push(MC.adv.car); if (MC.adv.driver) MC.dismiss.push({ p: MC.adv.driver, car: MC.adv.car }); MC.adv = null; }

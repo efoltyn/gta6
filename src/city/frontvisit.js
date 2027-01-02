@@ -40,16 +40,8 @@
   // (an airframe that cannot turn its own rotor flies as a stand-in with no record of its own: then it is the one he got into on the pad)
   function aboard() { const c = flying(); if (!c || !V || !V.rec) return null; if (c.sourceRec !== V.rec && c !== V.craft && !(V.phase === "stand" && V.pad && d2(c.pos, V.pad) < 14)) return null; V.craft = c; return c; }
 
-  // ---- a place to come down: flat, dry, open, off the road -----------------------------------
-  const _q = [];
-  function open(x, z) {
-    const y = floor(x, z); let lo = y, hi = y;
-    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, px = x + Math.sin(a) * 9, pz = z + Math.cos(a) * 9, h = floor(px, pz); lo = Math.min(lo, h); hi = Math.max(hi, h); if (CBZ.cityWaterAt && safe(function () { return CBZ.cityWaterAt(px, pz); }, false)) return false; }
-    if (hi - lo > 2.2) return false;
-    if (CBZ.roadSegmentAt && CBZ.roadSegmentAt(x, z, 10)) return false;
-    if (CBZ.queryCollidersNear) { _q.length = 0; const a = safe(function () { return CBZ.queryCollidersNear(x, z, 11, _q); }, _q); for (let i = 0; i < a.length; i++) if (a[i].y1 == null || a[i].y1 > y + 0.5) return false; }
-    return !(CBZ.airspace && CBZ.airspace.topNear && safe(function () { return CBZ.airspace.topNear(x, z, 12); }, 0) > hi + 4);
-  }
+  // ---- a place to come down: flat, dry, open, off the road (playeraircraft.js) ----------------
+  function open(x, z) { return !!(CBZ.airLandable && safe(function () { return CBZ.airLandable(x, z); }, false)); }
   function site(w, of, holds) {
     const F = FL(), id = of || me(); if (!F || !F.placeOf || !w) return null;
     // our men stand at their start line, or in their holes nearer the front (frontline.js)
