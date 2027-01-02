@@ -155,8 +155,8 @@
   //  exactly on the deck by construction and cannot float.
   //
   //  Built lazily, once per aircraft, parented to the door group so it rides
-  //  every heading and taxi movement for free. Deploys by rotating about its
-  //  top hinge, exactly the way a real integrated airstair unfolds.
+  //  every heading and taxi movement for free. Deploys by running out of
+  //  the sill and swinging down about it (poseStair).
   // ======================================================================
   function buildStair(grp, spec) {
     if (!window.THREE || !grp) return null;
@@ -238,12 +238,14 @@
     stairParent.add(g);
     return g;
   }
-  // t 0 = stowed flush against the hull, 1 = fully deployed on the apron
+  // t 0 = folded away in the sill, 1 = fully deployed on the apron. It runs out of the sill, level, and then swings down about it
+  // (it was there all at once at its whole length, and stood up and out from the hull)
   function poseStair(g, t) {
     if (!g) return;
+    const S = g.userData.stair, k = Math.max(0.02, Math.min(1, t / 0.45));
     g.visible = t > 0.001;
-    // swings down about the sill hinge; stowed it lies flat up the fuselage
-    g.rotation.x = (1 - t) * 1.32;
+    g.scale.set(1, k, k);
+    g.rotation.x = Math.atan2(S.drop, S.run) * Math.min(1, (1 - t) / 0.55);
   }
   // an airliner at a stand without a bridge stands on its own stair, however far it is down (systems/airline.js)
   CBZ.aircraftStair = function (rec, t) {

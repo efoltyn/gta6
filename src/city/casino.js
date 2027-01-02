@@ -1269,6 +1269,16 @@
     if (CBZ.isMobileDevice && b && b.d > 28) dz = Math.max(0, dz - (b.d - 28) / 2);
     return dx * dx + dz * dz;
   }
+  // the hall behind a street door at x, z: 1 it is furnished, 0 not yet, -1 that is no casino's door (city/fitout.js roomAtDoor: till
+  // then the glass of its door is dark, as every shop's is)
+  CBZ.casinoHall = function (x, z) {
+    for (const list of [LOTS, PENDING_LAY]) for (const lot of list) {
+      const b = lot && lot.building; if (!b || !(b.w > 0) || lot._gamePkg) continue;
+      if (Math.abs(x - (b.ox != null ? b.ox : lot.cx)) > b.w / 2 + 1 || Math.abs(z - (b.oz != null ? b.oz : lot.cz)) > b.d / 2 + 1) continue;
+      const L = lot._casinoLay; return L && (L.group || L.failed) ? 1 : 0;
+    }
+    return -1;
+  };
   if (CBZ.onUpdate) CBZ.onUpdate(38.7, function () {
     const P = CBZ.player, g = CBZ.game;
     if (!P || !P.pos || !g || g.mode !== "city") return;

@@ -169,6 +169,7 @@
   function stGroup(st) {
     const root = CBZ.scene;
     if (st.grp && st.grp.parent === root) return st.grp;
+    if (st.left) { st.left.job.off(); stGone(st.left); st.left = null; }      // (back at a table he had left: what is laid now lies where that lay)
     st.grp = new THREE.Group(); st.grp.name = "casino-play";
     st.grp.position.set(st.x, st.y, st.z); st.grp.rotation.y = st.yaw;
     st.cards = new THREE.Group(); st.chips = new THREE.Group(); st.rack = new THREE.Group();
@@ -181,7 +182,17 @@
     if (!grp) return;
     while (grp.children.length) { const m = grp.children[0]; grp.remove(m); if (m.material && m.material._own) m.material.dispose(); }
   }
+  function stGone(q) { empty(q.cards); empty(q.chips); empty(q.rack); if (q.grp.parent) q.grp.parent.remove(q.grp); }
+  // he has left the table: his chips and the cards lie there until nobody sees them go
+  function stLeave(st) {
+    if (!st.grp || st.kind === "sl" || !CBZ.unseen) { stDrop(st); return; }
+    const q = { grp: st.grp, cards: st.cards, chips: st.chips, rack: st.rack, job: null };
+    st.grp = st.cards = st.chips = st.rack = st.dolly = st.face = null;
+    q.job = CBZ.unseen({ x: st.x, z: st.z, y: st.y + 0.8, r: 1.3, h: 0.3 }, function () { stGone(q); if (st.left === q) st.left = null; });
+    if (!q.job.done) st.left = q;
+  }
   function stDrop(st) {
+    if (st.left) { st.left.job.off(); stGone(st.left); st.left = null; }
     if (!st.grp) return;
     empty(st.cards); empty(st.chips); empty(st.rack);
     if (st.face) { st.face.tex.dispose(); st.face.m.material.dispose(); st.face.m.geometry.dispose(); }
@@ -670,14 +681,15 @@
     const g = CBZ.game, P = CBZ.player;
     if (!g || g.mode !== "city" || !P || !P.pos) { if (liveSt) { stDrop(liveSt); liveSt = null; } return; }
     wire();
+    if (SLIDES.length) slides(dt);
     tickT -= dt; if (tickT > 0) return;
     tickT = 0.3;
     giveCastVerbs();
     const at = P.driving ? null : stationAt(P.pos.x, P.pos.z, P.pos.y);
     if (at && at !== liveSt) {
       const busy = liveSt && ((BJ.st === liveSt && !bjIdle()) || (RL.st === liveSt && (RL.spinning || rlStake() > 0)) || (SL.st === liveSt && SL.spinning));
-      if (liveSt && !busy) { if (BJ.st === liveSt) { BJ.phase = "bet"; BJ.st = null; } stDrop(liveSt); liveSt = null; }
-      if (!liveSt) { liveSt = at; stGroup(at); if (at.kind === "sl") slotFace(at); else { rack(at); giveDealerVerbs(at); } }
+      if (liveSt && !busy) { if (BJ.st === liveSt) { BJ.phase = "bet"; BJ.st = null; } stLeave(liveSt); liveSt = null; }
+      if (!liveSt) { const back = !!at.left; liveSt = at; stGroup(at); if (at.kind === "sl") slotFace(at); else { rack(at); if (!back) rackDown(at, P.pos); giveDealerVerbs(at); } }
     } else if (at && at === liveSt && at.kind !== "sl") {
       giveDealerVerbs(at);
     } else if (!at && liveSt) {
@@ -687,7 +699,7 @@
         // bets left on a wheel you walked away from come back to your stack
         if (RL.st === liveSt && rlStake() > 0) { bag().chips += rlStake(); RL.bets = {}; save(); }
         if (BJ.st === liveSt) { BJ.phase = "bet"; BJ.st = null; }
-        stDrop(liveSt); liveSt = null;
+        stLeave(liveSt); liveSt = null;
       }
     }
   });
@@ -827,7 +839,8 @@
     const idx = hi === "D" ? BJ.dealer.length - 1 : BJ.hands[hi].cards.length - 1;
     m.position.set((hi === 1 ? 0.36 : 0) + 0.1 - idx * 0.05, FELT_Y + idx * 0.0008, hi === "D" ? -0.2 : 0.2 + idx * 0.018);
     m.visible = false;
-    setTimeout(() => { m.visible = true; if (CBZ.sfx) { try { CBZ.sfx("pickup"); } catch (e) {} } }, delayMs || 0);
+    const at = m.position.clone();
+    setTimeout(() => { m.visible = true; slide(m, MOUTH, at, 0.24, 0.03); if (CBZ.sfx) { try { CBZ.sfx("pickup"); } catch (e) {} } }, delayMs || 0);
     if (hi === "D") BJ.dealerMeshes.push(m); else BJ.hands[hi].meshes.push(m);
     st.cards.add(m);
   }
@@ -838,6 +851,22 @@
   function splitCard(st) {
     const m = BJ.hands[0].meshes.pop();
     if (m) { BJ.hands[1].meshes.push(m); m.position.set(0.36 + 0.1, FELT_Y, 0.2); }
+  }
+  // a card out of the shoe, a stack out of his hand: from a to b in t seconds, over the felt by so much on the way
+  const SLIDES = [], MOUTH = new THREE.Vector3(0.42, 0.8, -0.17);
+  function slide(m, a, b, t, over) { m.position.copy(a); SLIDES.push({ m: m, a: a.clone(), b: b.clone(), t: 0, d: t, over: over }); }
+  function slides(dt) {
+    for (let i = SLIDES.length - 1; i >= 0; i--) {
+      const q = SLIDES[i]; q.t += Math.min(dt, 0.05);
+      const u = Math.min(1, q.t / q.d), e = u * (2 - u);
+      q.m.position.lerpVectors(q.a, q.b, e); q.m.position.y += Math.sin(Math.PI * u) * q.over;
+      if (u >= 1) { q.m.position.copy(q.b); SLIDES.splice(i, 1); }
+    }
+  }
+  // his stack, put down from where his hands are
+  function rackDown(st, p) {
+    const c = Math.cos(st.yaw), s = Math.sin(st.yaw), dx = p.x - st.x, dz = p.z - st.z, at = st.rack.children[0]; if (!at) return;
+    slide(st.rack, new THREE.Vector3(dx * c - dz * s - at.position.x, 1.02 - at.position.y, dx * s + dz * c - at.position.z), new THREE.Vector3(), 0.5, 0.06);
   }
   // stacks of chips by denomination, a column apiece, starting at (x, z)
   function stack(grp, amount, x, y, z, dx, maxEach) {
