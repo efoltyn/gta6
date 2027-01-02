@@ -4400,7 +4400,7 @@
     const L = m.line;
     return {
       id: m.id, cause: m.cause, name: m.name, warm: m.warm, uniformed: m.nUni | 0, rows: m.rows | 0, files: m.files | 0, kind: m.kind, side: m.side, stage: m.stage, size: m.size, agents: crowd, police: police, fleeing: flee, inside: inside,
-      centroid: { x: m.centroid.x, z: m.centroid.z }, head: { x: m.head.x, z: m.head.z }, anger: +m.anger.toFixed(2),
+      low: m.low, face: m.face, rad: m.rad, centroid: { x: m.centroid.x, z: m.centroid.z }, head: { x: m.head.x, z: m.head.z }, anger: +m.anger.toFixed(2),
       pressure: +m.pressure.toFixed(1), line: L ? { kind: L.kind, broken: L.broken, strength: +L.strength.toFixed(1), breakAt: +L.breakAt.toFixed(1), officers: L.officers.length } : null,
       total: m.total, foe: m.clash ? foeOf(m).id : null, fighting: !!(m.clash && m.clash.on), apart: !!(m.clash && keptApart(m.clash)), felled: m.felled | 0, mood: MOOD[m.mood], cleared: !!m.cleared, hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), fatigue: +(m.fatigue || 0).toFixed(2), contacts: Math.round(m.frontContacts), top: m.top,
       place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, slainBy: m.slainBy || null, hurt: m.hurt | 0, copsDown: m.copsDown | 0, copsDead: m.copsDead | 0, arms: m.arms | 0, taken: m.taken | 0, shields: m.sheets | 0, clubbed: m.clubs | 0, odds: +(m.odds || 0).toFixed(2), siege: !!m.siege, few: m.clash && m.clash.wall ? +(m.clash.many || 0).toFixed(2) : null, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
