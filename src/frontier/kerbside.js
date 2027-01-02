@@ -224,7 +224,7 @@
     const d = [5.2, 3.8, 1.9].find(free); if (!d) return;
     // (along the wall as the shell's own back face counts it is the other way about: the door is found by the shell's side of it)
     const L = C.flatCourt({ w: lotHalf * 2 - 1, d, door: 0, h: q.h, lite: q.lite }), at = (t, a) => q.at(t, lotDeep + a), g = C.flatCourt.geometry(L.filter((p) => Math.abs(p.t) > 1.6 || p.a > 3), at, 0, Math.atan2(-nx, -nz));
-    if (g) { g.userData.tint = g.attributes.color.array; K.put("vc", g); }
+    if (g) { g.userData.tint = g.attributes.color.array; g.userData.spent = 2; K.put("vc", g); }      // (spent: nobody else holds its lists, dress.js joined gives them back)
     for (const p of L) { const m = at(p.t, p.a); if (p.s && Math.abs(p.t) > 1.6) { const a = nx ? p.s[1] : p.s[0], b = nx ? p.s[0] : p.s[1]; K.solid(m[0] - a, m[0] + a, m[1] - b, m[1] + b, 0, p.s[2]); } out.push({ x: q.x0 + m[0], z: q.z0 + m[1], r: p.s ? 0.8 : 2.6 }); }
   }
 

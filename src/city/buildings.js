@@ -299,6 +299,12 @@
   function paneShow(gp, show) {
     if (!gp.pool) return;
     const night = glassNightOn && gp.lit;
+    /* A PANE OF A GROUP'S OWN POOL (_localM false: CBZ.addBreakableGlass) lies in its group's frame, and its slot holds that
+       matrix until the pane is first hidden: only then is a copy taken (a Matrix4 for each was kept from birth). */
+    if (gp._localM === false) {
+      if (show && !night) return;
+      gp.pool.getMatrixAt(gp.inst, gp._localM = new THREE.Matrix4());
+    }
     gp.pool.setMatrixAt(gp.inst, (show && !night) ? paneMatrix(gp) : _zeroM);
     gp.pool.instanceMatrix.needsUpdate = true;
     if (gp.litPool) {
@@ -2381,18 +2387,17 @@
     const mat = o.mat || (o.view && CBZ.cityViewGlassMat ? CBZ.cityViewGlassMat() : glassMat());
     const P = breakableGlassPoolFor(group, mat, worldSector, needExtra || 1);
     const idx = P.recs.length;
-    const localM = new THREE.Matrix4();
     _pPos.set(lx, ly, lz);
     _pScl.set(pw, ph, pd);
     if (o.localYaw || o.localRx) {
       _pEul.set(o.localRx || 0, o.localYaw || 0, 0, "YXZ");
       _pQ.setFromEuler(_pEul);
-      localM.compose(_pPos, _pQ, _pScl);
+      _pM.compose(_pPos, _pQ, _pScl);
       _pQ.identity();
     } else {
-      localM.compose(_pPos, _pQ, _pScl);
+      _pM.compose(_pPos, _pQ, _pScl);
     }
-    P.im.setMatrixAt(idx, localM);
+    P.im.setMatrixAt(idx, _pM);
     P.im.count = idx + 1;
     P.im.instanceMatrix.needsUpdate = true;
     const hs = Math.hypot(pw, ph, pd) * 0.5;
@@ -2404,17 +2409,16 @@
     bs.center.set((P.minX + P.maxX) * 0.5, (P.minY + P.maxY) * 0.5, (P.minZ + P.maxZ) * 0.5);
     bs.radius = Math.hypot(P.maxX - P.minX, P.maxY - P.minY, P.maxZ - P.minZ) * 0.5 + P.maxS + 0.5;
 
-    const rec = {
-      mesh: null, pool: P.im, inst: idx, litPool: null, litId: -1, lit: false,
-      tint: 0, kind: o.view ? "view" : "clear", frontageRole: o.role || "",
-      glassStyle: o.laminated ? "laminated" : (o.tempered ? "tempered" : (o.view ? "tempered" : "plate")),
-      hp: o.laminated ? 3 : 1,
-      maxHp: o.laminated ? 3 : 1,
-      win: null, _grp: group, _localM: localM,
-      x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
-      yaw: yaw, rx: o.localRx || 0, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
-      shattered: false, col: null,
-    };
+    // (a Pane like every other: what says the same as on the class is not written again)
+    const rec = new Pane(wx, wy, wz, pw / 2, ph / 2, pd / 2);
+    rec.pool = P.im; rec.inst = idx; rec._grp = group; rec._localM = false;
+    if (o.view) rec.kind = "view";
+    if (o.role) rec.frontageRole = o.role;
+    const style = o.laminated ? "laminated" : (o.tempered || o.view ? "tempered" : "plate");
+    if (style !== "plate") rec.glassStyle = style;
+    if (o.laminated) rec.hp = rec.maxHp = 3;
+    if (yaw) { rec.yaw = yaw; rec.yc = Math.cos(yaw); rec.ys = Math.sin(yaw); }
+    if (o.localRx) rec.rx = o.localRx;
     if (o.solid) {
       const m = glassRefOf(group);
       rec.proxy = m;
@@ -5785,14 +5789,34 @@
   }
   /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
      (hw, hd: the walls' outer planes, up to the roof at top), the underside of what stands on the ground. About half. */
+  /* Written straight into a scratch and cut to length. As growing plain lists, with five small arrays a face, this was
+     ~130 MB of garbage in one stretch of the tour, among which the lasting records were born. The scratch holds one face
+     per box side of the largest call so far. */
+  let _lbP = null, _lbN = null, _lbU = null, _lbI = null;
   function leanBoxGeometry(boxes, n, hw, hd, top) {
-    const P = [], N = [], U = [], I = [], near = 0.06;
+    const near = 0.06;
+    if (!_lbP || _lbP.length < n * 72) { const c = Math.max(256, n) * 6; _lbP = new Float32Array(c * 12); _lbN = new Int8Array(c * 12); _lbU = new Float32Array(c * 8); _lbI = new Uint32Array(c * 6); }
+    const P = _lbP, N = _lbN, U = _lbU, I = _lbI;
+    let f = 0;                                                                     // faces written
+    const corner = function (o, i, ax, sg, x, y, z) {
+      P[o] = x; P[o + 1] = y; P[o + 2] = z;
+      N[o] = ax === 0 ? 127 * sg : 0; N[o + 1] = ax === 1 ? 127 * sg : 0; N[o + 2] = ax === 2 ? 127 * sg : 0;
+      const u = f * 8 + i * 2; U[u] = i === 1 || i === 2 ? 1 : 0; U[u + 1] = i > 1 ? 1 : 0;
+    };
     const face = function (ax, sg, x0, x1, y0, y1, z0, z1) {
-      const o = P.length / 3, q = ax === 0 ? [[sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0]]
-        : ax === 1 ? [[x0, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1], [x0, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1]]
-          : [[sg > 0 ? x0 : x1, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0], [sg > 0 ? x0 : x1, y1, sg > 0 ? z1 : z0]];
-      for (let i = 0; i < 4; i++) { P.push(q[i][0], q[i][1], q[i][2]); N.push(ax === 0 ? 127 * sg : 0, ax === 1 ? 127 * sg : 0, ax === 2 ? 127 * sg : 0); U.push(i === 1 || i === 2 ? 1 : 0, i > 1 ? 1 : 0); }
-      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      const p = f * 12, v = f * 4, j = f * 6;
+      if (ax === 0) {
+        const x = sg > 0 ? x1 : x0, za = sg > 0 ? z1 : z0, zb = sg > 0 ? z0 : z1;
+        corner(p, 0, ax, sg, x, y0, za); corner(p + 3, 1, ax, sg, x, y0, zb); corner(p + 6, 2, ax, sg, x, y1, zb); corner(p + 9, 3, ax, sg, x, y1, za);
+      } else if (ax === 1) {
+        const y = sg > 0 ? y1 : y0, za = sg > 0 ? z1 : z0, zb = sg > 0 ? z0 : z1;
+        corner(p, 0, ax, sg, x0, y, za); corner(p + 3, 1, ax, sg, x1, y, za); corner(p + 6, 2, ax, sg, x1, y, zb); corner(p + 9, 3, ax, sg, x0, y, zb);
+      } else {
+        const xa = sg > 0 ? x0 : x1, xb = sg > 0 ? x1 : x0, za = sg > 0 ? z1 : z0;
+        corner(p, 0, ax, sg, xa, y0, za); corner(p + 3, 1, ax, sg, xb, y0, za); corner(p + 6, 2, ax, sg, xb, y1, za); corner(p + 9, 3, ax, sg, xa, y1, za);
+      }
+      I[j] = v; I[j + 1] = v + 1; I[j + 2] = v + 2; I[j + 3] = v; I[j + 4] = v + 2; I[j + 5] = v + 3;
+      f++;
     };
     for (let b = 0; b < n; b++) {
       const k = b * 6, w = boxes[k + 3], h = boxes[k + 4], d = boxes[k + 5];
@@ -5802,10 +5826,12 @@
       if (w >= e && d >= e) { if (!(on && y0 > 1.8 && Math.min(w, d) < 0.16)) face(1, 1, x0, x1, y0, y1, z0, z1); if (y0 > 0.05) face(1, -1, x0, x1, y0, y1, z0, z1); }
       if (w >= e && h >= e) { if (!(on && z1 < 0 && z1 > -hd - near)) face(2, 1, x0, x1, y0, y1, z0, z1); if (!(on && z0 > 0 && z0 < hd + near)) face(2, -1, x0, x1, y0, y1, z0, z1); }
     }
-    if (!I.length) return null;
+    if (!f) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(N), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
-    g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); g.computeBoundingSphere();
+    g.setAttribute("position", new THREE.BufferAttribute(P.slice(0, f * 12), 3)); g.setAttribute("normal", new THREE.BufferAttribute(N.slice(0, f * 12), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(U.slice(0, f * 8), 2));
+    const ix = I.subarray(0, f * 6);
+    g.setIndex(new THREE.BufferAttribute(f * 4 > 65535 ? ix.slice() : new Uint16Array(ix), 1)); g.computeBoundingSphere();
+    if (_lbP.length > 73728) _lbP = _lbN = _lbU = _lbI = null;      // (a tower's thousand boards: that much is not kept)
     return g;
   }
   function mergedBoxGeometry(boxes, n) {

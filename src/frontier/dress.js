@@ -39,6 +39,9 @@
      each corner of it is six triangles'), and the normals are a byte each. Every corner goes straight from its piece to where
      it stays, and a piece is let go of as soon as it has been read: a place laid out whole first, a corner to every triangle,
      was forty megabytes for two seconds beside the few that were kept of it. */
+  /* GIVEN BACK AT ONCE, not at the next collection: a town's street was 24 MB of copies and as much again of outgrown
+     working lists, all standing at the town's highest point. Only for arrays that nobody holds but here. */
+  const free=a=>{if(a.byteLength>4096&&a.buffer.transfer)a.buffer.transfer(0);};
   function* joined(L,n,total,tired){
     const P=C.airfieldParts,at=new Uint32Array(total);let m=0,cap=8192,size=32768,o=0;
     let p2=new Float32Array(cap*3),bits=new Uint32Array(p2.buffer),n2=new Int8Array(cap*3),c2=new Uint8Array(cap*3),table=new Int32Array(size).fill(-1);
@@ -56,17 +59,19 @@
         let h=hash(x,y,z,u,w,t,r,e,l)&(size-1),j;
         for(;(j=table[h])>=0;h=(h+1)&(size-1)){const d=j*3;if(bits[d]===x&&bits[d+1]===y&&bits[d+2]===z&&n2[d]===u&&n2[d+1]===w&&n2[d+2]===t&&c2[d]===r&&c2[d+1]===e&&c2[d+2]===l)break;}
         if(j<0){
-          if(m===cap){cap=Math.ceil(cap*1.5);const A=new Float32Array(cap*3),B=new Int8Array(cap*3),D=new Uint8Array(cap*3);A.set(p2);B.set(n2);D.set(c2);p2=A;n2=B;c2=D;bits=new Uint32Array(p2.buffer);}
+          if(m===cap){cap=Math.ceil(cap*1.5);const A=new Float32Array(cap*3),B=new Int8Array(cap*3),D=new Uint8Array(cap*3);A.set(p2);B.set(n2);D.set(c2);free(p2);free(n2);free(c2);p2=A;n2=B;c2=D;bits=new Uint32Array(p2.buffer);}
           j=table[h]=m++;const d=j*3;bits[d]=x;bits[d+1]=y;bits[d+2]=z;n2[d]=u;n2[d+1]=w;n2[d+2]=t;c2[d]=r;c2[d+1]=e;c2[d+2]=l;
-          if(m*2>size){size*=2;table=new Int32Array(size).fill(-1);for(let b=0,c=0;b<m;b++,c+=3){let a=hash(bits[c],bits[c+1],bits[c+2],n2[c],n2[c+1],n2[c+2],c2[c],c2[c+1],c2[c+2])&(size-1);while(table[a]>=0)a=(a+1)&(size-1);table[a]=b;}}
+          if(m*2>size){size*=2;free(table);table=new Int32Array(size).fill(-1);for(let b=0,c=0;b<m;b++,c+=3){let a=hash(bits[c],bits[c+1],bits[c+2],n2[c],n2[c+1],n2[c+2],c2[c],c2[c+1],c2[c+2])&(size-1);while(table[a]>=0)a=(a+1)&(size-1);table[a]=b;}}
         }
         at[o]=j;
       }
       if(g!==g0)g.dispose();g0.dispose();
+      {const own=g0.userData.spent,A=g0.attributes;if(own){free(A.position.array);free(A.normal.array);if(own===2)free(A.color.array);}}      // (2: its colours are its own too)
     }
     const g=new THREE.BufferGeometry();
     g.setAttribute("position",new THREE.BufferAttribute(p2.slice(0,m*3),3));g.setAttribute("normal",new THREE.BufferAttribute(n2.slice(0,m*3),3,true));g.setAttribute("color",new THREE.BufferAttribute(c2.slice(0,m*3),3,true));
     g.setIndex(new THREE.BufferAttribute(m<65536?Uint16Array.from(at):at,1));      // (the longer number only where there are so many corners)
+    free(p2);free(n2);free(c2);free(table);if(m<65536)free(at);
     return g;
   }
   // a few of them, or where nothing divides a mesh: laid out one after the other

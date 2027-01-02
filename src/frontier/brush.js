@@ -82,12 +82,14 @@ transformed*=1.0-smoothstep(${(REACH*.5).toFixed(1)},${REACH.toFixed(1)},distanc
   // the pool: a piece's bushes take the places left free, and give them back
   const free=[[],[],[]],top=[0,0,0],NONE=new THREE.Matrix4().makeScale(0,0,0),R=Math.ceil(REACH/CHUNK),ring=[];
   for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++){const d=hypot(i,j);if(d<=R+.5)ring.push([i,j,d]);}ring.sort((a,b)=>a[2]-b[2]);
-  const wrote=(m,o)=>{m.instanceMatrix.addUpdateRange(o*16,16);m.instanceMatrix.needsUpdate=true;};
+  // (a pool nobody has looked at for long gathers no list of what was written, ten thousand of them in two rounds: past sixty it is sent whole, once)
+  const sent=(A,at,n)=>{if(A.updateRanges.length>60){A.clearUpdateRanges();A.addUpdateRange(0,A.count*A.itemSize);}else A.addUpdateRange(at,n);A.needsUpdate=true;};
+  const wrote=(m,o)=>sent(m.instanceMatrix,o*16,16);
   function plant(L){
     const at=[];
     for(const p of L){const k=p[4],o=free[k].length?free[k].pop():top[k]<MOST?top[k]++:-1;if(o<0)continue;const m=M[k],s=p[3];
       q.position.set(p[0],p[1]-.05,p[2]);q.rotation.set(0,p[6],0);q.scale.set(s*1.5,s,s*1.5);q.updateMatrix();m.setMatrixAt(o,q.matrix);wrote(m,o);
-      m.setColorAt(o,col.setRGB(p[5],p[5],p[5]));m.instanceColor.addUpdateRange(o*3,3);m.instanceColor.needsUpdate=true;at.push(k,o);}
+      m.setColorAt(o,col.setRGB(p[5],p[5],p[5]));sent(m.instanceColor,o*3,3);at.push(k,o);}
     return at;
   }
   function clear(at){for(let i=0;i<at.length;i+=2){const m=M[at[i]];m.setMatrixAt(at[i+1],NONE);wrote(m,at[i+1]);free[at[i]].push(at[i+1]);}}

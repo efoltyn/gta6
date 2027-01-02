@@ -627,6 +627,14 @@
   const queue = [];
   const BUDGET_MS = 1.5;
   let passRan = false;              // this world's order-68 paint has run
+  /* A TOWN NOBODY HAS SEEN KEEPS ITS PICTURES PACKED. compactSplat waits for
+     the card to have them, and a picture goes up when its town is first drawn:
+     fifteen towns' stayed open, 7.5 MB that pack into 0.1. Whoever reads
+     `image.data` (the upload, a repaint) gets them back there and then. */
+  function packSplat(st) {
+    if (st.main || (CBZ.CONFIG && CBZ.CONFIG.TEX_FREE === false)) return;
+    CBZ.packImage?.(st.S); CBZ.packImage?.(st.M);
+  }
   function enqueue(state) {
     if (queue.indexOf(state) < 0) { state.cursor = 0; state.painted = false; queue.push(state); }
   }
@@ -641,6 +649,7 @@
       st.S.needsUpdate = true; st.M.needsUpdate = true; st.upS = st.upM = false; st.painted = true;
       stats.paints++;
       queue.shift();
+      packSplat(st);
       if (performance.now() - t0 >= budget) return;
     }
   }
@@ -918,7 +927,7 @@
     // A town built INSIDE a world build (ctx.paintNow false) waits for that
     // same pass, when approach.js has laid its driveways; one built on its
     // own (a studio page) paints at once, its buildings already stand.
-    if (!CBZ.addLandmass || (!main && ctx.paintNow !== false)) paint(state);
+    if (!CBZ.addLandmass || (!main && ctx.paintNow !== false)) { paint(state); packSplat(state); }
     // A TOWN THAT ARRIVES AFTER THAT PASS (a streamed town, built when it is
     // first seen) was waiting for a pass that had already run: its square,
     // yards and lawns stayed plain concrete for good. It joins the queue.

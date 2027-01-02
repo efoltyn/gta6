@@ -1441,7 +1441,9 @@
         if (p && n && p.itemSize === 3 && n.itemSize === 3 && !p.isInterleavedBufferAttribute && !n.isInterleavedBufferAttribute && p.array instanceof Float32Array) P.push(p.array, n.array, 0, p.count, c ? i + "|" + c.getX(0) + "|" + c.getY(0) + "|" + c.getZ(0) : look);
       }
     });
-    return P.length > 5 ? yield* FO.apartSteps(P, room, tired) : 0;
+    const moved = P.length > 5 ? yield* FO.apartSteps(P, room, tired) : 0;
+    P.length = 0;                              // (a builder's closures keep this finished step, and with it every piece's corners)
+    return moved;
   };
   /* THE SAME FOR MESHES THAT STAND ON THEIR OWN, one thing each, before they are merged: every drawn mesh under `root`, or those of a list
      (o.only). A side that lies in another's plane goes out or in by its few millimetres, the mesh's place and size with it; its geometry,
@@ -1489,7 +1491,7 @@
     if (o.only) for (const m of o.only) { each(m); if (tired()) { yield; tired(true); } }
     else { const walk = [root]; while (walk.length) { const q = walk.pop(); if (q.visible === false || q !== root && q.userData && q.userData.dynamic && !q.isMesh) continue; each(q); const L = q.children; for (let i = L.length - 1; i >= 0; i--) walk.push(L[i]); if (tired()) { yield; tired(true); } } }
     if (own.length < 1 || parts.length < 10) return 0;
-    const moved = yield* FO.apartSteps(parts, !!o.room, tired); if (!moved) return 0;
+    const moved = yield* FO.apartSteps(parts, !!o.room, tired); parts.length = 0; if (!moved) { own.length = 0; return 0; }
     const seen = new Set();
     for (const q of own) {
       // how far each of its six sides went, along its own directions
@@ -1508,6 +1510,7 @@
       m.updateMatrix(); if (m.parent) m.matrixWorld.multiplyMatrices(world(m.parent, _mw), m.matrix); else m.matrixWorld.copy(m.matrix);
     }
     seen.forEach(function (m) { m.boundingSphere = m.boundingBox = null; });
+    own.length = 0;
     return moved;
   };
   // These temporary planes used to allocate 720 bytes per piece for every
@@ -1529,7 +1532,7 @@
     tired = tired || NEVER;
     const N = parts.length / 5, TURN = [], looks = new Map(), paints = new Map(), PAINT = new Int32Array(N).fill(-1), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2, FAR = MOST * 2.1;
     // every flat side of every piece: part, side (axis * 2 + 1 for its far end), turn, place, the rectangle, how thick the piece is behind it
-    let scratch = planes(N), F = scratch.faces, key = scratch.keys;
+    const lease = planes(N); let F = lease.faces;
     let M = 0, W = 0; const UP = [1, 0], zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
     /* A level face of a piece that is turned lies in one plane with those of pieces turned another way: they are filed together,
        by their boxes square to the world, their own rectangles (in the frame they are turned to) kept behind. */
@@ -1560,7 +1563,7 @@
         for (let e = 0; e < 6; e++) {
           const a = e >> 1, u = a === 0 ? 2 : 0, o = a === 2 ? 2 : 4, at = e & 1 ? b[e] : -b[e], f = M * 14; if (M === SLOTS || !(b[u + 1] - b[u] > LAP && b[o + 1] - b[o] > LAP)) continue;
           F[f] = i; F[f + 1] = e; F[f + 2] = 0; F[f + 3] = at; F[f + 4] = b[u]; F[f + 5] = b[u + 1]; F[f + 6] = b[o]; F[f + 7] = b[o + 1]; F[f + 8] = -1; F[f + 9] = q;
-          const mid = zero[e] === undefined ? (zero[e] = at) : zero[e]; if (Math.abs(at - mid) <= 1000) key[W++] = e * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
+          const mid = zero[e] === undefined ? (zero[e] = at) : zero[e]; if (Math.abs(at - mid) <= 1000) lease.keys[W++] = e * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
         }
         continue;
       }
@@ -1594,10 +1597,10 @@
         if (M === SLOTS || turn > 600) continue;                                                         // (a million sides, six hundred ways to stand: no kit has them)
         const o = M * 14; F[o] = i; F[o + 1] = q; F[o + 2] = turn; F[o + 3] = at; F[o + 4] = r[q * 4]; F[o + 5] = r[q * 4 + 1]; F[o + 6] = r[q * 4 + 2]; F[o + 7] = r[q * 4 + 3]; F[o + 8] = b[a * 2 + 1] - b[a * 2]; F[o + 9] = look; if (a === 1 && turn) square(o);
         const kind = (a === 1 ? 0 : turn * 6) + q, mid = zero[kind] === undefined ? (zero[kind] = at) : zero[kind]; if (Math.abs(at - mid) > 1000) { M++; continue; }      // (a kilometre from the first of them)
-        key[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
+        lease.keys[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
       }
     }
-    const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
+    const run = [], went = []; let moved = 0, before = -1, side = -1, K = lease.keys.subarray(0, W).sort(), fresh = null;
     /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap in one
        plane and are of two paints, one of them is cut back to where the other begins (2: trim), and where neither can be, the smaller stands a
        hair before the other (HAIR: so narrow a strip is seen from 6 m at most; out of doors it has to outlast core/batch.js, which rounds to
@@ -1719,14 +1722,18 @@
         }
       }
       went.length = 0; W = 0;
-      for (let f = 0; f < M; f++) { const A = f * 14, kind = (F[A + 1] >> 1 === 1 ? 0 : F[A + 2] * 6) + F[A + 1], mid = zero[kind], at = F[A + 3]; if (Math.abs(at - mid) <= 1000) key[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + f / SLOTS; }
+      for (let f = 0; f < M; f++) { const A = f * 14, kind = (F[A + 1] >> 1 === 1 ? 0 : F[A + 2] * 6) + F[A + 1], mid = zero[kind], at = F[A + 3]; if (Math.abs(at - mid) <= 1000) lease.keys[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + f / SLOTS; }
       if (tired()) { yield 0; tired(true); }
-      K = key.subarray(0, W).sort(); yield* sweep();
+      K = lease.keys.subarray(0, W).sort(); yield* sweep();
     }
-    const kept = planeScratch && planeScratch.deref();
-    if (scratch.cap <= 2048 && (!kept || kept.cap < scratch.cap)) planeScratch = new WeakRef(scratch);
-    // (a builder's own closures keep his finished steps: the tables go all the same, 0.7 MB for a thousand sides)
-    scratch = F = key = K = null;
+    const kept = planeScratch && planeScratch.deref(), cap = lease.cap;
+    if (cap <= 2048 && (!kept || kept.cap < cap)) planeScratch = new WeakRef({ cap, faces: F, keys: lease.keys });
+    // (one that is not kept is given back now: an arena's is 9 MB, and left to the next collection it stood through the peak)
+    else if (F.buffer.transfer) { F.buffer.transfer(0); lease.keys.buffer.transfer(0); }
+    /* (A builder's own closures keep his finished steps, and with them every plain local of theirs that was held across a pause:
+       one set to null after the last pause keeps its saved value all the same, 1.4 MB a station. So the tables hang on a thing
+       that is emptied. F and K are in the inner functions' own scope: there null is null.) */
+    F = K = lease.faces = lease.keys = null;
     return moved;
   };
 

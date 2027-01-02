@@ -52,17 +52,24 @@
   };
   // all of it as one geometry; at(t, a) -> [x, z], yaw: the turn that faces a thing out from the wall
   CBZ.flatCourt.geometry = function (L, at, y, yaw) {
-    const P = [], N = [], C = [];
+    // counted first, then written straight where it stays: three lists grown a corner at a time were five times its size in waste
+    const things = [], models = []; let size = 0;
     for (const q of L) {
       const g = CBZ.propModel && CBZ.propModel(q.name, q.o); if (!g) continue;
-      const p = g.attributes.position.array, n = g.attributes.normal.array, k = g.attributes.color.array, m = at(q.t, q.a), c = Math.cos(yaw + q.ry), s = Math.sin(yaw + q.ry);
-      for (let i = 0; i < p.length; i += 3) {
-        P.push(m[0] + p[i] * c + p[i + 2] * s, y + p[i + 1], m[1] + p[i + 2] * c - p[i] * s); N.push(n[i] * c + n[i + 2] * s, n[i + 1], n[i + 2] * c - n[i] * s); C.push(k[i], k[i + 1], k[i + 2]);
+      things.push(q); models.push(g.attributes); size += g.attributes.position.array.length;
+    }
+    if (!size) return null;
+    const P = new Float32Array(size), N = new Float32Array(size), C = new Float32Array(size);
+    for (let j = 0, w = 0; j < things.length; j++) {
+      const q = things[j], p = models[j].position.array, n = models[j].normal.array, k = models[j].color.array, m = at(q.t, q.a), c = Math.cos(yaw + q.ry), s = Math.sin(yaw + q.ry);
+      for (let i = 0; i < p.length; i += 3, w += 3) {
+        P[w] = m[0] + p[i] * c + p[i + 2] * s; P[w + 1] = y + p[i + 1]; P[w + 2] = m[1] + p[i + 2] * c - p[i] * s;
+        N[w] = n[i] * c + n[i + 2] * s; N[w + 1] = n[i + 1]; N[w + 2] = n[i + 2] * c - n[i] * s;
+        C[w] = k[i]; C[w + 1] = k[i + 1]; C[w + 2] = k[i + 2];
       }
     }
-    if (!P.length) return null;
-    const g = new window.THREE.BufferGeometry(), F32 = window.THREE.Float32BufferAttribute;
-    g.setAttribute("position", new F32(P, 3)); g.setAttribute("normal", new F32(N, 3)); g.setAttribute("color", new F32(C, 3));
+    const g = new window.THREE.BufferGeometry(), A = window.THREE.BufferAttribute;
+    g.setAttribute("position", new A(P, 3)); g.setAttribute("normal", new A(N, 3)); g.setAttribute("color", new A(C, 3));
     return g;
   };
 

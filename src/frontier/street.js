@@ -46,8 +46,8 @@
         g=new THREE.BufferGeometry();
         for(const key of ["position","normal"])g.setAttribute(key,new THREE.BufferAttribute(A[key].array.slice(),3));
         g.setAttribute("color",A.color);
-        g.userData={...m.userData};
-      }else if(!S){g=m.clone();g.userData={...m.userData};}
+        g.userData={...m.userData,spent:true};
+      }else if(!S){g=m.clone();g.userData={...m.userData,spent:true};}      // (spent: this copy's corners are nobody else's; dress.js joined gives them back)
       g.userData.tint=g.attributes.color.array;
       if(r)g.rotateY(r);
       if(a||y||b)g.translate(a||0,y||0,b||0);

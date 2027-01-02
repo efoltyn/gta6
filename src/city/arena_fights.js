@@ -2612,9 +2612,12 @@ CBZ.onUpdate(40,function(dt){
        wheel: he drove up to an island with a road on it and nothing else, and the arena came when he got out. Now it is raised
        a few milliseconds a frame from beyond the haze, driving or not; from the air a little sooner. */
     var SG=CBZ.sight?CBZ.sight():null, clear=(SG?(SG.horizonReach||SG.reach):520)+R+60;
-    if(dist>Math.min(1500,Math.max(700,clear)))return;
+    // (once begun it goes on to its end wherever he is: left half raised it held its whole worksheet, 25 MB of lists and
+    // numbers, until he came back, and for a man who only passed by that was never)
+    if(!pendingArenaBuild.begun&&dist>Math.min(1500,Math.max(700,clear)))return;
     if(CBZ.cardUp){ ensureArenaBuilt(); }
     else {
+      pendingArenaBuild.begun=true;
       var t0=performance.now(),q;
       do q=pendingArenaBuild.next(); while(!q.done&&performance.now()-t0<3);
       if(!q.done)return;

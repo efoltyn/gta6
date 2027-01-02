@@ -179,7 +179,7 @@
   /* ---- the plate builder: triangles bucketed per material slot, flat
      normals for plate, box-projected UVs, a tint per piece, grime by height */
   function Builder() { this.slots = {}; }
-  Builder.prototype.S = function (n) { return this.slots[n] || (this.slots[n] = { p: [], n: [], c: [] }); };
+  Builder.prototype.S = function (n) { return this.slots[n] || (this.slots[n] = { p: CBZ.unitKit.row(), n: CBZ.unitKit.row(), c: CBZ.unitKit.row() }); };
   Builder.prototype.col = function (t) {
     if (t == null) return [1, 1, 1];
     if (typeof t === "number" && t <= 1.5) return [t, t, t];
@@ -197,16 +197,16 @@
       if (nx * mx + ny * my + nz * mz < 0) { const t = B; B = C; C = t; nx = -nx; ny = -ny; nz = -nz; }
     }
     const s = this.S(slot), c = this.col(tint);
-    s.p.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
-    for (let i = 0; i < 3; i++) { s.n.push(nx, ny, nz); s.c.push(c[0], c[1], c[2]); }
+    s.p.push3(A[0], A[1], A[2]); s.p.push3(B[0], B[1], B[2]); s.p.push3(C[0], C[1], C[2]);
+    for (let i = 0; i < 3; i++) { s.n.push3(nx, ny, nz); s.c.push3(c[0], c[1], c[2]); }
   };
   Builder.prototype.geo = function (slot, g, m4, tint) {
     const gg = g.index ? g.toNonIndexed() : g;
     if (gg !== g) g.dispose();
     if (m4) gg.applyMatrix4(m4);
     const p = gg.attributes.position.array, n = gg.attributes.normal.array, s = this.S(slot), c = this.col(tint);
-    for (let i = 0; i < p.length; i++) { s.p.push(p[i]); s.n.push(n[i]); }
-    for (let i = 0; i < p.length / 3; i++) s.c.push(c[0], c[1], c[2]);
+    s.p.add(p); s.n.add(n);
+    for (let i = 0; i < p.length / 3; i++) s.c.push3(c[0], c[1], c[2]);
     gg.dispose();
   };
   Builder.prototype.box = function (slot, x, y, z, w, h, d, rx, ry, rz, tint) {
@@ -272,7 +272,7 @@
     for (const k of Object.keys(this.slots)) {
       yield 0;
       const s = self.slots[k];
-      const P = new Float32Array(s.p), N = new Float32Array(s.n), C = new Float32Array(s.c);
+      const P = s.p.done(), N = s.n.done(), C = s.c.done();
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
       g.setAttribute("normal", new THREE.BufferAttribute(N, 3));

@@ -42,10 +42,22 @@
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function night() { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }
   function cell(x, z) { return Math.floor(x / CELL) + "," + Math.floor(z / CELL); }
+  /* A FREED PARCEL'S SPOTS (core/citystream.js) leave with its beds: each held its bed, the bed whose it is, and that
+     the whole build it was furnished by. Built again, it files them again. */
+  const ORDER = []; let filed = 0;
+  if (CBZ.streamBusHook) CBZ.streamBusHook({
+    mark: function () { return filed; },
+    since: function (m) { const out = []; for (let i = ORDER.length - 1; i >= 0 && ORDER[i].n > m; i--) out.push(ORDER[i]); return out; },
+    drop: function (items) {
+      const dead = new Set(items);
+      for (const q of dead) { SPOTS.delete(q.k); const c = cell(q.x, q.z), L = CELLS.get(c); if (!L) continue; const i = L.indexOf(q); if (i >= 0) L.splice(i, 1); if (!L.length) CELLS.delete(c); }
+      let w = 0; for (const q of ORDER) if (!dead.has(q)) ORDER[w++] = q; ORDER.length = w;
+    },
+  });
   // (a room that is furnished again files the same place again: one record for it)
   function file(q) {
     const k = q.kind + Math.round(q.x * 10) + "," + Math.round(q.y * 5) + "," + Math.round(q.z * 10), was = SPOTS.get(k); if (was) { Object.assign(was, q); return was; }
-    SPOTS.set(k, q); const c = cell(q.x, q.z), L = CELLS.get(c); if (L) L.push(q); else CELLS.set(c, [q]); return q;
+    q.k = k; q.n = ++filed; ORDER.push(q); SPOTS.set(k, q); const c = cell(q.x, q.z), L = CELLS.get(c); if (L) L.push(q); else CELLS.set(c, [q]); return q;
   }
   CBZ.hideIn = function (x, y, z, face, len, deep, h, lot) { return file({ kind: "in", x: x, y: y, z: z, fx: Math.sin(face), fz: Math.cos(face), l: len, w: deep, h: h, lot: lot }); };
   CBZ.hideUnder = function (b) { const u = b.under; b._iopts = (b._iopts || []).filter(function (o) { return o !== option; }).concat(option); return file({ kind: "under", x: b.x, y: b.y || 0, z: b.z, fx: b.hx, fz: b.hz, l: u.l, w: u.w, h: u.h || 0.24, lot: b.lot, bed: b }); };

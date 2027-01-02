@@ -373,16 +373,17 @@
           P[k] = _p[0]; P[k + 1] = _p[1]; P[k + 2] = _p[2];
         }
       }
-      const idx = [];
+      const idx = new Uint32Array((rings - 1) * NR * 6);
       yield;
-      for (let i = 0; i < rings - 1; i++) for (let j = 0; j < NR; j++) {
+      for (let i = 0, w = 0; i < rings - 1; i++) for (let j = 0; j < NR; j++, w += 6) {
         const a = i * (NR + 1) + j, b = a + 1, c = a + NR + 1, d = c + 1;
-        if (flipped) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+        idx[w] = a; idx[w + 1] = flipped ? b : c; idx[w + 2] = flipped ? c : b;
+        idx[w + 3] = b; idx[w + 4] = flipped ? d : c; idx[w + 5] = flipped ? c : d;
       }
       yield;
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      g.setIndex(idx);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
       yield;
       g.computeVertexNormals();
       yield;
@@ -410,19 +411,19 @@
           const r = n === 1 ? mid : zone(q, (x + 0.5) / n, (y + 0.5) / n);
           if (!r) continue;
           const key = r[0] + "|" + r[1];
-          const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: [], n: [] });
+          const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: CBZ.unitKit.row(), n: CBZ.unitKit.row() });
           for (let k = 0; k < 6; k++) {
             const u = (x + (ORDER[k] & 1)) / n, w = (y + (ORDER[k] >> 1)) / n;
-            for (let c = 0; c < 3; c++) { L.p.push(mix(P, q, u, w, c)); L.n.push(mix(N, q, u, w, c)); }
+            L.p.push3(mix(P, q, u, w, 0), mix(P, q, u, w, 1), mix(P, q, u, w, 2)); L.n.push3(mix(N, q, u, w, 0), mix(N, q, u, w, 1), mix(N, q, u, w, 2));
           }
         }
       }
       const list = [];
       for (const k in out) {
         const L = out[k], gg = new THREE.BufferGeometry();
-        gg.setAttribute("position", new THREE.Float32BufferAttribute(L.p, 3));
-        gg.setAttribute("normal", new THREE.Float32BufferAttribute(L.n, 3));
-        gg.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(L.p.length / 3 * 2), 2));
+        gg.setAttribute("position", new THREE.BufferAttribute(L.p.done(), 3));
+        gg.setAttribute("normal", new THREE.BufferAttribute(L.n.done(), 3));
+        gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(L.p.length / 3 * 2), 2));
         list.push({ node: L.node, bucket: L.bucket, g: gg });
       }
       g.dispose();

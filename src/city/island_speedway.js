@@ -1056,6 +1056,9 @@
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
     STAD.group = null; STAD.track = null; STAD.venue = null; STAD.built = null;
+    // (the fans' tick stops with the bowl, so its hold on the seats must go here: the seats' functions keep all the
+    // venue was built from. The list stays: the next bowl's first tick lets them go, as before.)
+    FANS.seats = null; FANS.grid = null;
     STAD.shown = false; STAD.infieldCols = []; STAD.warm = null;
   }
   /* MAY THE BUILDING BE STOOD? One rule. Inside the build ring, and on a

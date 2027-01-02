@@ -106,7 +106,7 @@
   GP.tf = function (x, y, z, rx, ry, rz) { this.M = mul(this.M, aff(x, y, z, rx, ry, rz)); return this; };
   GP.bucket = function () {
     let b = this.b[this.key];
-    if (!b) b = this.b[this.key] = { P: [], N: [], C: [] };
+    if (!b) { const row = CBZ.unitKit.row; b = this.b[this.key] = { P: row(), N: row(), C: row() }; }
     return b;
   };
   // one triangle in LOCAL part space through matrix L; winding follows the normals
@@ -130,13 +130,13 @@
     else if (nc !== na) { x = m0 * nc[0] + m1 * nc[1] + m2 * nc[2]; y = m3 * nc[0] + m4 * nc[1] + m5 * nc[2]; z = m6 * nc[0] + m7 * nc[1] + m8 * nc[2]; l = Math.hypot(x, y, z) || 1; ncx = x / l; ncy = y / l; ncz = z / l; }
     const k = this.bucket(), col = this.col;
     if (gx * (nax + nbx + ncx) + gy * (nay + nby + ncy) + gz * (naz + nbz + ncz) < 0) {
-      k.P.push(Ax, Ay, Az, Cx, Cy, Cz, Bx, By, Bz);
-      k.N.push(nax, nay, naz, ncx, ncy, ncz, nbx, nby, nbz);
+      k.P.push3(Ax, Ay, Az); k.P.push3(Cx, Cy, Cz); k.P.push3(Bx, By, Bz);
+      k.N.push3(nax, nay, naz); k.N.push3(ncx, ncy, ncz); k.N.push3(nbx, nby, nbz);
     } else {
-      k.P.push(Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz);
-      k.N.push(nax, nay, naz, nbx, nby, nbz, ncx, ncy, ncz);
+      k.P.push3(Ax, Ay, Az); k.P.push3(Bx, By, Bz); k.P.push3(Cx, Cy, Cz);
+      k.N.push3(nax, nay, naz); k.N.push3(nbx, nby, nbz); k.N.push3(ncx, ncy, ncz);
     }
-    k.C.push(col[0], col[1], col[2], col[0], col[1], col[2], col[0], col[1], col[2]);
+    for (let i = 0; i < 3; i++) k.C.push3(col[0], col[1], col[2]);
   };
   GP.quad = function (L, a, b, c, d, n) { this.tri(L, a, b, c, n); this.tri(L, a, c, d, n); };
   // BOX centred at (x,y,z), size w h d, rotated rx ry rz (Euler XYZ)
@@ -340,9 +340,9 @@
       if (!n) continue;
       yield 0;
       const raw = o.raw && o.raw[key];
-      const P = new Float32Array(k.P); yield 0;
-      const N = new Float32Array(k.N); yield 0;
-      const C = new Float32Array(k.C), U = new Float32Array(n * 2);
+      const P = k.P.done(); yield 0;
+      const N = k.N.done(); yield 0;
+      const C = k.C.done(), U = new Float32Array(n * 2);
       for (let t = 0; t < n; t += 3) {
         if (t % 6144 === 6141) yield 0;
         const i = t * 3;

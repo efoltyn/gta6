@@ -200,6 +200,7 @@
       o += c; g.dispose();
       if (tired && tired()) { yield; tired(true); }
     }
+    list.length = 0;      // (laid: a finished generator keeps what it held across a pause, every piece of a terminal)
     const m = new THREE.BufferGeometry(), at = function (a, s) { return new THREE.BufferAttribute(a, s); };
     m.setAttribute("position", at(pos, 3)); m.setAttribute("normal", at(nor, 3)); if (uv) m.setAttribute("uv", at(uv, 2)); if (col) m.setAttribute("color", at(col, 3));
     return m;
@@ -234,6 +235,7 @@
       m.matrixAutoUpdate = false; m.updateMatrix();
       if (opts.name) m.name = opts.name;
       parent.add(m);
+      geos.length = 0;      // (merged: a finished generator still holds the list it was made from, and with it every part)
       return m;
     }
     for (const gg of geos) {
@@ -4828,7 +4830,7 @@
 
     // ================= (1) THE GROUND =================
     // one mesh carries the whole movement area and every marking
-    const PA = P.painter();
+    let PA = P.painter();
     { yield* rest();
       const own = !(axis && spec.bounds);                // its own (turned) rectangle, which its fence encloses; or the bounds it was given
       const x0 = own ? X.x0 : B.minX - ap.x, x1 = own ? X.x1 : B.maxX - ap.x, z0 = own ? X.z0 : B.minZ - ap.z, z1 = own ? X.z1 : B.maxZ - ap.z;
@@ -4840,8 +4842,8 @@
       }
       yield* P.paintField.steps(PA, ap, L); yield* rest();
       if (spec.paint) { try { spec.paint(PA, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
-      yield* rest(); const pg = yield* PA.laid(); yield* rest();
-      const m = new THREE.Mesh(pg, P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
+      yield* rest();
+      const m = new THREE.Mesh(yield* PA.laid(), P.surfaceMaterial({ rwy: [-H0, H0, 0, RW / 2], panel: 5, tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50 }));
       m.position.set(ap.x, 0.012, ap.z); m.rotation.y = yaw; m.renderOrder = -20;
       // (turned: continent.js must not carve its bounding box out of the country, and no relief comes up through it)
       if (own) { m.userData.nonRectSurface = true; if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "airfield " + ap.id, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ }); }
@@ -4855,9 +4857,10 @@
     /* THE ONE PAINT API: anything that belongs painted on this field (the airside service roads, a kerb line) is painted
        INTO its ground in local metres, never laid on top of it as a ribbon. */
     ap.paint = parts(function* (fn) {
-      if (typeof fn !== "function") return;
+      if (typeof fn !== "function" || !PA) return;
       try { fn(PA); } catch (e) { console.error("[airfield] paint", e); }
       yield* rest(); const old = ap.surface.geometry; ap.surface.geometry = yield* PA.laid(); old.dispose();
+      PA = null; ap.paint = null;      // (painted once, by city/airside.js after the build: its lists of corners are let go of)
     });
 
     // ================= (2) THE FIELD GROUP =================
@@ -4867,6 +4870,9 @@
     F.name = "airfield:" + ap.id;
     root.add(F);
     ap.group = F;
+    ap.doors = null;      // (raised again: the doors of the field that was let go of are not this one's)
+    // (let go of, core/citystream.js: raised again it registers its own. Only parked: it comes back with these)
+    const gone = function () { return CBZ.streamFreed && CBZ.streamFreed(F) ? CBZ.UNHOOK : undefined; };
 
     // a footprint chopped into axis-aligned cells (only the sliding doors'
     // collider still uses it: the door sim reads one AABB)
@@ -5226,7 +5232,7 @@
       let acc = 0;
       const watch = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
-        if (!F.parent) return;
+        if (!F.parent) return gone();
         for (const b of ap.bridges) if (b.job) { TIRED(true); if (b.job.next().done) b.job = null; break; }
         acc += dt || 0;
         if (acc < 1.0) return;
@@ -5273,7 +5279,7 @@
       const come = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!laterFleet.length) return CBZ.UNHOOK;
-        if (!F.parent) return;
+        if (!F.parent) return gone();
         if ((acc += dt || 0) < 1) return;
         acc = 0;
         const P = CBZ.player, cam = CBZ.camera;
@@ -5364,7 +5370,7 @@
       let done = false;
       CBZ.onUpdate(55.4, function () {
         if (done) return CBZ.UNHOOK;
-        if (!F.parent) return;
+        if (!F.parent) return gone();
         if (!CBZ.game || CBZ.game.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
         if (!CBZ.cityPostNpc || !CBZ.propSit || !CBZ.cityPeds) return;
         done = true;

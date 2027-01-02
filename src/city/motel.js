@@ -2627,7 +2627,8 @@
     if (slow) parkT = 2;
     const live = slow && g && g.mode === "city" && g.state === "playing";
     if (MOTEL) tend(MOTEL, live);
-    for (const e of STOOD) if (e.M && e.M.group.parent) tend(e.M, live);
+    // (one that stands is tended; one that was let go of, core/citystream.js, lets go of its meshes' arrays too)
+    for (const e of STOOD) if (e.M) { if (e.M.group.parent) tend(e.M, live); else if (e.M.own.geos.length && CBZ.streamFreed && CBZ.streamFreed(e.M.group)) e.M.own.geos.length = 0; }
     if (!live || !MATS) return;
     const nt = CBZ.litAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.litAmount));
     const full = !!(CBZ.refugees && CBZ.refugees.full());                        // (nothing left to let: the light under the name is off. city/refugees.js)

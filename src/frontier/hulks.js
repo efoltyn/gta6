@@ -37,7 +37,9 @@
     const f=l.front;return{kind:"shop",storeys:1,fh:f.fh,color:f.wall,prog:"empty",opts:Object.assign({reach:f.reach},f.opts),front:f};
   };
   // a finished thing of world/propkit.js laid into the frame's own painted mesh, in its own colours (mats: vc, plain white)
-  F.stand=(K,name,o,x,y,z,ry,rx)=>{const m=C.propModel&&C.propModel(name,o);if(!m)return;const g=m.clone();if(rx)g.rotateX(rx);if(ry)g.rotateY(ry);g.translate(x,y,z);g.userData.tint=g.attributes.color.array;K.put("vc",g);};
+  // (only where it stands is this one's own: the colours are the model's, never written to. clone() copied them for every place, and handed the model's userData on)
+  F.stood=m=>{const A=m.attributes,g=new window.THREE.BufferGeometry();for(const k of ["position","normal"])g.setAttribute(k,new window.THREE.BufferAttribute(A[k].array.slice(),3));g.setAttribute("color",new window.THREE.BufferAttribute(A.color.array,3));g.userData={...m.userData,tint:A.color.array,spent:true};return g;};      // (spent: these positions and normals are nobody else's)
+  F.stand=(K,name,o,x,y,z,ry,rx)=>{const m=C.propModel&&C.propModel(name,o);if(!m)return;const g=F.stood(m);if(rx)g.rotateX(rx);if(ry)g.rotateY(ry);g.translate(x,y,z);K.put("vc",g);};
   // a wire fence, straight along x or z: capped posts, a rail along the top, the fabric in the frame's own "chain" (mats: F.chain())
   F.chain=()=>C.baseKit.chainMat();
   F.wireFence=(K,key,x0,z0,x1,z1,h)=>{

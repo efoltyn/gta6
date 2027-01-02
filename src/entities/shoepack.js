@@ -45,7 +45,7 @@
     });
     Promise.all([sheet, fetch(DIR + "pack.bin" + V).then(function (r) { if (!r.ok) throw new Error("shoes " + r.status); return r.arrayBuffer(); })])
       .then(function (r) { TEX = r[0]; take(r[1]); if (MAT) { MAT.map = TEX; MAT.needsUpdate = true; } done(); })
-      .catch(function (e) { asked = false; if (++tries < 4) setTimeout(ask, 4000 * tries); else { console.warn("[shoepack]", e && e.message || e); gone = true; done(); } });
+      .catch(function (e) { if (++tries < 4) setTimeout(function () { asked = false; ask(); }, 4000 * tries); else { console.warn("[shoepack]", e && e.message || e); gone = true; done(); } });
   }
 
   // ------------------------------------------------------------ shapes

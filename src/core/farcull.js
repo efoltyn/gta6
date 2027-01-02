@@ -1257,7 +1257,7 @@
       try {
         const g = o.geometry;
         if (o.isInstancedMesh) {
-          const a = o.instanceMatrix && o.instanceMatrix.array, n = o.count | 0;
+          const a = o.instanceMatrix && (CBZ.held && CBZ.held.peek(o.instanceMatrix) || o.instanceMatrix.array), n = o.count | 0;
           if (a && n) {
             let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9, mnz = 1e9, mxz = -1e9, maxS = 0;
             for (let i = 0; i < n; i++) {

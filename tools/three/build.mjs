@@ -743,7 +743,7 @@ const PATCHES = [
     "\t\t\tconst _cbzBare = programCache.getProgramCacheKey( parameters ), _cbzSky = globalThis.__cbzWeather, _cbzCoat = _cbzSky !== undefined && _cbzSky.wears( material, object, _cbzBare ) === true; // CBZ\n\t\t\tconst programCacheKey = _cbzCoat === true ? _cbzBare + ',coat' : _cbzBare;\n\n\t\t\tlet programs = materialProperties.programs;\n", 1, "getProgram: does it wear the weather"],
   ["build/three.module.js",
     "\t\t\t\tmaterial.onBeforeCompile( parameters, _this );\n\n\t\t\t\tprogram = programCache.acquireProgram( parameters, programCacheKey );\n\t\t\t\tprograms.set( programCacheKey, program );\n",
-    "\t\t\t\tmaterial.onBeforeCompile( parameters, _this );\n\t\t\t\tif ( _cbzCoat === true ) _cbzSky.weave( material, parameters ); // CBZ\n\n\t\t\t\tprogram = programCache.acquireProgram( parameters, programCacheKey );\n\t\t\t\tprograms.set( programCacheKey, program );\n\t\t\t\tprogram.cbzCoat = _cbzCoat;\n", 1, "getProgram: the coat is woven in last"],
+    "\t\t\t\tmaterial.onBeforeCompile( parameters, _this );\n\t\t\t\tif ( _cbzCoat === true ) _cbzSky.weave( material, parameters ); // CBZ\n\t\t\t\tif ( material.isShaderMaterial !== true ) parameters.uniforms = _cbzShaped( parameters.uniforms ); // CBZ: after the last name is in\n\n\t\t\t\tprogram = programCache.acquireProgram( parameters, programCacheKey );\n\t\t\t\tprograms.set( programCacheKey, program );\n\t\t\t\tprogram.cbzCoat = _cbzCoat;\n", 1, "getProgram: the coat is woven in last"],
   // ---- a program still linking is not waited for (renderer.cbzDeferUnlinked) --
   // r187 links a program on the driver's own threads when the context has
   // KHR_parallel_shader_compile, but the first DRAW that uses it then asks for
@@ -1176,7 +1176,7 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL
     "\t\tgetUniforms: getUniforms,\n\t\tcbzStock: ( material ) => shaderIDs[ material.type ] !== undefined ? ShaderLib[ shaderIDs[ material.type ] ].uniforms : undefined, // CBZ\n", 1, "programCache.cbzStock"],
   ["build/three.module.js",
     "function WebGLPrograms( ",
-    "const _cbzLampNames = { ambientLightColor: true, lightProbe: true, sunLights: true, sunLightShadows: true, directionalLights: true, directionalLightShadows: true, spotLights: true, spotLightShadows: true, rectAreaLights: true, ltc_1: true, ltc_2: true, pointLights: true, pointLightShadows: true, hemisphereLights: true, sunShadowMatrix: true, sunShadowCascade: true, directionalShadowMatrix: true, spotLightMatrix: true, spotLightMap: true, pointShadowMatrix: true }; // CBZ: what getProgram wires to a scene's lights\nconst _cbzSpare = new Map(), _cbzBare = new Map();\nfunction _cbzNoLamps( stock ) {\n\n\tlet o = _cbzBare.get( stock );\n\tif ( o === undefined ) {\n\n\t\to = {};\n\t\tfor ( const k in stock ) if ( _cbzLampNames[ k ] !== true ) o[ k ] = stock[ k ];\n\t\t_cbzBare.set( stock, o );\n\n\t}\n\n\treturn o;\n\n}\n\nfunction WebGLPrograms( ", 1, "the lamps' names"],
+    "const _cbzLampNames = { ambientLightColor: true, lightProbe: true, sunLights: true, sunLightShadows: true, directionalLights: true, directionalLightShadows: true, spotLights: true, spotLightShadows: true, rectAreaLights: true, ltc_1: true, ltc_2: true, pointLights: true, pointLightShadows: true, hemisphereLights: true, sunShadowMatrix: true, sunShadowCascade: true, directionalShadowMatrix: true, spotLightMatrix: true, spotLightMap: true, pointShadowMatrix: true }; // CBZ: what getProgram wires to a scene's lights\nconst _cbzSpare = new Map(), _cbzBare = new Map();\nfunction _cbzNoLamps( stock ) {\n\n\tlet o = _cbzBare.get( stock );\n\tif ( o === undefined ) {\n\n\t\to = {};\n\t\tfor ( const k in stock ) if ( _cbzLampNames[ k ] !== true ) o[ k ] = stock[ k ];\n\t\t_cbzBare.set( stock, o );\n\n\t}\n\n\treturn o;\n\n}\n\n/* CBZ: A SET OF UNIFORMS WITH ITS KIND'S SHAPE. Its names are added one at a time (the clone, then Object.assign and set[ k ] = in the\n   game's onBeforeCompile), and past sixty-four Safari then gives every set a map of its own: a table of 1.5 KB, and a record of 80 bytes\n   for each name that is later written again. One literal with all the names in it gives every set of a kind one map; the same objects go\n   into it. */\nconst _cbzMakers = new Map();\nfunction _cbzShaped( set ) {\n\n\tconst names = Object.keys( set );\n\tif ( names.length <= 64 ) return set;\n\tconst all = names.join();\n\tlet make = _cbzMakers.get( all );\n\tif ( make === undefined ) _cbzMakers.set( all, make = new Function( 'return { ' + names.map( ( k ) => JSON.stringify( k ) + ': null' ).join( ', ' ) + ' };' ) );\n\tconst shaped = make();\n\tfor ( let i = 0; i < names.length; i ++ ) shaped[ names[ i ] ] = set[ names[ i ] ];\n\treturn shaped;\n\n}\n\nfunction WebGLPrograms( ", 1, "the lamps' names"],
   // ---- a material under seventy fields (1 Jan 2027) ----------------------
   // Safari keeps an object's fields past the sixth in a store that doubles: up to 70 fields it is 608 bytes, from 71 on
   // 1,232. A Lambert material had 81 of its own before the game hung a thing on it, and a city has 6,000. What nearly no
@@ -1284,10 +1284,12 @@ async function main() {
   const pkg = threePackage();
   const esbuild = await import("esbuild");   // node resolves it up the tree (the repo devDependency)
   const patched = new Set(PATCHES.map((p) => p[0]));
-  const plugin = {
+  // two files: the WebGL game's, and the whole one that it writes in for ?gpu=webgpu (entry.js)
+  const plugin = (node) => ({
     name: "cbz-three",
     setup(b) {
       // every 'three', 'three/webgpu', 'three/tsl', 'three/addons/*' resolves into the r187 package
+      b.onResolve({ filter: /^cbz:node$/ }, () => ({ path: path.join(ROOT, "tools/three", node) }));
       b.onResolve({ filter: /^three(\/.*)?$/ }, (a) => {
         const sub = a.path.slice(5);
         if (sub === "") return { path: path.join(pkg, "build/three.module.js") };
@@ -1303,11 +1305,13 @@ async function main() {
         return { contents: applyPatches(rel, readFileSync(a.path, "utf8")), loader: "js" };
       });
     },
-  };
-  const out = check ? path.join(os.tmpdir(), "three.r187.check.js") : OUT;
+  });
+  let same = true;
+  for (const [file, node] of [[OUT, "node-none.js"], [OUT.replace(/\.js$/, ".webgpu.js"), "node-half.js"]]) {
+  const out = check ? path.join(os.tmpdir(), path.basename(file, ".js") + ".check.js") : file;
   const res = await esbuild.build({
     entryPoints: [ENTRY], bundle: true, format: "iife", minify: true, target: "es2020",
-    legalComments: "none", outfile: out, plugins: [plugin], logLevel: "warning",
+    legalComments: "none", outfile: out, plugins: [plugin(node)], logLevel: "warning",
     banner: { js: `var __cbzScriptUrl=(typeof document!=="undefined"&&document.currentScript&&document.currentScript.src)||"http://localhost/";\n/* three.js r187 (three@${VERSION}, MIT, Copyright 2010-2026 Three.js Authors) as ONE classic script: window.THREE = 'three' + 'three/webgpu' (+ THREE.TSL, the game's addons). Built by tools/three/build.mjs from tools/three/entry.js; patched (see PATCHES there). Do not edit by hand. */` },
     footer: { js: `if(typeof module==="object"&&module&&module.exports)module.exports=globalThis.THREE;` },
     metafile: true,
@@ -1318,9 +1322,8 @@ async function main() {
   const size = statSync(out).size;
   console.log(`${path.relative(ROOT, out)}  ${(size / 1024).toFixed(0)} KB`);
   if (check) {
-    const same = existsSync(OUT) && readFileSync(OUT, "utf8") === readFileSync(out, "utf8");
-    console.log(same ? "check: committed bundle is up to date" : "check: committed bundle DIFFERS from a fresh build");
-    process.exit(same ? 0 : 1);
+    same = same && existsSync(file) && readFileSync(file, "utf8") === readFileSync(out, "utf8");
+    continue;
   }
   // the DRACO decoder the r187 DRACOLoader was released with
   for (const f of ["draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js"]) {
@@ -1329,5 +1332,10 @@ async function main() {
   const inputs = Object.entries(res.metafile.outputs)[0][1].inputs;
   const top = Object.entries(inputs).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 8);
   for (const [f, v] of top) console.log(`  ${(v.bytesInOutput / 1024).toFixed(0).padStart(5)} KB  ${f.replace(pkg + "/", "").replace(/^.*\/package\//, "")}`);
+  }
+  if (check) {
+    console.log(same ? "check: committed bundles are up to date" : "check: committed bundles DIFFER from a fresh build");
+    process.exit(same ? 0 : 1);
+  }
 }
 main().catch((e) => { console.error(e.message || e); process.exit(1); });

@@ -26,7 +26,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
-import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
+import {CITY_FAR_TABLES,FRONTIER_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
 import {putAway,loopsAside,plainVars,settle,counted,newNames,PAGE,ALONE,COUNTER} from './idle-code.mjs';
 import {lift} from './idle-lift.mjs';
@@ -77,6 +77,9 @@ function modePage(game,{home}){
     html=html.replace(slot,'<a href="./" id="portalHome"><span aria-hidden="true">‹</span> All games</a>'+slot);
   }
   html=html.replace(/<!--[^]*?-->/g,'');
+  // Gang City's page carries no Frontier tables: whoever asks it for Frontier by address gets Frontier's page.
+  if(portal && game.slug==='gang-city' && !has('--no-prune'))
+    html=html.replace('<head>',()=>'<head>\n<script>if(/[?&]frontier=1(&|$)/.test(location.search))location.replace("frontier.html"+location.search+location.hash)</script>');
   if(!has('--no-prune')){
     const res=pruneHtmlForMode(html,game.mode,{sourceRoot:source,frontier:game.cbz?.FRONTIER});
     html=res.html;
@@ -190,8 +193,8 @@ function joined(game,html){
   const text=p=>{const f=path.join(output,p);return existsSync(f)?readFileSync(f,'utf8'):null;};
   if(!cuts){
     const order=[...new Set([...indexSrc.replace(/<!--[^]*?-->/g,'').matchAll(/<script\b[^>]*\bsrc="([^"?#]+)/g)].map(m=>m[1]))];
-    // Keep identical bundle URLs around the two tables omitted by Frontier.
-    cuts=cutsOf(order,p=>(text(p)||'').length,has('--no-prune')?null:CITY_FAR_TABLES);
+    // Keep identical bundle URLs around the tables that one world's page omits.
+    cuts=cutsOf(order,p=>(text(p)||'').length,has('--no-prune')?null:new Set([...CITY_FAR_TABLES,...FRONTIER_FAR_TABLES]));
   }
   // The slice loader inserts this tag synchronously. Announce its exact URL
   // before the large bundles so it needn't wait behind them on a cold visit.

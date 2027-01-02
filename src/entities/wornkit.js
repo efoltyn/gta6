@@ -42,6 +42,17 @@
 
   // ---- the mesh being built: corners with a colour, and how the cloth lies there
   function Mesh() { this.p = []; this.c = []; this.f = []; this.i = []; this.s = []; this.cloth = false; }      // s: 1 = cloth that folds when he sits, 0 = a thing
+  /* THE WORKING LISTS ARE USED AGAIN. Each garment grew five lists of its own from nothing, and each fitting of a collar took
+     new sheets for the shirt and the jacket: some hundreds of megabytes of rubbish while a town was dressed. A list emptied
+     keeps its room. Two garments can be in hand at once (one laid in pieces), so each takes one and gives it back; one that
+     was dropped half way is never given back and is simply collected. */
+  const SPARE = [], FITS = [];
+  function takeMesh() { return SPARE.pop() || new Mesh(); }
+  function giveMesh(M) { M.p.length = M.c.length = M.f.length = M.i.length = M.s.length = 0; if (M.lit) M.lit.length = 0; M.cloth = false; M.round = false; if (SPARE.length < 2) SPARE.push(M); }
+  function fitOf(B) { return B._fit || (B._fit = FITS.pop() || {}); }
+  function giveFit(B) { const F = B._fit; if (!F) return; B._fit = B._cloth = null; if (FITS.length < 2) FITS.push(F); }
+  // n numbers of kind T under this name, all nought, in a sheet that is only ever made bigger
+  function room(F, name, T, n) { let a = F[name]; if (!a || a.length < n) return (F[name] = new T(Math.ceil(n * 1.25))).subarray(0, n); return a.subarray(0, n).fill(0); }
   // fold 0..1: folds in the cloth; deep 0..1: in a crease (world/materials.js, bodyFx)
   Mesh.prototype.v = function (x, y, z, hex, fold, deep) {
     this.p.push(x, y, z); this.c.push((hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255);
@@ -416,7 +427,7 @@
      over: a jacket is on, and it is ITS surface that counts (asked with a ray). */
   function clothOf(B) {
     if (B._cloth) return B._cloth;
-    const C = CBZ.humanChestCloth && CBZ.humanChestCloth(B.ch), S = B.S, m = B.m, cols = [], rings = C ? C.rings - C.first : 0, cloP = new Float64Array(C ? C.cols * rings * 3 : 0), cloN = new Float64Array(cloP.length), cloS = new Float64Array(cloP.length / 3);      // (a column: its n rings from o on; cloS how far down the cloth each is)
+    const C = CBZ.humanChestCloth && CBZ.humanChestCloth(B.ch), S = B.S, m = B.m, cols = [], rings = C ? C.rings - C.first : 0, F = fitOf(B), cloP = room(F, "P", Float64Array, C ? C.cols * rings * 3 : 0), cloN = room(F, "N", Float64Array, cloP.length), cloS = room(F, "S", Float64Array, cloP.length / 3);      // (a column: its n rings from o on; cloS how far down the cloth each is)
     if (C) {
       const p = C.g.attributes.position, n = C.g.attributes.normal;
       for (let c = 0; c < C.cols; c++) {
@@ -432,7 +443,7 @@
     // the jacket over it: its triangles, in the frame of the body
     const jm = B.ch._jacketMesh, chest = B.ch.skinSlots && B.ch.skinSlots.torso && B.ch.skinSlots.torso[0]; let J = [];
     if (jm && jm.visible && chest && jm.geometry.index) {
-      const g = jm.geometry, q = g.attributes.position, ix = g.index, dx = chest.position.x + jm.position.x, dy = chest.position.y + jm.position.y, dz = chest.position.z + jm.position.z, y0 = S.pBot - 0.05, all = new Float64Array(ix.count * 3); let w = 0;
+      const g = jm.geometry, q = g.attributes.position, ix = g.index, dx = chest.position.x + jm.position.x, dy = chest.position.y + jm.position.y, dz = chest.position.z + jm.position.z, y0 = S.pBot - 0.05, all = room(F, "J", Float64Array, ix.count * 3); let w = 0;
       for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2); if (q.getY(a) + dy < y0) continue; for (let e = 0; e < 3; e++) { const i = e === 0 ? a : e === 1 ? b : c; all[w++] = q.getX(i) + dx; all[w++] = q.getY(i) + dy; all[w++] = q.getZ(i) + dz; } }
       J = all.subarray(0, w);
     }
@@ -441,7 +452,7 @@
     const SH = 0.03, box = new Map(), at3 = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512), EPS = 0.002;
     // One packed list of triangle links for this fitting, instead of an
     // expanding JS array per occupied box. Rays only ask for the furthest hit.
-    const bounds = new Int32Array(J.length / 9 * 6);
+    const bounds = room(F, "bounds", Int32Array, J.length / 9 * 6);
     let visits = 0;
     for (let i = 0, q = 0; i < J.length; i += 9, q += 6) {
       for (let e = 0; e < 3; e++) {
@@ -450,7 +461,7 @@
       }
       visits += (bounds[q+3] - bounds[q] + 1) * (bounds[q+4] - bounds[q+1] + 1) * (bounds[q+5] - bounds[q+2] + 1);
     }
-    const links = new Uint32Array(2 * visits);
+    const links = room(F, "links", Uint32Array, 2 * visits);
     for (let i = 0, q = 0, t = 0; i < J.length; i += 9, q += 6) {
       for (let x = bounds[q]; x <= bounds[q+3]; x++) for (let y = bounds[q+1]; y <= bounds[q+4]; y++) for (let z = bounds[q+2]; z <= bounds[q+5]; z++) {
         const k = at3(x, y, z);
@@ -496,16 +507,28 @@
       for (let i = 0; i < 8; i += 2) { const k = 1 / (near[i] + 1e-6); w += k; z += near[i + 1] * k; } return z / w;
     };
     // (the shirt itself, looked at from straight ahead: where it is at x, y and which way it faces, or null)
-    let laid = null; const lie = (x, y, off) => {
-      const p = C.g.attributes.position.array, n = C.g.attributes.normal.array;
-      if (!laid) { laid = new Map(); const ix = C.g.index.array; for (let t = 0; t < ix.length; t += 3) { const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3; if (n[a + 2] + n[b + 2] + n[c + 2] < 0.15) continue; const y0 = Math.min(p[a + 1], p[b + 1], p[c + 1]), y1 = Math.max(p[a + 1], p[b + 1], p[c + 1]); if (y1 + C.y < S.shoulderY - 0.16) continue; for (let k = Math.floor(y0 * 60); k <= Math.floor(y1 * 60); k++) { const q = laid.get(k); if (q) q.push(a, b, c); else laid.set(k, [a, b, c]); } } }
-      const v = y - C.y, L = laid.get(Math.floor(v * 60)) || []; let best = null;
-      for (let t = 0; t < L.length; t += 3) {
-        const a = L[t], b = L[t + 1], c = L[t + 2], d = (p[b + 1] - p[c + 1]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 1] - p[c + 1]); if (Math.abs(d) < 1e-10) continue;
-        const i = ((p[b + 1] - p[c + 1]) * (x - p[c]) + (p[c] - p[b]) * (v - p[c + 1])) / d, j = ((p[c + 1] - p[a + 1]) * (x - p[c]) + (p[a] - p[c]) * (v - p[c + 1])) / d, k = 1 - i - j; if (i < -1e-3 || j < -1e-3 || k < -1e-3) continue;
-        const z = i * p[a + 2] + j * p[b + 2] + k * p[c + 2]; if (!best || z > best[2]) best = [x, y, z, i * n[a] + j * n[b] + k * n[c], i * n[a + 1] + j * n[b + 1] + k * n[c + 1], i * n[a + 2] + j * n[b + 2] + k * n[c + 2]];
+    /* (in rows of a sixtieth: first[r] .. first[r + 1] of `on` are the triangles that reach row r - 1024. It was a Map of
+       growing lists, and a new six numbers for every triangle a look went through) */
+    let first = null, on = null; const lie = (x, y, off) => {
+      const p = C.g.attributes.position.array, n = C.g.attributes.normal.array, ix = C.g.index.array;
+      if (!first) {
+        first = room(F, "first", Int32Array, 2049);
+        for (let pass = 0; pass < 2; pass++) {
+          for (let t = 0; t < ix.length; t += 3) { const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3; if (n[a + 2] + n[b + 2] + n[c + 2] < 0.15) continue; const y0 = Math.min(p[a + 1], p[b + 1], p[c + 1]), y1 = Math.max(p[a + 1], p[b + 1], p[c + 1]); if (y1 + C.y < S.shoulderY - 0.16) continue; for (let k = Math.max(0, Math.floor(y0 * 60) + 1024), e = Math.min(2047, Math.floor(y1 * 60) + 1024); k <= e; k++) { if (pass) on[--first[k]] = t; else first[k]++; } }
+          if (!pass) { for (let k = 1; k <= 2048; k++) first[k] += first[k - 1]; on = room(F, "on", Int32Array, first[2048]); }
+        }
       }
-      if (!best) return null; const l = Math.hypot(best[3], best[4], best[5]) || 1; return [x + best[3] / l * off, y + best[4] / l * off, best[2] + best[5] / l * off];
+      const v = y - C.y, row = Math.floor(v * 60) + 1024; let z = 0, T = -1, wi = 0, wj = 0;
+      // (filled from the back, so each row holds its triangles last first: walked from the back, in the shirt's own order)
+      if (row >= 0 && row < 2048) for (let e = first[row + 1] - 1; e >= first[row]; e--) {
+        const t = on[e], a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, d = (p[b + 1] - p[c + 1]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 1] - p[c + 1]); if (Math.abs(d) < 1e-10) continue;
+        const i = ((p[b + 1] - p[c + 1]) * (x - p[c]) + (p[c] - p[b]) * (v - p[c + 1])) / d, j = ((p[c + 1] - p[a + 1]) * (x - p[c]) + (p[a] - p[c]) * (v - p[c + 1])) / d, k = 1 - i - j; if (i < -1e-3 || j < -1e-3 || k < -1e-3) continue;
+        const h = i * p[a + 2] + j * p[b + 2] + k * p[c + 2]; if (T < 0 || h > z) { T = t; z = h; wi = i; wj = j; }
+      }
+      if (T < 0) return null;
+      const a = ix[T] * 3, b = ix[T + 1] * 3, c = ix[T + 2] * 3, k = 1 - wi - wj;
+      const nx = wi * n[a] + wj * n[b] + k * n[c], ny = wi * n[a + 1] + wj * n[b + 1] + k * n[c + 1], nz = wi * n[a + 2] + wj * n[b + 2] + k * n[c + 2], l = Math.hypot(nx, ny, nz) || 1;
+      return [x + nx / l * off, y + ny / l * off, z + nz / l * off];
     };
     const ray = (y, th) => out(0, y, 0, Math.sin(th), 0, Math.cos(th), 1);
     const upTo = (x, y, z) => (J.length ? out(x, y, z, 0, 1, 0, 0.09) : -1);
@@ -1258,7 +1281,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     const key = B.S.key + "|" + kind + "|" + B.m.toFixed(3) + (jm ? "|j" + jm.key : "") + ((B.sk = /belt/.test(kind) && ch._skirtMesh && ch._skirtMesh.visible ? 0.027 : 0) ? "|sk" : "") + (seated ? "|sat" : "");
     if (GEO[key]) return GEO[key];
     yield;
-    const M = new Mesh(); B.seated = !!seated;                  // (a bag on the hip is on the lap then)
+    const M = takeMesh(); B.seated = !!seated;                  // (a bag on the hip is on the lap then)
     { const it = K.build(M, B); if (it && it.next) yield* it; }
     /* A COAT HANGS PLUMB. Whoever wears this kind is bent over by `bent` rad
        (city/outfits.js gives him the coat and the back together), and the coat
@@ -1280,6 +1303,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     // (loose cloth: a neighbour's size is his size to within a couple of centimetres)
     yield;
     if (CBZ.bodyKin) CBZ.bodyKin(g, "worn " + kind + (jm ? " j" : "") + (seated ? " sat" : ""), sewn ? 0.007 : 0.05);      // (but a collar on a neighbour's neck is a hoop: that one is his own to within half a centimetre)
+    giveMesh(M); giveFit(B);
     return (GEO[key] = g);
   }
   function strip(ch) {

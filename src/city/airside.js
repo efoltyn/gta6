@@ -646,6 +646,10 @@
       const kerb = !f.kerbDone && CBZ.CONFIG.AIRSIDE_KERB !== false && f.routes.kerb, fire = !f.fireDone && f.ap.fire && f.ap.fire.bays;
       if (!kerb && !fire) continue;
       const G = f.ap.group; if (G && !G.parent) continue;                  // (it is still being raised, or put away)
+      /* A FIELD THAT IS STILL SETTLING HAS A PARENT AND TAKES NOTHING IN. Its group already hangs in the job's own group, but the
+         streamer only files what comes later for a job that is built or parked: four kerb cars stood then were nobody's, stayed
+         in the world when the field was freed (four more at every visit) and held its record with the two fire engines. */
+      const job = G && CBZ.streamOwnerOf && CBZ.streamOwnerOf(G); if (job && job.state !== "built" && job.state !== "parked") continue;
       // (they are stood there only where no eye is: asked every thirtieth frame)
       if ((f.askIn = (f.askIn || 0) - 1) > 0) continue;
       f.askIn = 30; f.waitT = (f.waitT || 0) + 0.5;

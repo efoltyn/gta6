@@ -178,31 +178,34 @@
   function* carve(lots) {
     level = LEVEL.concat((lots || []).filter((l) => l.cx > G.x0 && l.cx < G.x0 + G.w && l.cz > G.z0 && l.cz < G.z0 + G.d).map((l) => [l.cx - DX, l.cz - DZ, l.hx, l.hz, 52]));
     const key = sign(level), got = key && C.bakeGet && C.bakeGet("mercy-ground", key);
-    if (got && got.h && got.h.length === NX * NZ) { REL = Float32Array.from(got.h, (v) => v / 50 - 20); G.snow = got.snow; G.scree = got.scree; G.flow = got.flow; }
+    if (got && got.h && got.h.length === NX * NZ) { REL = got.h; G.snow = got.snow; G.scree = got.scree; G.flow = got.flow; }
     else {
-      const R = yield* C.mtnCarve(SPEC); REL = new Float32Array(NX * NZ); G.snow = new Uint8Array(NX * NZ); G.scree = new Uint8Array(HX * HZ); G.flow = new Uint8Array(HX * HZ);
+      const R = yield* C.mtnCarve(SPEC); let F = new Float32Array(NX * NZ); G.snow = new Uint8Array(NX * NZ); G.scree = new Uint8Array(HX * HZ); G.flow = new Uint8Array(HX * HZ);
       for (let j = 0; j < NZ; j++) {
         for (let i = 0; i < NX; i++) {
-          const x = X0 + i * FINE, z = Z0 + j * FINE, k = j * NX + i, r = room(x, z); if (r < -60) { REL[k] = -14; continue; }
+          const x = X0 + i * FINE, z = Z0 + j * FINE, k = j * NX + i, r = room(x, z); if (r < -60) { F[k] = -14; continue; }
           let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z, f[4]); if (d < f[4]) on *= sm(0, f[4], d); } on = max(on, (1 - sm(RUN.half + 2, RUN.half + mix(20, 70, sm(-1330, -1410, z)), abs(x - runX(z)))) * sm(-1254, -1276, z)); h *= on;
-          REL[k] = h > 0.6 || r > 25 ? h : mix(h, max(-14, min(-0.4, r * 0.22)), 1 - sm(0.05, 0.6, h));                      // (where it ends it goes on under the plate)
+          F[k] = h > 0.6 || r > 25 ? h : mix(h, max(-14, min(-0.4, r * 0.22)), 1 - sm(0.05, 0.6, h));                      // (where it ends it goes on under the plate)
           G.snow[k] = 255 * OUT.snow * on; if (!((i | j) & 1)) { const e = (j >> 1) * HX + (i >> 1); G.scree[e] = 255 * OUT.scree * on; G.flow[e] = 255 * OUT.flow * on; }
         }
         if (!(j & 15)) yield;
       }
-      if (key && C.bakePut) C.bakePut("mercy-ground", key, { h: Uint16Array.from(REL, (v) => (v + 20) * 50 + 0.5), snow: G.snow, scree: G.scree, flow: G.flow });
+      REL = Uint16Array.from(F, (v) => (v + 20) * 50 + 0.5); F = null;        // 2 cm steps, as the bake has it: every later visit's ground
+      if (key && C.bakePut) C.bakePut("mercy-ground", key, { h: REL, snow: G.snow, scree: G.scree, flow: G.flow });
     }
     HIGH = new Uint8Array(PX * PZ);
-    for (let r = 0; r < PZ; r++) for (let p = 0; p < PX; p++) { let top = 0; for (let j = r * 80; j <= r * 80 + 80; j++) for (let i = p * 80; i <= p * 80 + 80; i++) top = max(top, REL[j * NX + i]); HIGH[r * PX + p] = top > 0.5 ? 1 : 0; }
+    for (let r = 0; r < PZ; r++) for (let p = 0; p < PX; p++) { let top = 0; for (let j = r * 80; j <= r * 80 + 80; j++) for (let i = p * 80; i <= p * 80 + 80; i++) top = max(top, REL[j * NX + i]); HIGH[r * PX + p] = top > 1025 ? 1 : 0; }
   }
   // as the mesh has it: a square is two triangles
   function read(A, x, z) {
     const X = (x - G.x0) / FINE, Z = (z - G.z0) / FINE; if (!A || !(X >= 0 && Z >= 0 && X < NX - 1 && Z < NZ - 1)) return -14;
     const i = floor(X), j = floor(Z), u = X - i, v = Z - j, k = j * NX + i, b = A[k + 1], c = A[k + NX]; return u + v <= 1 ? A[k] + (b - A[k]) * u + (c - A[k]) * v : A[k + NX + 1] + (c - A[k + NX + 1]) * (1 - u) + (b - A[k + NX + 1]) * (1 - v);
   }
-  const relief = (x, z) => { const h = read(REL, x, z); return h > 0 ? h : 0; }, plate = (x, z) => (C.countryReliefAt ? max(0, C.countryReliefAt(x, z)) : 0);
-  const height = (x, z) => { const h = read(REL, x, z), p = plate(x, z); return h > 0 ? max(p, G.h ? read(G.h, x, z) : p + h) : p; };
-  function normal(x, z, out) { const e = 0.75, g = (a, b) => read(G.h || REL, a, b); return out.set((g(x - e, z) - g(x + e, z)) / (2 * e), 1, (g(x, z - e) - g(x, z + e)) / (2 * e)).normalize(); }
+  // REL is (metres + 20) * 50; read gives -14 outside the field, which no point of it can be
+  const rel = (x, z) => { const q = read(REL, x, z); return q < 0 ? -14 : q / 50 - 20; };
+  const relief = (x, z) => { const h = rel(x, z); return h > 0 ? h : 0; }, plate = (x, z) => (C.countryReliefAt ? max(0, C.countryReliefAt(x, z)) : 0);
+  const height = (x, z) => { const h = rel(x, z), p = plate(x, z); return h > 0 ? max(p, G.h ? read(G.h, x, z) : p + h) : p; };
+  function normal(x, z, out) { const e = 0.75, g = (a, b) => (G.h ? read(G.h, a, b) : rel(a, b)); return out.set((g(x - e, z) - g(x + e, z)) / (2 * e), 1, (g(x, z - e) - g(x, z + e)) / (2 * e)).normalize(); }
 
   // ---- the picture --------------------------------------------------------------
   // what grows on it is the country's own turf (world/textures_surface.js), so that one cannot see where the plate ends and it begins
@@ -211,10 +214,10 @@
   const snowAt = (x, z) => { const i = Math.round((x - G.x0) / FINE), j = Math.round((z - G.z0) / FINE); return G.snow && i >= 0 && j >= 0 && i < NX && j < NZ ? G.snow[j * NX + i] / 255 : 0; };
   function* lay(root) {
     if (!REL || !C.rangeLand || G.h) return;
-    G.h = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) { for (let i = 0; i < NX; i++) G.h[j * NX + i] = plate(G.x0 + i * FINE, G.z0 + j * FINE) + REL[j * NX + i]; if (!(j & 63)) yield; }
+    G.h = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) { for (let i = 0; i < NX; i++) G.h[j * NX + i] = plate(G.x0 + i * FINE, G.z0 + j * FINE) + (REL[j * NX + i] / 50 - 20); if (!(j & 63)) yield; }
     const L = C.landSkin, pts = []; for (let z = RUN.z1 + 14; z >= RUN.z0 - 4; z -= 9) pts.push([runX(z) + DX, z + DZ]); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const PISTE = { pts, cum, half: RUN.half + 1 }, run = L.run(PISTE), here = (x, z) => relief(x, z); if (C.snowLook) C.snowLook.groom("mercy", PISTE);
-    LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 165 },
+    LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + rel(x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 165 },
       coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.86+0.10*smoothstep(${(1650 - DZ).toFixed(1)},${(3300 - DZ).toFixed(1)},-lp.z))`,
       hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF, grows: stands,
       ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, blades: 1, uniforms: LAND.shade.uniforms, decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" }),
@@ -227,6 +230,7 @@
       const h = here(x, z), n = N(x, z, 90, 95); if (C.countryToneAt && C.countryToneAt(x, z, t)) col.copy(t).convertLinearToSRGB(); else col.copy(low);
       col.lerp(high[0], 0.85 * sm(14, 110, h + sm(3, 40, h) * (50 * (n - 0.5) + 24 * (N(x, z, 33, 96) - 0.5)))).lerp(high[1], sm(120, 260, h)); return 0;
     });
+    G.scree = G.flow = null;                  // (only the pictures read them, and they are made)
     C.countryToneAt = null; M.look = LAND.look; M.shade = LAND.shade;
   }
 

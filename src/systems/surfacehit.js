@@ -98,7 +98,7 @@
     // A player or ped can join while this time-sliced walk is in
     // progress. Never bake their clothes into the scenery as cover.
     // First-person weapons and their attachments live under the camera.
-    return o.isCamera || o.userData?._pedOwned || (skipRoots && skipRoots.has(o));
+    return o.isCamera || o.udV?._pedOwned || (skipRoots && skipRoots.has(o));
   }
   function collectSkipRoots() {
     const s = new Set();

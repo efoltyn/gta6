@@ -383,14 +383,8 @@
        fall shut behind whoever came through (streetDoors below). They stood swung in for good, drawn into the wall's own mesh. */
     const DR = CBZ.cityUnitDoors, doorsHang = !!(DR && DR.add); if (V_front) for (const d of V_front) if (DR && DR.remove) DR.remove(d); V_front = null;
     if (doorsHang) {
-      const BAR = 0xb9bec4, leaf = (Lw, Hh) => {
-        const l = [[Lw - 0.18, 0.22, 0.045, Lw / 2, 0.11, 0, ALU], [Lw - 0.18, 0.09, 0.045, Lw / 2, Hh - 0.045, 0, ALU]];
-        for (const x of [0.045, Lw - 0.045]) l.push([0.09, Hh, 0.045, x, Hh / 2, 0, ALU]);
-        for (const e of [-1, 1]) { l.push([Lw - 0.24, 0.035, 0.03, Lw / 2, 0.93, e * 0.075, BAR]); for (const x of [0.16, Lw - 0.16]) l.push([0.03, 0.03, 0.06, x, 0.93, e * 0.045, BAR]); }   // the push bars
-        return leafFrom(Lw, Hh, l, [[Lw - 0.18, Hh - 0.31, 0.014, Lw / 2, 0.22 + (Hh - 0.31) / 2, 0]]);
-      };
       const O = venue.origin; V_front = [];
-      for (const e of [-1, 1]) { const col = ctx.solid(Math.min(e * 0.01, e * 1.09), 9.97, Math.max(e * 0.01, e * 1.09), 10.03, 0, 2.38); if (!col) continue; col.door = true; const d = DR.add({ id: "precinct:" + Math.round(O.x) + ":" + Math.round(O.z) + ":" + e, label: "Police", x: O.x + e * 0.529, z: O.z + 10, floorY: (g.position.y || 0) + 0.12, col, runX: true, w: 1.122, h: 2.26, hex: ALU, hinge: e, side: -1, root: g, free: true, leaf }); if (d) { d.at = { x: 0, z: 10, runX: true, w: 2.2 }; V_front.push(d); } }
+      for (const e of [-1, 1]) { const col = ctx.solid(Math.min(e * 0.01, e * 1.09), 9.97, Math.max(e * 0.01, e * 1.09), 10.03, 0, 2.38); if (!col) continue; col.door = true; const d = DR.add({ id: "precinct:" + Math.round(O.x) + ":" + Math.round(O.z) + ":" + e, label: "Police", x: O.x + e * 0.529, z: O.z + 10, floorY: (g.position.y || 0) + 0.12, col, runX: true, w: 1.122, h: 2.26, hex: ALU, hinge: e, side: -1, root: g, free: true, leaf: entranceLeaf(ALU) }); if (d) { d.at = { x: 0, z: 10, runX: true, w: 2.2 }; V_front.push(d); } }
     }
     for (const e of [-1, 1]) {
       W(e * 1.56, 1.3, 10, 0.86, 2.1, 0.02, 0, "glass");                                   // sidelight
@@ -1010,19 +1004,7 @@
           x: O.x + 16.73, z: O.z + KZF, floorY: 0, col: kCol,
           runX: true, w: 0.74, h: 2.1, hex: DARK, hinge: -1, side: -1,
           root: g, free: false,
-          leaf: function (Lw, Hh, hf) {
-            const grp = new THREE.Group();
-            const G = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
-            if (G) {
-              const wm = new THREE.Mesh(G.wood, new THREE.MeshPhongMaterial({ color: DARK, specular: 0x2a2018, shininess: 24 }));
-              const bm = new THREE.Mesh(G.brass, new THREE.MeshPhongMaterial({ color: TRIM, specular: 0xffe6a8, shininess: 64 }));
-              grp.add(wm, bm);
-            } else {
-              const m = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.05), new THREE.MeshLambertMaterial({ color: DARK }));
-              m.position.set(Lw / 2, Hh / 2, 0); grp.add(m);
-            }
-            return grp;
-          },
+          leaf: kioskLeaf(D, DARK, TRIM),
         });
       } else {
         W(16.73, 1.05, KZF, 0.74, 2.1, 0.05, DARK, "gloss");
@@ -1175,6 +1157,30 @@
     return k;
   }
 
+  /* (a door keeps its leaf-maker for ever: one written inside steps() kept everything the station was built with) */
+  function entranceLeaf(ALU) {
+    return (Lw, Hh) => {
+      const BAR = 0xb9bec4, l = [[Lw - 0.18, 0.22, 0.045, Lw / 2, 0.11, 0, ALU], [Lw - 0.18, 0.09, 0.045, Lw / 2, Hh - 0.045, 0, ALU]];
+      for (const x of [0.045, Lw - 0.045]) l.push([0.09, Hh, 0.045, x, Hh / 2, 0, ALU]);
+      for (const e of [-1, 1]) { l.push([Lw - 0.24, 0.035, 0.03, Lw / 2, 0.93, e * 0.075, BAR]); for (const x of [0.16, Lw - 0.16]) l.push([0.03, 0.03, 0.06, x, 0.93, e * 0.045, BAR]); }   // the push bars
+      return leafFrom(Lw, Hh, l, [[Lw - 0.18, Hh - 0.31, 0.014, Lw / 2, 0.22 + (Hh - 0.31) / 2, 0]]);
+    };
+  }
+  function kioskLeaf(D, DARK, TRIM) {
+    return function (Lw, Hh, hf) {
+      const grp = new THREE.Group();
+      const G = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
+      if (G) {
+        const wm = new THREE.Mesh(G.wood, new THREE.MeshPhongMaterial({ color: DARK, specular: 0x2a2018, shininess: 24 }));
+        const bm = new THREE.Mesh(G.brass, new THREE.MeshPhongMaterial({ color: TRIM, specular: 0xffe6a8, shininess: 64 }));
+        grp.add(wm, bm);
+      } else {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.05), new THREE.MeshLambertMaterial({ color: DARK }));
+        m.position.set(Lw / 2, Hh / 2, 0); grp.add(m);
+      }
+      return grp;
+    };
+  }
   /* THE LEAVES of the rooms' doors (hinge edge at x = 0, the foot at y = 0): steel with a wired light, a half-glazed one, the
      rail's waist-high gate. */
   function leafFrom(L, H, boxes, panes) {
@@ -2529,7 +2535,7 @@
   function* clearDrawn(own, inF) {
     const st = [CBZ.scene]; let n = 0, w = 0;
     while (st.length) {
-      const m = st.pop(); if (m === own || (m.userData && (m.userData.dynamic || m.userData.vehicleDims))) continue;
+      const m = st.pop(); if (m === own || (m.udV && (m.udV.dynamic || m.udV.vehicleDims))) continue;
       for (let i = 0; i < m.children.length; i++) st.push(m.children[i]);
       if (++w > 400) { w = 0; yield; }
       if (!m.isMesh || !m.visible || !m.geometry) continue;

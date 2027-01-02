@@ -14,7 +14,7 @@
 
    The text is compiled by a direct eval, which is the one way to make code inside a closure that exists already. Safari
    keeps the first 64 texts of an eval with the function that called it, and that one lives as long as its file: nothing
-   put away ever went, until the texts were written so that it keeps none (0?0``: below, where the file's side is made).
+   put away ever went, until the texts were written so that it keeps none (0?()=>0``: below, where the file's side is made).
 
    Which functions may stand like this is read from the code, not trusted to the list: no `arguments`,
    `super` or `new.target` of their own, no name from a block around them, and never called with `new`. */
@@ -68,14 +68,14 @@ if(start&&!up&&t>end){start=0;sweep(L.length);collect()}
 sweep(L.length/(t<end?${BUILDING * 2}:${TURN * 2}))},500);
 w.__cbzTexts=function(a,m,loops,text,run){var i=now.length,q=[text,run];for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
 L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(c)rest[i]=0;if(c?came[i]<3&&c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1":++rest[i]>>came[i])now[i]=null;was[i]=n[i]}})};
-function make(i){var q=by[i];if(play&&n[i]>1&&came[i]<${AGAIN})came[i]++;n[i]=1;was[i]=rest[i]=0;return now[i]=q[1]("(0?0\`\`:"+q[0](i)+")()")}
+function make(i){var q=by[i];if(play&&n[i]>1&&came[i]<${AGAIN})came[i]++;n[i]=1;was[i]=rest[i]=0;return now[i]=q[1]("(0?()=>0\`\`:"+q[0](i)+")()")}
 var S=[];w.__cbzStand=function(i,c){return(S[c]||(S[c]=Function("n","now","make",(${STANDS})(c))(n,now,make)))(i)};
 w.__cbzStands=${LIST};
 return function(i){n[i]++;return now[i]||make(i)}})(window)`.replace(/\n/g,"");
 export const PAGE = `<script>${page(TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG)}</script>`;
 /* For a file that is fetched by itself (src/units): it also runs on a page without the above, and makes what it needs there
    once. */
-export const ALONE = `typeof __cbzGet>"u"&&function(w){var now=[],by=[];w.__cbzTexts=function(a,m,loops,text,run){for(var i=a;i<a+m;i++)by[i]=[text,run]};w.__cbzGet=function(i){return now[i]||(now[i]=by[i][1]("(0?0\`\`:"+by[i][0](i)+")()"))};w.__cbzStand=function(i,c){return Object.defineProperty(function(...a){return w.__cbzGet(i).apply(this,a)},"length",{value:(c>>1&31)-(c>>6)})};w.__cbzStands=${LIST}}(window);`;
+export const ALONE = `typeof __cbzGet>"u"&&function(w){var now=[],by=[];w.__cbzTexts=function(a,m,loops,text,run){for(var i=a;i<a+m;i++)by[i]=[text,run]};w.__cbzGet=function(i){return now[i]||(now[i]=by[i][1]("(0?()=>0\`\`:"+by[i][0](i)+")()"))};w.__cbzStand=function(i,c){return Object.defineProperty(function(...a){return w.__cbzGet(i).apply(this,a)},"length",{value:(c>>1&31)-(c>>6)})};w.__cbzStands=${LIST}}(window);`;
 
 export const kids = (n, f) => { for (const k in n) { const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === "string") f(x, k); } else if (v && typeof v.type === "string") f(v, k); } };
 export const ids = (p, out = []) => {                   // the names a pattern makes
@@ -553,9 +553,11 @@ export function putAway(code, names, base = 0, news, least) {
     let at = mod.body.start + 1, pre = "";
     for (const q of mod.body.body) { if (q.directive === undefined) break; at = q.end; pre = ";"; }
     /* (the texts of one module stand together: numbered as they are written, one module after the other)
-       0?0``: is there for Safari. A function keeps the first 64 texts it gave to eval, with all that was compiled from
+       The 0`` is there for Safari. A function keeps the first 64 texts it gave to eval, with all that was compiled from
        them, for as long as it lives itself: what was put away never went. Only a text with a tagged template in it is not
-       kept (WebKit: DirectEvalCodeCache.cpp, NoEvalCacheFeature in Parser.cpp). This one never runs. */
+       kept (WebKit: DirectEvalCodeCache.cpp, NoEvalCacheFeature in Parser.cpp). It stands in a function that is never
+       called: the parser still sees it, and no bytecode or template object is made for it (1 KB less for every function
+       made, measured in jsc). */
     /* (the texts stand in groups: what Safari makes ready for a function counts every function written in it, called or not) */
     const say = (l) => `{switch(i){${l.map((i) => `case ${base + i}:return ()=>${texts[i]};`).join("\n")}}}`, groups = [];
     for (let i = 0; i < of[m].length; i += GROUP) groups.push(of[m].slice(i, i + GROUP));

@@ -243,15 +243,17 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   const felled=(x,z)=>({fall:(dx,dz,v)=>strike({x,z,r:.4,low:-1e4,top:1e4,dx,dz,v,most:1})});
   // (which of a drawing's trees stand on which tile, read once: each new tile went through every tree of the wood round it)
   const CELLS=new WeakMap(),cellsOf=m=>{
-    let M=CELLS.get(m);if(M&&M.n===m.count)return M;M=new Map();M.n=m.count;const e=m.instanceMatrix.array;
-    for(let k=0;k<m.count;k++){const id=Math.floor(e[k*16+12]/TILE)*100003+Math.floor(e[k*16+14]/TILE);const L=M.get(id);if(L)L.push(k);else M.set(id,[k]);}
-    CELLS.set(m,M);return M;
+    let M=CELLS.get(m);if(M&&M.length===m.count)return M;M=new Float64Array(m.count);const e=m.instanceMatrix.array;
+    // (tile and tree in one number, in order: a Map with a list a tile stood at over 1 MB)
+    for(let k=0;k<m.count;k++)M[k]=(Math.floor(e[k*16+12]/TILE)*100003+Math.floor(e[k*16+14]/TILE))*1048576+k;
+    M.sort();CELLS.set(m,M);return M;
   };
+  const treesOn=(m,id)=>{const M=cellsOf(m),from=id*1048576,to=from+1048576,out=[];let a=0,b=M.length;while(a<b){const h=(a+b)>>1;if(M[h]<from)a=h+1;else b=h;}for(;a<M.length&&M[a]<to;a++)out.push(M[a]-from);return out;};
   function tile(i,j){
     const L=[],x0=i*TILE,z0=j*TILE,seen=new Set(),cx=x0+TILE/2,cz=z0+TILE/2;
     for(const w of STAND){
       const m=w.deref();if(!m||!m.count||!m.instanceMatrix.array||m.instanceMatrix.array.length<m.count*16)continue;const s=m.boundingSphere;if(!s||Math.abs(s.center.x-cx)>s.radius+TILE||Math.abs(s.center.z-cz)>s.radius+TILE)continue;
-      const at=cellsOf(m).get(i*100003+j);if(!at)continue;const e=m.instanceMatrix.array,b=BOLE[m.userData.tree]||.02;
+      const at=treesOn(m,i*100003+j);if(!at.length)continue;const e=m.instanceMatrix.array,b=BOLE[m.userData.tree]||.02;
       for(const k of at){
         const q=k*16,x=e[q+12],z=e[q+14];if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE)continue;const id=spot(x,z);if(seen.has(id)||DOWN.has(id))continue;seen.add(id);
         const h=Math.hypot(e[q+4],e[q+5],e[q+6]),r=b*h,y=e[q+13];if(!(h>1.5))continue;

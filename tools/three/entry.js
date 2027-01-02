@@ -37,8 +37,9 @@
       the chunk swap below. The WebGPU renderer does NOT have this yet (see
       the plan doc): its node lights are physical. */
 import * as WEBGL from 'three';
-import * as WEBGPU from 'three/webgpu';
-import * as TSL from 'three/tsl';
+// the WebGPU half (node-half.js) in three.r187.webgpu.js, null (node-none.js)
+// in three.r187.js, which the default WebGL game reads (build.mjs)
+import { NODE } from 'cbz:node';
 import { screenContext } from './screen.js';
 
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
@@ -48,19 +49,10 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
-import * as MeshletGeometryUtils from 'three/addons/utils/MeshletGeometryUtils.js';
-import * as MeshletPipeline from 'three/addons/pipelines/MeshletDrawingPipeline.js';
-// the fire / smoke / light engines (src/systems/gpufx.js, src/core/clusterlights.js):
-// Forward+ clustered lights, curl noise, soft particles, box raymarching
-import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { curlNoise, snoise, snoiseVec3 } from 'three/addons/tsl/math/curlNoise.js';
-import { softParticles } from 'three/addons/tsl/utils/SoftParticles.js';
-import { RaymarchingBox } from 'three/addons/tsl/utils/Raymarching.js';
 
-const THREE = Object.assign( {}, WEBGPU, WEBGL );
+const THREE = Object.assign( {}, NODE && NODE.WEBGPU, WEBGL );
 
-THREE.WebGPU = WEBGPU;
-THREE.TSL = TSL;
+if ( NODE ) { THREE.WebGPU = NODE.WEBGPU; THREE.TSL = NODE.TSL; }
 
 // r128's examples/js attached BufferGeometryUtils as a class with static
 // methods; the names it had then still answer.
@@ -117,18 +109,12 @@ THREE.DRACOLoader = DRACOLoader;
 THREE.RGBELoader = RGBELoader;
 THREE.HDRLoader = HDRLoader;
 THREE.ThreeMFLoader = ThreeMFLoader;
-THREE.MeshletGeometryUtils = Object.assign( {}, MeshletGeometryUtils );
-THREE.MeshletDrawingPipeline = MeshletPipeline.MeshletDrawingPipeline;
-THREE.MeshletBatch = MeshletPipeline.MeshletBatch;
-THREE.ClusteredLighting = ClusteredLighting;
+if ( NODE ) Object.assign( THREE, NODE.flat );
 THREE.Addons = {
 	BufferGeometryUtils: BGU, SkeletonUtils: THREE.SkeletonUtils,
 	GLTFLoader, DRACOLoader, RGBELoader, HDRLoader, ThreeMFLoader,
-	MeshletGeometryUtils: THREE.MeshletGeometryUtils, MeshletDrawingPipeline: MeshletPipeline,
-	ClusteredLighting,
-	// TSL helpers (node functions; use them inside node materials / compute only)
-	curlNoise, snoise, snoiseVec3, softParticles, RaymarchingBox,
 };
+if ( NODE ) Object.assign( THREE.Addons, NODE.addons );
 
 // BufferGeometry's uuid is made on first use (its constructor no longer
 // makes one; tools/three/build.mjs, "BufferGeometry: lazy uuid"), and kept in a plain field
@@ -244,10 +230,10 @@ function webgl( params ) {
 }
 THREE.createRenderer = function ( params ) {
 	params = params || {};
-	if ( THREE.gpuMode() === 'webgpu' ) {
+	if ( NODE && THREE.gpuMode() === 'webgpu' ) {
 		const hasGPU = !! ( globalThis.navigator && navigator.gpu );
-		TSL.cbzNodeNumbers();		// (node[ 0 ]: only here, it costs Safari every array of the page. tools/three/build.mjs)
-		const r = new WEBGPU.WebGPURenderer( Object.assign( {}, params, { forceWebGL: ! hasGPU || params.forceWebGL === true } ) );
+		NODE.TSL.cbzNodeNumbers();		// (node[ 0 ]: only here, it costs Safari every array of the page. tools/three/build.mjs)
+		const r = new NODE.WEBGPU.WebGPURenderer( Object.assign( {}, params, { forceWebGL: ! hasGPU || params.forceWebGL === true } ) );
 		r.cbzBackend = hasGPU && params.forceWebGL !== true ? 'webgpu' : 'webgpu-gl';
 		// a WebGPURenderer THROWS on render() before init() has resolved; the
 		// game's loops start at once, so frames before then are skipped
@@ -273,6 +259,11 @@ THREE.createRenderer = function ( params ) {
 // that natively (getUniformList + KHR_parallel_shader_compile).
 THREE.CBZ_LAZY_PROGRAMS = 1;
 THREE.CBZ_BUILD = 'r187';
+
+// asked for WebGPU: the whole of three, over this one, before the page's next script
+if ( ! NODE && THREE.gpuMode() === 'webgpu' && typeof document !== 'undefined' && document.currentScript ) {
+	document.write( '<script src="' + __cbzScriptUrl.replace( 'three.r187.js', 'three.r187.webgpu.js' ) + '"><\/script>' );
+}
 
 // the classic global (module.exports for node is set by the build's footer)
 globalThis.THREE = THREE;

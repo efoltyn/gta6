@@ -326,7 +326,7 @@
     seat(x,y,z,face,kind,cushion,keep){const p=this.w(x,z),r=C.propRegisterSeat?C.propRegisterSeat(p[0],this.oy+y,p[1],face+this.K.ry,kind||"chair",null,cushion==null?null:{cushion,floorBelow:0}):null;if(keep)this.keep(keep,r);return r;}
     keep(n,rec){const T=this.o.seats||(this.o.seats={});T[n]=rec&&rec.seats?rec.seats[0]&&rec.seats[0].rec:rec;return rec;}
     // a finished thing of world/propkit.js, foot at y; or lying along x or z, its middle at y
-    model(name,o,x,y,z,ry,lie){const m=C.propModel(name,o);if(!m)return;const g=m.clone();if(ry)g.rotateY(ry);if(lie||name==="barrel")g.translate(0,-o.h/2,0);if(lie==="x")g.rotateZ(PI/2);if(lie==="z")g.rotateX(PI/2);g.translate(x,y,z);g.userData.tint=g.attributes.color.array;if(!this.m.asIs)this.paint("asIs",0xffffff);this.K.put("asIs",g);}
+    model(name,o,x,y,z,ry,lie){const m=C.propModel(name,o);if(!m)return;const g=F.stood(m);if(ry)g.rotateY(ry);if(lie||name==="barrel")g.translate(0,-o.h/2,0);if(lie==="x")g.rotateZ(PI/2);if(lie==="z")g.rotateX(PI/2);g.translate(x,y,z);if(!this.m.asIs)this.paint("asIs",0xffffff);this.K.put("asIs",g);}
     // a piece somebody else made, with colours of its own (city/railstock.js): into the one mesh, seen from both sides
     tinted(G,x,y,z,ry){
       const c=G.attributes.color,q=G.attributes.position,N=G.attributes.normal,I=G.index,n=I?I.count:c.count,P=new Float32Array(n*6),M=new Float32Array(n*6),t=new Float32Array(n*6);

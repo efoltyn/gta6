@@ -229,7 +229,22 @@
     return [linearChannel[(hex >> 16) & 255], linearChannel[(hex >> 8) & 255], linearChannel[hex & 255]];
   }
 
+  /* NUMBERS GATHERED A TRIANGLE AT A TIME, kept as they will be stored: typed pieces, joined once. The model builders
+     gathered them in ordinary lists, eight bytes a number and every list the list had outgrown lying there beside it. */
+  function Row(T) { this.T = T || Float32Array; this.full = []; this.a = new this.T(96); this.k = 0; this.length = 0; }
+  Row.prototype.push3 = function (x, y, z) {
+    if (this.k === this.a.length) { this.full.push(this.a); this.a = new this.T(Math.min(12288, this.k * 2)); this.k = 0; }     // (every piece a multiple of three)
+    const a = this.a, k = this.k; a[k] = x; a[k + 1] = y; a[k + 2] = z; this.k = k + 3; this.length += 3;
+  };
+  Row.prototype.add = function (src) { for (let i = 0; i < src.length; i += 3) this.push3(src[i], src[i + 1], src[i + 2]); };
+  Row.prototype.done = function (T) {
+    const out = new (T || this.T)(this.length); let o = 0;
+    for (const p of this.full) { out.set(p, o); o += p.length; }
+    out.set(this.a.subarray(0, this.k), o); return out;
+  };
+
   CBZ.unitKit = {
+    row: function (T) { return new Row(T); },
     linearRGB: linearRGB,
     sliced: sliced,
     register: register, get: get, has: has, ids: ids, kindOf: kindOf, meta: meta,

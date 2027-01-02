@@ -13647,7 +13647,7 @@
   function geoHold(g, seen) { for (; g; g = g._cbzFrom) { seen.add(g); for (let u = g._cbzUnit && g._cbzUnit.geo; u; u = u._cbzFrom) seen.add(u); if (g._cbzSize) seen.add(g._cbzSize.geo); } }       // (and whose shape he is drawn with: kin)
   function geoSee(ch, seen) {
     if (ch && ch.group) ch.group.traverse(function (o) {
-      if (!o.geometry) return; geoHold(o.geometry, seen); const u = o.userData;
+      if (!o.geometry) return; geoHold(o.geometry, seen); const u = o.udV; if (!u) return;      // (asked without making one: core/piece.js)
       if (u.hairLods) { geoHold(u.hairLods.near, seen); geoHold(u.hairLods.far, seen); }
       if (u.hairLods0) { geoHold(u.hairLods0.near, seen); geoHold(u.hairLods0.far, seen); }      // (his own, for when the hat comes off)
       if (u.hairCrowd) geoHold(u.hairCrowd, seen);                                                // (and what he had on in the crowd's head, near you: he has it again whenever you look away)
