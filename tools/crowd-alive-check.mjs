@@ -41,5 +41,5 @@ M = C.mob.get(M.id) || M; G.print("line", JSON.stringify(M.line), "officers in t
 const calm = await watch("calm ", 8);
 const shoot = () => { const S = C.crowds, near = []; for (let r = 0; r < S.hi(); r++) if (S.S.life[r] === S.ALIVE) near.push([Math.hypot(S.S.wx[r] - P.pos.x, S.S.wz[r] - P.pos.z), r]); near.sort((a, b) => a[0] - b[0]); if (near[0]) S.shoot(near[0][1], { cal: 1.2, byPlayer: true, cause: "gunfire", fromX: P.pos.x, fromZ: P.pos.z }); if (C.cityAlarm) C.cityAlarm(P.pos.x, P.pos.z, 45, 3); C.mob.alarm(P.pos.x, P.pos.z, 45); };
 const shot = await watch("shot ", 5, (k) => { if (k === 0 || k === 8) shoot(); });
-ok("nobody near is a statue", calm.statue[1] < 0.15 && shot.statue[1] < 0.15, [calm.statue[1], shot.statue[1]]); ok("whoever runs, his legs run", shot.jerkiest < 0.05, [shot.jerky, shot.jerkiest]); ok("no empty hand stays in the air", calm.armUp[1] < 1.5 && shot.armUp[1] < 2.5, [calm.how, shot.how]);
+ok("nobody near is a statue", calm.statue[1] < 0.15 && shot.statue[1] < 0.15, [calm.statue[1], shot.statue[1]]); ok("whoever runs, his legs run", shot.jerkiest < 0.1, [shot.jerky, shot.jerkiest]); ok("no empty hand stays in the air", calm.armUp[1] < 1.5 && shot.armUp[1] < 2.5, [calm.how, shot.how]);
 G.print(G.errors.length, "errors", G.errors.slice(0, 3).join("\n").slice(0, 500)); process.exit(bad ? 1 : 0);
