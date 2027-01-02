@@ -3086,12 +3086,13 @@
     const i = CBZ.cityPeds.indexOf(ped);
     if (i >= 0) CBZ.cityPeds.splice(i, 1);
     CBZ.cityDormDrop(ped);     // asleep (the phone budget): never woken again
+    if (ped._unit && !ped.dead) CBZ.cityHousing?.release(ped);      // (his flat is free again: the house kept him, body and all)
     _corpseDrop(ped); _coverDrop(ped);
     if (ped.char && CBZ.forgetGunJobs) CBZ.forgetGunJobs(ped.char);
   };
   // HIS BODY, for good (an officer's too, city/police.js)
   const freeBody = CBZ.cityFreeBody = function (ped) {
-    rigGone(ped.char);
+    rigGone(ped.char); CBZ.farcullForget?.(ped.group);
     if (ped._tailorJ) { ped._tailorJ.drop(); ped._tailorJ = null; }
     if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
     if (ped.group) ped.group.traverse(function (o) {
