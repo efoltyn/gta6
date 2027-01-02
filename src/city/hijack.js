@@ -124,22 +124,45 @@
   }
 
   /* ---- THE FIGHTERS: two, from behind, and then beside the wing ---- */
+  // They fly on the aeroplane's own course. When they are done with it (it goes down, you took it, it is over) they bank
+  // away from the line they were on and climb out of sight, whatever becomes of the aeroplane.
+  const AWAY = [];
   function escort(dt) {
-    const L = J.L, p = L.pose, up = flying(L) && p.y > 140; let E = J.esc;
+    const p = J.L.pose, up = flying(J.L) && p.y > 140; let E = J.esc;
     if (!E) {
-      const M = CBZ.milModels; if (!up || J.t < 35 || !M || !M.has || !M.has("jet")) return; E = J.esc = [];
-      for (const s of [-1, 1]) { const m = safe(function () { return M.jet({}); }); if (!m || !m.group) continue; const G = m.group; G.userData.dynamic = true; CBZ.city.arena.root.add(G); if (m.rig && m.rig.pose) safe(function () { m.rig.pose({ gear: 0 }); }); E.push({ g: G, s: s, back: 2600, out: 700, up: 120, sway: s }); }
-      return;
+      const M = CBZ.milModels; if (!up || J.t < 35 || !M || !M.has || !M.has("jet")) return;
+      E = J.esc = { jets: [], x: p.x, y: p.y, z: p.z, h: p.h, p: p.p, b: p.b, vx: 0, vy: 0, vz: 0, t: 0 };
+      for (const s of [-1, 1]) { const m = safe(function () { return M.jet({}); }); if (!m || !m.group) continue; const G = m.group; G.userData.dynamic = true; G.rotation.order = "YXZ"; CBZ.city.arena.root.add(G); if (m.rig && m.rig.pose) safe(function () { m.rig.pose({ gear: 0 }); }); E.jets.push({ g: G, s: s, back: 2600, out: 700, up: 120, v: 0, k: 0 }); }
+      fly(E, 0); return;
     }
-    if (!E.length) return; const f = { x: Math.cos(p.h), z: -Math.sin(p.h) }, r = { x: -f.z, z: f.x }; let far = 0;
-    if (up && J.t > 75 && !J.told) { J.told = true; const q = pilot(J.rec); say(q, "There are two fighter jets out there, and they want us to land.", 3.4); }
-    for (const e of E) {
-      const go = up && !J.gone; const k = 1 - Math.exp(-dt * (go ? 0.11 : 0.25)); if (go) { e.back += (-6 - e.back) * k; e.out += (46 - e.out) * k; e.up += (3 - e.up) * k; } else { e.v = Math.min(260, (e.v || 0) + 40 * dt); e.out += e.v * dt; e.up += e.v * 0.45 * dt; e.back -= e.v * 0.6 * dt; far = Math.max(far, e.out); }
-      const w = Math.sin(J.t * 0.7 + e.s) * 1.2; e.g.position.set(p.x - f.x * e.back + r.x * e.s * e.out, p.y + e.up + w, p.z - f.z * e.back + r.z * e.s * e.out); e.g.rotation.order = "YXZ"; e.g.rotation.set(-p.p - (go ? 0 : 0.3), p.h + Math.PI / 2, -p.b + (go ? 0 : -e.s * 0.9));
-    }
-    if (far > 3200) dropEscort();
+    if (!up) { breakOff(); return; }
+    if (!E.jets.length || !(dt > 0)) return;
+    const q = 1 - Math.exp(-dt * 2);
+    E.vx += ((p.x - E.x) / dt - E.vx) * q; E.vy += ((p.y - E.y) / dt - E.vy) * q; E.vz += ((p.z - E.z) / dt - E.vz) * q;
+    E.x = p.x; E.y = p.y; E.z = p.z; E.h = p.h; E.p = p.p; E.b = p.b;
+    if (J.t > 75 && !J.told) { J.told = true; say(pilot(J.rec), "There are two fighter jets out there, and they want us to land.", 3.4); }
+    const k = 1 - Math.exp(-dt * 0.11);
+    for (const e of E.jets) { e.back += (-6 - e.back) * k; e.out += (46 - e.out) * k; e.up += (3 - e.up) * k; }
+    fly(E, dt);
   }
-  function dropEscort() { if (J && J.esc) { for (const e of J.esc) if (e.g.parent) e.g.parent.remove(e.g); J.esc = []; J.gone = true; } }
+  function fly(E, dt) {
+    const fx = Math.cos(E.h), fz = -Math.sin(E.h); E.t += dt;
+    for (const e of E.jets) {
+      e.g.position.set(E.x - fx * e.back - fz * e.s * e.out, E.y + e.up + Math.sin(E.t * 0.7 + e.s) * 1.2, E.z - fz * e.back + fx * e.s * e.out);
+      e.g.rotation.set(-E.p - 0.3 * e.k, E.h + Math.PI / 2, -E.b - e.s * 0.9 * e.k);
+    }
+  }
+  function breakOff() { const E = J.esc; if (E && E.jets.length) AWAY.push(E); J.esc = { jets: [] }; }
+  function leaving(dt) {
+    for (let i = AWAY.length - 1; i >= 0; i--) {
+      const E = AWAY[i], hold = Math.exp(-dt * 0.5); let far = 0;
+      E.x += E.vx * dt; E.y += E.vy * dt; E.z += E.vz * dt; E.vy *= hold; E.p *= hold; E.b *= hold;
+      for (const e of E.jets) { e.k += (1 - e.k) * (1 - Math.exp(-dt * 1.4)); e.v = Math.min(260, e.v + 40 * dt); e.out += e.v * e.k * dt; e.up += e.v * 0.45 * e.k * dt; e.back -= e.v * 0.6 * e.k * dt; far = Math.max(far, e.out); }
+      fly(E, dt);
+      if (far > 3200) { clear(E); AWAY.splice(i, 1); }
+    }
+  }
+  function clear(E) { for (const e of E.jets) if (e.g.parent) e.g.parent.remove(e.g); E.jets.length = 0; }
 
   /* ---- WHERE IT COMES DOWN ---- */
   function police() {
@@ -151,10 +174,10 @@
   }
   function unwait() { if (J) { for (const w of J.wait) w.off(); J.wait.length = 0; } }
 
-  function end() { if (!J) return; unwait(); for (const p of people(J.rec)) if (p.char) p.char.handsUp = false; const E = J.esc; if (E) for (const e of E) if (e.g.parent) e.g.parent.remove(e.g); J = null; raise = 0; }
+  function end() { if (!J) return; unwait(); for (const p of people(J.rec)) if (p.char) p.char.handsUp = false; if (J.esc) breakOff(); J = null; raise = 0; }
 
   CBZ.onUpdate(43, function (dt) {                         // (after systems/airline.js has put it where it is)
-    if (!g || g.mode !== "city" || !CBZ.airline) { if (J) end(); return; } wire();
+    if (!g || g.mode !== "city" || !CBZ.airline) { if (J) end(); while (AWAY.length) clear(AWAY.pop()); return; } wire(); if (AWAY.length) leaving(dt);
     const P = CBZ.player, L = line();
     if (!J) { if (L && !P.dead && armed() && !P._propSeat) { if ((raise += dt) > 0.7) start(L); } else raise = 0; return; }
     J.t += dt; const rec = J.rec, L0 = J.L;
@@ -170,5 +193,5 @@
   });
   // the ground knows all the while where he is
   if (CBZ.cityWantedEyes) CBZ.cityWantedEyes(function () { return !!J; });
-  CBZ.hijack = { force, now: function () { return J ? { line: J.L.id, goal: J.goal ? J.goal.id : null, t: Math.round(J.t), phase: J.L.pose.ph, people: people(J.rec).length, pilots: pilots(J.rec).filter(function (p) { return !p.dead; }).length, escort: J.esc ? J.esc.length : 0, cops: J.cops.length } : null; }, end: end };
+  CBZ.hijack = { force, now: function () { return J ? { line: J.L.id, goal: J.goal ? J.goal.id : null, t: Math.round(J.t), phase: J.L.pose.ph, people: people(J.rec).length, pilots: pilots(J.rec).filter(function (p) { return !p.dead; }).length, escort: J.esc ? J.esc.jets.length : 0, cops: J.cops.length } : null; }, end: end };
 })();
