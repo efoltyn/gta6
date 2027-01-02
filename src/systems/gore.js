@@ -7349,6 +7349,12 @@
      it, null when there is none. rim (or null) gets the edge it opened, as
      pairs of points. A cut piece keeps in _d how far each corner is from it. */
   const CUT2 = [null, null];
+  // all of a ball well past the line: 1 on the side that stays, -1 on the side that leaves, 0: near it
+  function wellPast(B, M, f) {
+    const e = M.elements, x = B.center.x, y = B.center.y, z = B.center.z, r = B.radius * M.getMaxScaleOnAxis() * 1.2 + 0.05;
+    const d = f(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
+    return d > r ? 1 : d < -r ? -1 : 0;
+  }
   function cutGeo(geo, M, f, rim) {
     const A = geo.attributes, pa = A.position;
     CUT2[0] = geo; CUT2[1] = null;
@@ -7359,7 +7365,7 @@
     const at = (x, y, z) => f(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
     // (a hand, a shoe: all of it well past the line)
     if (!geo.boundingSphere) geo.computeBoundingSphere();
-    { const B = geo.boundingSphere, d = at(B.center.x, B.center.y, B.center.z), r = B.radius * M.getMaxScaleOnAxis() * 1.2 + 0.05; if (d > r) return CUT2; if (d < -r) { CUT2[0] = null; CUT2[1] = geo; return CUT2; } }
+    const far = wellPast(geo.boundingSphere, M, f); if (far > 0) return CUT2; if (far < 0) { CUT2[0] = null; CUT2[1] = geo; return CUT2; }
     const n = pa.count, D = new Float32Array(n), Q = plain(pa); let inN = 0;
     for (let i = 0; i < n; i++) if ((D[i] = at(Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2])) >= 0) inN++;
     if (inN === n) return CUT2;
@@ -7487,7 +7493,8 @@
       const how = o.isSkinnedMesh ? false : by(o), M = new THREE.Matrix4().multiplyMatrices(_ctI, o.matrixWorld);
       let up = how === false ? null : o.geometry, dn = how === false ? o.geometry : null;
       if (how && how !== true) {
-        const rim = [], q = cutGeo(bakeGeo(o), M, how.f, rim); up = q[0]; dn = q[1];
+        // (what the line does not come near needs no face put in)
+        const rim = [], g = o.geometry, q = cutGeo(g.boundingSphere && wellPast(g.boundingSphere, M, how.f) ? g : bakeGeo(o), M, how.f, rim); up = q[0]; dn = q[1];
         if (rim.length) D.open.push({ rim: rim, mesh: o, cloth: !!how.cloth });
         if (up && !up._cutOwn) up = o.geometry; if (dn && !dn._cutOwn) dn = o.geometry;
       }
