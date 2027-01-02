@@ -2571,9 +2571,23 @@
       solve: info.solve, pads: info.pads || [],
     };
     GARAGES.push(g);
-    stockGarage(g);
-    if (CBZ.farStand && CBZ.farStand.later && !CBZ.cardUp) CBZ.farStand.later(hangTenders(g)); else for (const it of hangTenders(g)) void it;
+    const all = (function* () { yield* stockGarage(g); yield* hangTenders(g); })();
+    if (CBZ.farStand && CBZ.farStand.later && !CBZ.cardUp) CBZ.farStand.later(all); else for (const it of all) void it;
     return g;
+  }
+
+  /* HER BODY IS MADE WHEN SOMEBODY IS NEAR HER AND LET GO OF BEHIND HIM (vehicles.js materializeCar, shedCar), and a ship with cars and a
+     helicopter on her is not let go of. What nobody has touched goes off her when he is far off, and is there again when her body is. */
+  const LEFT = 300;
+  function empty(g) {
+    const P = CBZ.sight ? CBZ.sight() : CBZ.player && CBZ.player.pos, c = g.car, h = g.heli, r = g.heliRec;
+    if (!P || c.player || Math.hypot(P.x - c.pos.x, P.z - c.pos.z) < LEFT + (g.solve && g.solve.loa || 0) / 2 || g.open > 0.001 || g.want) return;
+    if (g.stow.some(function (q) { return q.at !== "home"; }) || g.cars.some(function (it) { return it.grp.parent !== g.node || it.rec && (it.rec.player || it.rec.stolen || it.rec.owned || !it.rec._yachtHoldCar); })) return;
+    if (h && (h.parent !== c.group || r && (r.player || r.taken || r.dead || r.owned))) return;
+    for (const it of g.cars) { const i = it.rec ? CBZ.cityCars.indexOf(it.rec) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); }
+    if (r && CBZ.cityUnregisterMilitaryVehicle) CBZ.cityUnregisterMilitaryVehicle(r);
+    if (h) c.group.remove(h); if (g.node) c.group.remove(g.node);
+    GARAGES.splice(GARAGES.indexOf(g), 1); c._garageTried = false;
   }
 
   // the tenders, on their cradles behind a shut door (an open one waits until nobody looks in)
@@ -2589,7 +2603,7 @@
 
   // WHAT IS IN THE GARAGE. Deterministic (position hash — never the shared rng
   // stream), and every item is a first-class registered vehicle.
-  function stockGarage(g) {
+  function* stockGarage(g) {
     const S = g.solve;
     if (!S || !S.carDeck || !CBZ.cityRegisterVehicle) return;
     const car = g.car;
@@ -2611,8 +2625,10 @@
       const L = econ.COMMON || econ.CARS, m = L[(h(6100 + i) * L.length) | 0];
       if (!m) continue;
       let grp = null;
-      try { grp = CBZ.cityBuildPlayerCarVisual ? CBZ.cityBuildPlayerCarVisual(m.detailStyle || m.designStyle || "sedan", m.color) : null; } catch (e) { grp = null; }
-      if (!grp) continue;
+      yield;                                      // (a car a frame)
+      if (GARAGES.indexOf(g) < 0) return;
+      try { grp = CBZ.cityBuildPlayerCarVisual ? yield* CBZ.stepped(CBZ.cityBuildPlayerCarVisual, CBZ, [m.detailStyle || m.designStyle || "sedan", m.color]) : null; } catch (e) { grp = null; }
+      if (!grp || GARAGES.indexOf(g) < 0) continue;
       grp.position.set(0, cd.y + 0.34, cd.z + (i - (cd.slots - 1) * 0.5) * 5.2);
       grp.rotation.y = Math.PI / 2;               // athwartships, the way a real car deck stows
       node.add(grp);
@@ -2860,7 +2876,9 @@
     }
     for (let i = 0; i < AFLOAT.length; i++) {
       const a = AFLOAT[i];
-      if (!a.car || a.car.dead || a.car._garageTried) continue;
+      if (!a.car || a.car.dead) continue;
+      if (a.car._garageTried) { const g0 = garageOf(a.car); if (g0) empty(g0); continue; }
+      if (a.car._deferred || !a.car.group || !a.car.group.children.length) continue;      // (a phone and a far ship: a record without a body. Asked then, once, no yacht ever had a garage)
       a.car._garageTried = true;
       const gg = fitGarage(a.car);
       if (gg) helideckSoon(gg);

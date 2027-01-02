@@ -229,7 +229,7 @@
       if(b.pos.z>G.z+1){E.free(b);going.splice(i,1);open=dist(b.pos,G)<1.2?1:open;continue;}
       if(near||o.through||G.k>0&&dist(b.pos,G)<1.9)open=1;
       if(near&&G.k>.9)o.through=true;
-      if(o.through)E.through(b,G.out,1.5,{door:G,nx:0,nz:1});
+      if(o.through){b._cr=.36;E.through(b,G.out,1.5,{door:G,nx:0,nz:1});}      // (a cell's door is narrower than a street's: with his shoulders in, peds.js bodyR)
       else if(near)E.stand(b);else E.through(b,G.in,1.5,null);
     }
     if(d?.gate)d.gate.want=open;
