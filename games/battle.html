@@ -61,7 +61,7 @@
 <link rel="stylesheet" href="../src/battle/battle.css?v=real1227b+war1222k">
 </head>
 <body>
-<script src="../src/core/loadscreen.js?v=spk1231g" data-next="npcwar"></script>
+<script src="../src/core/loadscreen.js?v=p135" data-next="npcwar"></script>
 <!-- straight into a battle (a rematch, a next round): never the setup screen while the field is built -->
 <script>if (/[?&]auto=1/.test(location.search)) CBZ.loadScreen.load("npcwar", { cut: true, slot: "npcwar.auto", steps: [["files", 3000], ["ground", 2500], ["frames", 4500]] }).step("files");</script>
 
@@ -175,7 +175,7 @@
   skips files a page already carries, so the day a "guns" pack ships,
   these lines simply stop being needed.
 ============================================================ -->
-<script src="../src/core/studio.js?v=news0102c+pulse1-bus1"></script>
+<script src="../src/core/studio.js?v=p134+pulse1-bus1"></script>
 <!-- NPC WAR ITSELF: src/battle/, one shared scope, in this order. The
   file map and who owns what: docs/npcwar/ARCHITECTURE.md -->
 <script src="../src/battle/npcwar.js?v=npcw1011b"></script>
@@ -218,7 +218,7 @@
 <script src="../src/battle/death.js?v=real1228"></script>
 <script src="../src/battle/physics.js?v=real1228+war1222k"></script>
 <script src="../src/units/kit/vehicle.js?v=strike1013m"></script>
-<script src="../src/systems/roadgraph.js?v=roads-look+curb1013"></script>
+<script src="../src/systems/roadgraph.js?v=p134+curb1013"></script>
 <script src="../src/systems/convoy.js?v=door1222+column1222a"></script>
 <script src="../src/battle/vehicles.js?v=real1227b"></script>
 <script src="../src/battle/drones.js?v=real1227b"></script>
@@ -239,14 +239,14 @@
 <script src="../src/battle/camera/study.js?v=army1013"></script>
 <script src="../src/battle/camera/killcam.js?v=war1112b"></script>
 <script src="../src/battle/hud.js?v=real1227b"></script>
-<script src="../src/battle/clock.js?v=war1222k"></script>
+<script src="../src/battle/clock.js?v=p135"></script>
 <script src="../src/battle/bench.js?v=army1013"></script>
 <script src="../src/battle/spawn.js?v=real1228"></script>
 <script src="../src/battle/mass.js?v=20261230k+war1222s"></script>
 <script src="../src/battle/massdraw.js?v=real1228"></script>
 <script src="../src/battle/colours.js?v=war1226a"></script>
 <script src="../src/battle/settingspanel.js?v=war1222k"></script>
-<script src="../src/battle/scoring.js?v=real1227b"></script>
+<script src="../src/battle/scoring.js?v=p135"></script>
 <script src="../src/battle/begin.js?v=real1227b+war1222s"></script>
 <script src="../src/battle/hulls.js?v=real1227"></script>
 <script src="../src/battle/wrecks.js?v=real1227"></script>
