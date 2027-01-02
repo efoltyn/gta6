@@ -263,7 +263,7 @@
     // (the ring stands clear of porches and steps; a tower's walls only)
     const m = 0.85 + DEEP / 2; e.ring = { x0: Math.min(B.min.x, e.x - e.w / 2) - m, x1: Math.max(B.max.x, e.x + e.w / 2) + m, z0: Math.min(B.min.z, e.z - e.d / 2) - m, z1: Math.max(B.max.z, e.z + e.d / 2) + m };
     const r = e.ring, s = e.q.s, u = (a, f) => ({ x: NX[s] ? (NX[s] > 0 ? r.x1 : r.x0) + NX[s] * f : (r.x0 + r.x1) / 2 + a, z: NZ[s] ? (NZ[s] > 0 ? r.z1 : r.z0) + NZ[s] * f : (r.z0 + r.z1) / 2 + a }), yaw = Math.atan2(NX[s], NZ[s]);
-    if (C.propLOD) for (const [name, a, f, t, o] of [["mixer", -3.2, 1.6, 0.6, {}], ["barrow", -1.4, 1.9, 2.2, {}], ["rebar", 3.2, 1.7, 0, { l: 4 }]]) { const q = u(a, f); safe(() => C.propLOD(G, name, o, q.x, 0, q.z, yaw + t, 90)); }
+    if (C.propLOD) for (const [name, a, f, t, o] of [["mixer", -3.2, 1.6, 0.6, {}], ["barrow", -1.4, 1.9, 2.2, {}], ["rebar", 3.2, 1.7, 0, { l: 4 }]]) { const q = u(a, f), L = safe(() => C.propLOD(G, name, o, q.x, 0, q.z, yaw + t, 90)); if (L && C.unseen) { L.visible = false; C.unseen(L, () => { L.visible = true; }); } }
     e.col = null;
   }
   function ringAt(e, j) {
@@ -273,10 +273,52 @@
       let bays = Math.max(1, Math.floor(len / BAY)); const bw = len / bays; let t = -len / 2;
       while (bays > 0) {
         const n = Math.min(4, bays), c = t + n * bw / 2, x = hz ? (r.x0 + r.x1) / 2 + c : sg > 0 ? r.x1 : r.x0, z = hz ? (sg > 0 ? r.z1 : r.z0) : (r.z0 + r.z1) / 2 + c; bays -= n; t += n * bw;
-        safe(() => C.propLOD(G, "scaffold", { bays: n, bay: Math.round(bw * 100) / 100, lifts: 1, lift: LIFT, d: DEEP, net: 0, n: (j + s) & 1 }, x, j * LIFT, z, turn, 60));
+        safe(() => C.propLOD(G, "scaffold", { bays: n, bay: Math.round(bw * 100) / 100, lifts: 1, lift: LIFT, d: DEEP, net: 0, n: s & 1 }, x, j * LIFT, z, turn, 60));
       }
     }
     return G;
+  }
+  /* A LIFT OF IT GOES UP OUT OF THE ONE UNDER IT and comes down into it again, and in a tower the lowest follow up the same way: no piece
+     is there or gone from one picture to the next. The first is set down while nobody looks; if he stands there and watches, it comes
+     up after a while. Where nobody sees a lift move it is where it belongs at once.
+     W: what has the scaffold (a house in building, or one of LEFT); from `low` up to, not with, `up` is wanted. -> how many lifts stand */
+  const LEFT = [];
+  function scaffold(W, dt, low, up, far) {
+    const L = W.rings, r = W.ring; W.ask = (W.ask || 0) - dt; const look = W.ask <= 0; if (look) W.ask = 0.4;
+    const still = (j) => !!L[j] && L[j].position.y === 0;
+    for (let j = low; j < up; j++) if (!L[j]) {
+      if (j > low && !still(j - 1)) break;
+      const R = L[j] = ringAt(W, j); R.position.y = far > 150 ? 0 : L[j - 1] ? -LIFT : j ? 0 : -LIFT - 1.25; R.wait = j ? 0 : 6; W.site.add(R); R.updateMatrixWorld(true);
+    }
+    let n = 0;
+    for (let j = 0; j < L.length; j++) {
+      const R = L[j]; if (!R) continue; n++;
+      const out = j >= up ? -LIFT : j < low ? LIFT : 0, y = R.position.y;
+      if (y === out && !out || out < 0 && L[j + 1] || out > 0 && L[j - 1]) continue;             // (the topmost comes down first, the lowest goes up first)
+      R.wait -= dt;
+      if (look && (!C.unseen || C.unseen({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, y: j * LIFT + y, r: Math.hypot(r.x1 - r.x0 + DEEP, r.z1 - r.z0 + DEEP) / 2, h: LIFT * 2 }))) R.position.y = out;
+      else if (!(R.wait > 0)) R.position.y = y < out ? Math.min(out, y + 0.9 * dt) : Math.max(out, y - 1.4 * dt);
+      if (out && R.position.y === out) { W.site.remove(R); L[j] = null; n--; } else R.updateMatrixWorld(true);
+    }
+    return n;
+  }
+  /* THE BUILDERS TAKE THEIR THINGS AWAY: lift after lift, and what is left on the ground when nobody looks. Of a house that is called off
+     the walls come down with it, as they went up. */
+  function takeDown(dt) {
+    const v = C.player && C.player.pos;
+    for (let i = LEFT.length - 1; i >= 0; i--) {
+      const D = LEFT[i], e = D.e, far = v ? Math.hypot(v.x - D.x, v.z - D.z) : 0; let low = D.rings.findIndex((R) => R); if (low < 0) low = 0;
+      if (e && e.rise && (D.beat = (D.beat || 0) - dt) <= 0) { D.beat = 0.1; const y = Math.max(0, e.rise.y - 0.1 * Math.max(1, D.y / 7)); safe(() => e.rise.to(y)); if (e.col) e.col.y1 = y; }
+      if (scaffold(D, dt, low, D.rings[low] ? low + 1 : low, far) > 1 || e && e.rise && e.rise.y > 0) continue;
+      LEFT.splice(i, 1); const G = D.site, off = () => { if (G.parent) G.parent.remove(G); };
+      if (e) { e.site = null; closeSite(e); fell(e); mark(e.land); }
+      if (C.unseen) C.unseen(G, off); else off();
+    }
+  }
+  function callOff(e) {
+    if (!e.rise || !e.site) { gone(e); return; }
+    dismiss(e); if (E.get(e.q.id) === e) E.delete(e.q.id); mark(e.land);
+    LEFT.push({ e, site: e.site, rings: e.rings, ring: e.ring, x: e.x, z: e.z, y: e.rise.y });
   }
   function crew(e) {
     const A = arena(); if (!C.cityMakePed || !A) return;
@@ -328,12 +370,11 @@
     }
     if (go && q.p < 0.05 && inside(e, 1)) { go = false; if ((e.say = (e.say || 0) - dt) <= 0) { e.say = 6; note("Step off the site, they want to start.", 2.5); } }
     if (go) q.p = Math.min(1, q.p + dt / H.secs(q));
-    e.beat = (e.beat || 0) - dt; if (e.beat > 0 && q.p < 1) return; e.beat = far < 90 ? (PHONE ? 0.2 : 0.1) : far < 300 ? 0.5 : 2;
-    const Y = q.p < 0.04 ? 0.02 * q.p / 0.04 : 0.02 + (e.top - 0.02) * Math.min(1, (q.p - 0.04) / 0.88); e.rise.to(Y);
     // the scaffold: a lift ahead of the wall, and down again when it is done
-    const most = Math.max(1, Math.ceil((e.top - 1.2) / LIFT)), up = q.p < 0.93 ? Math.min(most, Math.floor((Y + 0.7) / LIFT) + 1) : Math.floor(most * (1 - q.p) / 0.07), low = most > 6 && q.p < 0.93 ? Math.max(0, up - 4) : 0;
-    if (far < 420) for (let j = low; j < up; j++) if (!e.rings[j]) { const R = e.rings[j] = ringAt(e, j); R.position.y = j > low ? -LIFT : 0; e.site.add(R); }
-    e.rings.forEach((R, j) => { if (R && (j >= up || j < low)) { e.site.remove(R); e.rings[j] = null; } });
+    const Y = q.p < 0.04 ? 0.02 * q.p / 0.04 : 0.02 + (e.top - 0.02) * Math.min(1, (q.p - 0.04) / 0.88), most = Math.max(1, Math.ceil((e.top - 1.2) / LIFT)), up = q.p < 0.93 ? Math.min(most, Math.floor((Y + 0.7) / LIFT) + 1) : 1, low = most > 6 ? Math.max(0, Math.min(most, Math.floor((Y + 0.7) / LIFT) + 1) - 4) : 0;
+    if (far < 420) scaffold(e, dt, low, Math.max(low + 1, up), far);
+    e.beat = (e.beat || 0) - dt; if (e.beat > 0 && q.p < 1) return; e.beat = far < 90 ? (PHONE ? 0.2 : 0.1) : far < 300 ? 0.5 : 2;
+    e.rise.to(Y);
     // its walls are solid as high as they are
     if (Y > 0.5) { if (!e.col) { e.col = { minX: e.x - e.w / 2, maxX: e.x + e.w / 2, minZ: e.z - e.d / 2, maxZ: e.z + e.d / 2, y0: 0, y1: Y }; C.colliderAddMany ? C.colliderAddMany([e.col]) : C.colliders.push(e.col); } e.col.y1 = Y; }
     if (q.p >= 1) finish(e, true);
@@ -345,8 +386,7 @@
   P.onChange(function (c) { if (!c || !c.plot || !/^(buy|sell|load)$/.test(c.type)) return; for (const e of E.values()) if (e.land === c.plot.lot) { e.mine = c.type !== "sell"; if (!e.mine && e.men && e.men.length) dismiss(e); if (e.q.p >= 1) keys(e); } });
   // ---- it stands
   function finish(e, fresh) {
-    // (built while he watches: the mixer, the barrow and the steel stay till he is not looking)
-    const G = e.site; if (fresh && G && C.unseen) { e.site = null; C.unseen(G, () => { if (G.parent) G.parent.remove(G); }); }
+    if (fresh && e.site) { LEFT.push({ site: e.site, rings: e.rings, ring: e.ring, x: e.x, z: e.z }); e.site = null; }
     closeSite(e); if (e.job && e.job.state === "parked") { C.streamOwnUnpark(e.job); rooms(e, false); }
     const R = rootOf(); if (R) (R.userData.shells || (R.userData.shells = [])).push(e.b);
     e.q.p = 1; e.lot.building = e.b; const S = C.structure; if (S && S.extraLots && S.extraLots.indexOf(e.lot) < 0) S.extraLots.push(e.lot); C.markCollidersDirty && C.markCollidersDirty();
@@ -423,7 +463,7 @@
   // the builders are called off, or it is taken down: with charges once it stands (city/plots.js has the crew)
   H.raze = function (plot, id) {
     const e = E.get(id); if (!e) return { ok: false, msg: "Nothing there." };
-    if (e.q.p < 1) { const back = Math.round(e.q.c * (0.9 - 0.7 * e.q.p)); strike(e.land, id); if (e.mine) { g.cash += back; C.cityHudDirty && C.cityHudDirty(); } gone(e); if (H.onRaze) H.onRaze(plot, id); return { ok: true, msg: "The builders are called off. " + usd(back) + " back." }; }
+    if (e.q.p < 1) { const back = Math.round(e.q.c * (0.9 - 0.7 * e.q.p)); strike(e.land, id); if (e.mine) { g.cash += back; C.cityHudDirty && C.cityHudDirty(); } callOff(e); if (H.onRaze) H.onRaze(plot, id); return { ok: true, msg: "The builders are called off. " + usd(back) + " back." }; }
     return P.demolishLot(plot, e.lot, e.b) ? { ok: true, msg: "" } : { ok: false, msg: "" };
   };
   function gone(e) { closeSite(e); const land = e.land; if (E.get(e.q.id) === e) E.delete(e.q.id); fell(e); mark(land); }
@@ -442,13 +482,15 @@
   let sweepT = 0;
   function sweep() {
     const v = C.player && C.player.pos; if (!v || !arena()) return; if (!P.ready || !P.ready()) return;
+    // (from as far as one sees a house: in the air over a wide screen that is further than the 1300 m a street needs)
+    const see = C.sight && C.sightTo ? Math.max(1300, Math.min(C.sight().reach, C.sightTo(8))) : 1300;
     let best = null, bd = 1e9; const all = P.records(), have = new Set();
     for (const id in all) {
       const D = all[id].data; if (!D) continue; const lot = lotOfId(id); if (!lot) continue; carryOver(lot, D);
-      for (const q of D.homes || []) { have.add(q.id); const e = E.get(q.id), d = q.h ? 0 : Math.hypot(lot.cx + q.x - v.x, lot.cz + q.z - v.z) - 60 * q.st; if (e) { if (d > 1700 && !e.rise && !e.ruin) gone(e); continue; } if (d < bd) { bd = d; best = [lot, q]; } }
+      for (const q of D.homes || []) { have.add(q.id); const e = E.get(q.id), d = q.h ? 0 : Math.hypot(lot.cx + q.x - v.x, lot.cz + q.z - v.z) - 60 * q.st; if (e) { if (d > see + 400 && !e.rise && !e.ruin && (!C.unseen || C.unseen({ x: e.x, z: e.z, r: Math.hypot(e.w, e.d) / 2, h: 4 * q.st + 4 }))) gone(e); continue; } if (d < bd) { bd = d; best = [lot, q]; } }
     }
-    for (const e of Array.from(E.values())) if (!e.ruin && !have.has(e.q.id)) gone(e);                    // (struck from the book: somebody else's order, over the net)
-    if (best && bd < 1300) stand(best[0], best[1]);
+    for (const e of Array.from(E.values())) if (!e.ruin && !have.has(e.q.id)) callOff(e);                    // (struck from the book: somebody else's order, over the net)
+    if (best && bd < see) stand(best[0], best[1]);
   }
   // the old book: one plan number a lot, in the middle
   const OLD = ["cabin", ["walkup", 6], ["deco", 24], "terraces", ["glass", 16]];
@@ -503,10 +545,11 @@
         if (e.mine) note("Your " + e.S.name.toLowerCase() + " is down. The ground is free when the rubble is gone.", 4);
       } else if (g.cityHome && g.cityHome.lot === e.lot) e.q.h = 1; else if (e.q.h) delete e.q.h;
     }
+    if (LEFT.length) takeDown(dt);
     sweepT -= dt; if (sweepT <= 0) { sweepT = 0.35; safe(sweep); }
   });
   H.skip = function (sec) { for (const e of E.values()) if (e.ruin) e.ruin = Math.max(0.01, e.ruin - sec); else if (e.rise) e.q.p = Math.min(0.999, e.q.p + sec / H.secs(e.q)); };
-  H.reset = function (worldGone) { if (!worldGone) unlook(); look = null; for (const e of Array.from(E.values())) { if (worldGone) { e.men = []; if (e.rise) safe(() => e.rise.free()); } else safe(() => { closeSite(e); fell(e); }); } E.clear(); lots = null; };
+  H.reset = function (worldGone) { if (!worldGone) unlook(); look = null; for (const D of LEFT.splice(0)) { if (D.site.parent) D.site.parent.remove(D.site); if (D.e) safe(() => { if (D.e.rise) D.e.rise.free(); D.e.rise = null; if (!worldGone) { closeSite(D.e); fell(D.e); } }); } for (const e of Array.from(E.values())) { if (worldGone) { e.men = []; if (e.rise) safe(() => e.rise.free()); } else safe(() => { closeSite(e); fell(e); }); } E.clear(); lots = null; };
 
   /* ---- 9. IN WORDS ------------------------------------------------------------------------
      "build me a two storey hacienda", "I want a big log cabin here", "a glass tower, 20 floors". -> a spec or null */
