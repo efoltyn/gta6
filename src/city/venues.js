@@ -245,23 +245,26 @@
   function boardOn(b, side, px, t, y, n, w, h) { const F = faceOf(b, side); return Object.assign(F.at(t, y, n), { px: px, w: w, h: h, yaw: F.yaw }); }
 
   // what stands at a venue while it is built, as boxes in its group's space: the shell's own, and every list laid since
-  const STOOD = new WeakMap();
+  const STOOD = new WeakMap(); let CUBE = null;
   // merged boxes of one's own beside or on a shell: [x, y, z, w, h, d, color, yaw?]
   function boxes(parent, list, o) {
     if (!list.length) return null;
-    const pos = [], nor = [], col = [], idx = [], set = [], c3 = new THREE.Color();
+    const pR = new CBZ.Row(Float64Array), nR = new CBZ.Row(Float64Array), cR = new CBZ.Row(Float32Array), iR = new CBZ.Row(Uint32Array), ends = [], c3 = new THREE.Color();
     for (const q of list) {
-      const g = q.geo || new THREE.BoxGeometry(q[3], q[4], q[5]);
+      // (a plain box is the one cube drawn out, not a geometry of its own)
+      const cube = !q.geo && q[3] > 0 && q[4] > 0 && q[5] > 0, g = q.geo || (cube ? CUBE || (CUBE = new THREE.BoxGeometry(2, 2, 2)) : new THREE.BoxGeometry(q[3], q[4], q[5]));
+      const hw = cube ? Math.fround(q[3] / 2) : 1, hh = cube ? Math.fround(q[4] / 2) : 1, hd = cube ? Math.fround(q[5] / 2) : 1;
       const yaw = q.geo ? q.yaw || 0 : q[7] || 0, cx = q.geo ? q.x : q[0], cy = q.geo ? q.y : q[1], cz = q.geo ? q.z : q[2];
-      const P = g.attributes.position, N = g.attributes.normal, I = g.index, n0 = pos.length / 3, c = Math.cos(yaw), s = Math.sin(yaw);
+      const P = g.attributes.position, N = g.attributes.normal, I = g.index, n0 = pR.length / 3, c = Math.cos(yaw), s = Math.sin(yaw);
       const raw = q.geo ? q.color : q[6]; c3.setHex(o && o.glow || !CBZ.cityGradeHex ? raw : CBZ.cityGradeHex(raw));      // (the shell's own paint: buildings.js grades every swatch)
       for (let i = 0; i < P.count; i++) {
-        const x = P.getX(i), z = P.getZ(i), nx = N.getX(i), nz = N.getZ(i);
-        pos.push(cx + x * c + z * s, cy + P.getY(i), cz - x * s + z * c); nor.push(nx * c + nz * s, N.getY(i), -nx * s + nz * c); col.push(c3.r, c3.g, c3.b);
+        const x = P.getX(i) * hw, z = P.getZ(i) * hd, nx = N.getX(i), nz = N.getZ(i);
+        pR.push(cx + x * c + z * s, cy + P.getY(i) * hh, cz - x * s + z * c); nR.push(nx * c + nz * s, N.getY(i), -nx * s + nz * c); cR.push(c3.r, c3.g, c3.b);
       }
-      if (I) for (let i = 0; i < I.count; i++) idx.push(n0 + I.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(n0 + i);
-      set.push(pos, nor, n0, pos.length / 3, raw); g.dispose();
+      if (I) for (let i = 0; i < I.count; i++) iR.push(n0 + I.getX(i)); else for (let i = 0; i < P.count; i++) iR.push(n0 + i);
+      ends.push(n0, pR.length / 3, raw); if (!cube) g.dispose();
     }
+    const pos = pR.all(), nor = nR.all(), set = []; for (let i = 0; i < ends.length; i += 3) set.push(pos, nor, ends[i], ends[i + 1], ends[i + 2]);
     if (CBZ.facadeOpenings) {      // (no face of one in the plane of another's, or of the shell's, or of an earlier list's: they flickered)
       let S = parent && STOOD.get(parent); if (parent && !S) STOOD.set(parent, S = []);
       const B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < pos.length; i++) { const a = i % 3 * 2; if (pos[i] < B[a]) B[a] = pos[i]; if (pos[i] > B[a + 1]) B[a + 1] = pos[i]; }
@@ -272,8 +275,9 @@
     const G = new THREE.BufferGeometry();
     G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     G.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-    G.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    G.setIndex(idx);
+    G.setAttribute("color", new THREE.Float32BufferAttribute(cR.all(), 3));
+    G.setIndex(new THREE.BufferAttribute(pos.length > 65535 * 3 ? new Uint32Array(iR.all()) : new Uint16Array(iR.all()), 1));
+    for (const r of [pR, nR, cR, iR]) r.over();
     const m = new THREE.Mesh(G, (o && o.mat) || paint(o && o.glow));
     m.name = (o && o.name) || "venue-parts"; m.castShadow = !(o && (o.glow || o.shadow === false)); m.receiveShadow = !(o && o.glow); m._cbzExterior = true;
     if (parent) parent.add(m);

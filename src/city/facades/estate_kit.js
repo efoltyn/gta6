@@ -281,7 +281,8 @@
 
   /* ---- THE SHEET ------------------------------------------------------------------ */
   function Sheet() {
-    this.P = []; this.N = []; this.U = []; this.K = []; this.I = []; this.n = 0; this.R = [];            // (R: the pieces, for apart)
+    this.P = new C.Row(Float64Array); this.N = new C.Row(Float64Array); this.U = new C.Row(Float32Array); this.K = new C.Row(Uint8Array); this.I = new C.Row(Uint32Array);
+    this.n = 0; this.R = [];       // (R: the pieces, for apart)
     this.f = { x: 0, y: 0, z: 0, tx: 1, tz: 0, nx: 0, nz: 1, s: 1 };
     this.ground = null;            // y of the ground: walls darken into it
     this.low = SMALL;              // no hairlines: louvres, flutes, turned balusters, dentils
@@ -843,16 +844,18 @@
 
   /* ---- OUT OF THE SHEET ------------------------------------------------------------------------- */
   SP.geometry = function () {
+    const P = this.P.all(), N1 = this.N.all();
     // (no face of one piece in the plane of another's: city/facade_openings.js apart. Of one stuff and paint or not: each is dirtied from its own foot up)
-    if (C.facadeOpenings) { const L = [], R = this.R; for (let i = 0; i < R.length; i += 4) L.push(this.P, this.N, R[i], R[i + 1], R[i + 2] + R[i + 3] + "\n" + i); C.facadeOpenings.apart(L); if (this.tell) this.tell(C.facadeOpenings.standing(L)); }
-    const n = this.n, g = new THREE.BufferGeometry(), N = new Int8Array(n * 3), K = new Uint8Array(n * 3);
-    for (let i = 0; i < n * 3; i++) { N[i] = Math.round(this.N[i] * 127); K[i] = this.K[i]; }
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.P), 3));
+    if (C.facadeOpenings) { const L = [], R = this.R; for (let i = 0; i < R.length; i += 4) L.push(P, N1, R[i], R[i + 1], R[i + 2] + R[i + 3] + "\n" + i); C.facadeOpenings.apart(L); if (this.tell) this.tell(C.facadeOpenings.standing(L)); }
+    const n = this.n, g = new THREE.BufferGeometry(), N = new Int8Array(n * 3), I = this.I.all();
+    for (let i = 0; i < n * 3; i++) N[i] = Math.round(N1[i] * 127);
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
-    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.U), 2));
-    g.setAttribute("color", new THREE.BufferAttribute(K, 3, true));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I), 1));
+    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.U.all()), 2));
+    g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(this.K.all()), 3, true));
+    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
+    for (const r of [this.P, this.N, this.U, this.K, this.I]) r.over();
     this.P = this.N = this.U = this.K = this.I = this.R = null;
     return g;
   };

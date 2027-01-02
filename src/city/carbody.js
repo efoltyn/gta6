@@ -417,20 +417,18 @@
   }
 
   // ---- geometry accumulators ----------------------------------------------
-  function Acc() { this.p = []; this.n = []; }
+  function Acc() { this.p = new CBZ.Row(Float32Array); this.n = new CBZ.Row(Float32Array); }
   Acc.prototype.tri = function (a, b, c, na, nb, nc) {
-    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    if (na) this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
-    else {
-      const f = faceN(a, b, c);
-      this.n.push(f[0], f[1], f[2], f[0], f[1], f[2], f[0], f[1], f[2]);
-    }
+    if (!na) na = nb = nc = faceN(a, b, c);
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2]); this.p.push(c[0], c[1], c[2]);
+    this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2]); this.n.push(nc[0], nc[1], nc[2]);
   };
   Acc.prototype.geo = function () {
     if (!this.p.length) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p.all(), 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n.all(), 3));
+    this.p.over(); this.n.over();
     g.computeBoundingSphere();
     return g;
   };
@@ -1116,7 +1114,9 @@
       if (!src.p.length) continue;
       const start = acc.glass.p.length / 3;
       const count = src.p.length / 3;
-      for (let j = 0; j < src.p.length; j++) { acc.glass.p.push(src.p[j]); acc.glass.n.push(src.n[j]); }
+      const P = src.p.all(), N = src.n.all();
+      for (let j = 0; j < P.length; j += 3) { acc.glass.p.push(P[j], P[j + 1], P[j + 2]); acc.glass.n.push(N[j], N[j + 1], N[j + 2]); }
+      src.p.over(); src.n.over();
       glassRanges[k] = [start, count];
     }
 

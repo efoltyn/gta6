@@ -146,8 +146,8 @@
      lower edge: that is how the material knows where the edges are, and it stands them up again. */
   const LEAN = 0.25, LONG = 2.4;
   function Mesh3(lite, beside, stone) {
-    const P = [], N = [], C = [], X = [], R = [];                  // (R: the boxes, and the sheets that are no box's, for apart)
-    const K = [], E = [];                                          // (a corner's material, 0 paint; how far up its stone it is, -1..1)
+    const Row = CBZ.Row, D = Float64Array, P = new Row(D), N = new Row(D), C = new Row(Float32Array), X = new Row(Uint32Array), R = [];      // (R: the boxes, and the sheets that are no box's, for apart)
+    const K = new Row(Uint8Array), E = new Row(D), kinds = new Set();                     // (a corner's material, 0 paint; how far up its stone it is, -1..1; the materials there are)
     let boxed = false;
     const grade = function (h) { return CBZ.cityGradeHex ? CBZ.cityGradeHex(h) : h; };
     const M = { count: function () { return X.length / 3; } };
@@ -174,7 +174,7 @@
         let lo = 1e9, hi = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
         for (const q of pts) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[2]); z1 = Math.max(z1, q[2]); }
         const k0 = Math.hypot(x1 - x0, z1 - z0) > LONG ? WK.band : WK.pier, up = Math.abs(ny) < 1e-3;
-        for (const q of pts) { K.push(k0); E.push(up ? 2 * (q[1] - lo) / (hi - lo) - 1 : 0); }
+        kinds.add(k0); for (const q of pts) { K.push(k0); E.push(up ? 2 * (q[1] - lo) / (hi - lo) - 1 : 0); }
       } else for (let i = 0; i < pts.length; i++) { K.push(0); E.push(0); }
       for (let i = 1; i < pts.length - 1; i++) { if (flip > 0) X.push(i0, i0 + i, i0 + i + 1); else X.push(i0, i0 + i + 1, i0 + i); }
       if (!boxed && Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz)) > 0.999) {
@@ -225,30 +225,33 @@
       if (skip.indexOf("y+") < 0) M.poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], col);
       if (skip.indexOf("z-") < 0) M.poly([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1], col);
       if (skip.indexOf("z+") < 0) M.poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], col);
-      boxed = false; R.push(P, N, v0, P.length / 3, col);
+      boxed = false; R.push(P, N, v0, P.length / 3, col);          // (the rows themselves: their numbers are put in when all are there)
     };
     // boards: [x, y, z, w, h, d, colour] of the house's boxes, drawn by another hand (city/buildings.js lbox)
     M.geometry = function (boards) {
-      const own = R.length;
+      const own = R.length, p = P.all(), m = N.all();
+      for (let i = 0; i < own; i += 5) if (R[i]) { R[i] = p; R[i + 1] = m; }
       for (const r of boards || []) R.push(null, [r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2], 0, 0, r[6]);
       if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(R);                                         // (no box's face in the plane of another's, or of a sheet or board of the house)
       M.stands = function () { return CBZ.facadeOpenings ? CBZ.facadeOpenings.standing(R, own) : []; };      // (every piece as it stands now, a box each)
-      return [0].concat(K.some(Boolean) ? Array.from(new Set(K)).filter(Boolean).sort() : []).map(function (k) { return { kind: k, geo: only(k) }; }).filter(function (q) { return q.geo; });
+      return [0].concat(Array.from(kinds).filter(Boolean).sort()).map(function (k) { return { kind: k, geo: only(k) }; }).filter(function (q) { return q.geo; });
     };
+    M.over = function () { for (const r of [P, N, C, X, K, E]) r.over(); R.length = 0; };
     // the pieces of one material
     const only = function (k) {
-      const T = window.THREE, G = new T.BufferGeometry(), at = new Int32Array(K.length), p = [], m = [], c = [], x = []; let n = 0;
-      for (let i = 0; i < K.length; i++) {
-        if (K[i] !== k) continue;
-        const a = i * 3, e = E[i] * LEAN, l = Math.hypot(1, e); at[i] = n++;
-        p.push(P[a], P[a + 1], P[a + 2]); m.push(N[a] / l, (N[a + 1] + e) / l, N[a + 2] / l); c.push(C[a], C[a + 1], C[a + 2]);
+      const T = window.THREE, P1 = P.all(), N1 = N.all(), C1 = C.all(), K1 = K.all(), E1 = E.all(), X1 = X.all(); let n = 0, nx = 0;
+      for (let i = 0; i < K1.length; i++) if (K1[i] === k) n++;
+      for (let i = 0; i < X1.length; i++) if (K1[X1[i]] === k) nx++;
+      if (!nx) return null;
+      const G = new T.BufferGeometry(), at = new Uint32Array(K1.length), p = new Float32Array(n * 3), m = new Float32Array(n * 3), c = new Float32Array(n * 3), x = n > 65535 ? new Uint32Array(nx) : new Uint16Array(nx); n = nx = 0;
+      for (let i = 0; i < K1.length; i++) {
+        if (K1[i] !== k) continue;
+        const a = i * 3, e = E1[i] * LEAN, l = Math.hypot(1, e), b = n * 3; at[i] = n++;
+        p[b] = P1[a]; p[b + 1] = P1[a + 1]; p[b + 2] = P1[a + 2]; m[b] = N1[a] / l; m[b + 1] = (N1[a + 1] + e) / l; m[b + 2] = N1[a + 2] / l; c[b] = C1[a]; c[b + 1] = C1[a + 1]; c[b + 2] = C1[a + 2];
       }
-      for (let i = 0; i < X.length; i++) if (K[X[i]] === k) x.push(at[X[i]]);
-      if (!x.length) return null;
-      G.setAttribute("position", new T.BufferAttribute(new Float32Array(p), 3));
-      G.setAttribute("normal", new T.BufferAttribute(new Float32Array(m), 3));
-      G.setAttribute("color", new T.BufferAttribute(new Float32Array(c), 3));
-      G.setIndex(new T.BufferAttribute(n > 65535 ? new Uint32Array(x) : new Uint16Array(x), 1));
+      for (let i = 0; i < X1.length; i++) if (K1[X1[i]] === k) x[nx++] = at[X1[i]];
+      G.setAttribute("position", new T.BufferAttribute(p, 3)); G.setAttribute("normal", new T.BufferAttribute(m, 3)); G.setAttribute("color", new T.BufferAttribute(c, 3));
+      G.setIndex(new T.BufferAttribute(x, 1));
       return G;
     };
     return M;
@@ -375,6 +378,7 @@
         }
         if (ctx.stands) ctx.stands(mesh.stands());
       }
+      if (mesh) mesh.over();
       if (!host) return;
       const oy = ctx.oy || 0, W = function (p) { return [p[0] + ox, p[1] + oy, p[2] + oz]; }, MAT = SK.MAT;
       for (const c of covers) {
