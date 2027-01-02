@@ -1047,7 +1047,7 @@
      written by its name in brackets (p[k] = ..) makes a shape of its own at once if it does not stand here. */
   const SAFARI = typeof navigator !== "undefined" && /Apple/.test(navigator.vendor || "");
   function Ped() {
-    this._arrT = this._beat = this._bnF = this._bnX = this._bnZ = this._castFit = this._castNight = this._combatFace = this._dripKey = this._dtBank =
+    this._cause = this._leads = this._arrT = this._beat = this._bnF = this._bnX = this._bnZ = this._castFit = this._castNight = this._combatFace = this._dripKey = this._dtBank =
     this._faceHold = this._faceYaw = this._fallV = this._feetT = this._feetX = this._feetY = this._feetZ = this._fitSeed = this._gangFearT =
     this._gi = this._groupT = this._handLod = this._hidT = this._home = this._leanAt = this._longHair = this._microT = this._mv = this._named =
     this._nav = this._stepT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role =

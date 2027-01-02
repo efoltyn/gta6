@@ -2484,7 +2484,9 @@
   }
   function behindCard() { return !(CBZ.game && CBZ.game.state === "playing") || !!CBZ.cardUp; }
   /* A BODY FOR EACH, the nearest first: one is made or dressed a frame, as many as twelve milliseconds hold behind the loading card. */
-  const _bare = [];
+  const _bare = []; let bareN = 0;
+  // (somebody is still without a body, and one was made in the last step: systems/state.js waits for him)
+  (CBZ.cardWaits = CBZ.cardWaits || []).push(function () { return !!CBZ.cardUp && bareN > 0; });
   /* HE IS DRESSED BEFORE HE IS SENT. A free body was painted, given its shirt, its hat and the hair pressed under it in the step it
      took somebody's place: 20 to 190 ms. It hangs unseen in the wardrobe while that is made a piece at a time, he walks on as he was,
      and then it is sent as one that is dressed already (assign, AS HE IS). One at a time; whoever is close to you does not wait. */
@@ -2499,6 +2501,7 @@
   }
   const still = function (F) { return F.ent.ped && F.ent.row < 0 && S.life[F.r] === ST.ALIVE && mG[F.r] >= 0 && mRig[F.r] < 0 && seedOf(F.r) === F.s && F.ent.on && F.ent.on.look === S.look[F.r]; };
   function embody() {
+    bareN = 0;
     if (!GS || !streetMode() || !gCount || guestHere() || !EYES.length) return;
     const L = GS.rows; _bare.length = 0;
     for (let k = 0; k < L.length; k++) { const r = L[k]; if (mG[r] >= 0 && mRig[r] < 0 && S.life[r] === ST.ALIVE) _bare.push(r); }
@@ -2521,12 +2524,13 @@
       if (!ent) {
         if (!card && CBZ.cityImpactAt != null && CBZ.cityImpactAt === CBZ.now) return;
         ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null;
-        if (!ent || !card && !his(r)) return;
+        if (!ent) { bareN = 0; return; } if (!card && !his(r)) return;
       }
       if (!card && performance.now() - t0 > share) return;
       if (!card && D(r) > 5 && !dressedFor(ent, r) && fit(ent, r)) { const J = ent.ped._tailorJ; if (!his(r) || J && !J.work(share - performance.now() + t0)) return; fitting = null; }
       more = card || his(r); assign(ent, r); _bare.splice(b, 1);
-    } while (more && _bare.length && performance.now() - t0 < (card ? 12 : share));
+      bareN = card ? _bare.length : 0;
+    } while (more && _bare.length && performance.now() - t0 < (card ? 60 : share));
   }
   function busy(ped) {
     if (!ped || ped.dead || (ped.ko || 0) > 0) return true;

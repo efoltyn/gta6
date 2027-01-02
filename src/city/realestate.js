@@ -1274,7 +1274,7 @@
     if (bet) streetSettle(bet.ticket,"void");
     if (handover) handover.car._streetHandover = false;
     handover = null;
-    g.cityHome = null; g.cityGarage = []; g.citySpawnPoint = null;
+    g.cityHome = null; g.cityGarage = [];           // (where he wakes up is the save's: city/origins.js beginRun has just read it)
     g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false;
     g.cityHomeStash = {}; g.cityHomeLock = {}; g.cityNeighbours = {}; if (CBZ.cityNeighbours) CBZ.cityNeighbours.reset(); g.cityViewing = null;
     live.clear(); dropVis();

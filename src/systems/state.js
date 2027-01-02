@@ -912,6 +912,7 @@
       }
     }
     let settle = 0, sn = 0, put = false;
+    let most = 0, standBy = 0;
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
       if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; since = t; lastSig = sig(); requestAnimationFrame(tick); return; }
@@ -931,6 +932,9 @@
       if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
       // (the President not yet at his desk: he was seen on his lawn, and then lifted off it. A little longer than the rest, at the most)
       const PO = CBZ.presidentOffice; if (PO && PO.starting && t < deadline + 30000 && PO.starting()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
+      // (and whoever stands near him has a body: it opened on the street and its crowd came in person by person. city/mob.js, city/streetlife.js, city/president_public.js)
+      const stood = CBZ.mob ? CBZ.mob.bodies() : 0; if (stood > most) { most = stood; standBy = t + 30000; }      // (half a minute without anybody new is the limit, not half a minute: a slow phone makes them slowly)
+      if (t < Math.max(deadline + 30000, standBy) && g.mode === "city" && g.state === "playing" && CBZ.cardWaits && CBZ.cardWaits.some(function (f) { return f(); })) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
       // Once the first few city pictures are up, link pending programs
       // without another complete simulation between batches. Run real frames
       // again before exposing controls, including on slower desktops.

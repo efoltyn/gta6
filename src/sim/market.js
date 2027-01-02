@@ -323,19 +323,18 @@
   });
 
   // ---- persistence --------------------------------------------------------
-  // NOTE: `hist` (the E3 sparkline rings) is deliberately NOT serialized — it's
-  // ephemeral UI trail data, cheaply rebuilt by an hour of live ticks, and
-  // keeping it out of the blob keeps world saves lean.
+  // The lines on the charts (`hist`) are kept by city/worldstate.js "books", so reading the rest back must not clear them.
   function serialize() {
     ensureInit();
     const m = g.cityMarket, p = {}, y = {};
     for (const c of CATS) { p[c] = m.lvl[c].p; y[c] = m.yest[c]; }
-    return { v: 1, p: p, y: y, dayHrAcc: m.dayHrAcc || 0 };
+    return { v: 1, p: p, y: y, dayHrAcc: m.dayHrAcc || 0, hrAcc: m.hrAcc || 0, buyVol: m.buyVol };
   }
   function apply(obj) {
     if (!obj || obj.v !== 1) return;
-    reset();
-    const m = g.cityMarket;
+    const hist = g.cityMarket && g.cityMarket.hist; reset();
+    const m = g.cityMarket; if (hist) m.hist = hist; m.hrAcc = obj.hrAcc || 0;
+    if (obj.buyVol) for (const c of CATS) if (isFinite(obj.buyVol[c])) m.buyVol[c] = +obj.buyVol[c];
     if (obj.p) for (const c of CATS) if (obj.p[c] != null && isFinite(obj.p[c])) m.lvl[c].p = clamp(+obj.p[c], c);
     if (obj.y) for (const c of CATS) if (obj.y[c] != null && isFinite(obj.y[c])) m.yest[c] = clamp(+obj.y[c], c);
     m.dayHrAcc = obj.dayHrAcc || 0;

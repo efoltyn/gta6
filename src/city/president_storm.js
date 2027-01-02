@@ -1312,7 +1312,7 @@
     if (H.on || !o || !(o.source || o.mob && CBZ.mob)) return false;
     const sec = secNow(), him = himNow(); if (!sec || !him) return false;
     H.sec = sec;
-    const D = []; for (const n of ["mansion", "wing"]) { const d = sec.doors[n]; if (d) D.push({ name: n, x: d.x, z: d.z, nx: d.nx, nz: d.nz, need: (n === "wing" ? 34 : 48) * (o.army ? 0.35 : 1), did: 0, thud: 0, broken: false }); }
+    const D = []; for (const n of ["mansion", "wing"]) { const d = sec.doors[n]; if (d) D.push({ name: n, x: d.x, z: d.z, nx: d.nx, nz: d.nz, need: (n === "wing" ? 34 : 48) * (o.army ? 0.35 : (o.arms | 0) >= 24 ? 0.6 : 1), did: 0, thud: 0, broken: false }); }
     if (!D.length) return false;
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, army: !!o.army, source: o.source || null, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
