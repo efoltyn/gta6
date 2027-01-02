@@ -2185,21 +2185,21 @@
     return (W.T = goes ? walkAt(W.key, sp) : null);
   }
   function walkAt(key, sp) {
-    let T = WALKS.get(key + sp); if (!T) WALKS.set(key + sp, T = { key, sp, fc: 0, at: new Array(PH), full: false, no: false, asked: 0 });
+    let T = WALKS.get(key + sp); if (!T) WALKS.set(key + sp, T = { key, sp, fc: 0, at: new Array(PH), full: false, no: false, asked: 0, due: false, stays: false, t: 0 });
     return T;
   }
   function lendable(ch, speed) {
     const W = walkOf(ch); if (!W || !W.ok) return false;
     const T = paceOf(W, speed), P = W.P; if (!T || !unchanged(ch, W)) return false;
     if (T.full) { W.L = T; return true; }
-    if (P && !P.full) ask(ch, P, ch.gait.plain);
-    ask(ch, T, ch.gait);
+    if (P && !P.full) ask(ch, P, ch.gait.plain, null, 1);
+    ask(ch, T, ch.gait, null, P ? WANTED : 1);
     W.L = P && P.full ? P : null; return !!W.L;
   }
   // (between: a picture between two of his steps, in which nobody has asked for the telephone at his ear)
   function borrow(ch, speed, dt, between) {
     if (!lendable(ch, speed)) return false;
-    const W = ch._walk, T = W.L;
+    const W = ch._walk, T = W.L; T.t = CBZ.now;
     // (taken up, or another's at the same pace: out of the pose he is in)
     if (!W.on || W.of !== T && W.sp === W.ofSp) {
       W.from = keep(ch, W, ch._gv || W, W.from); W.left = TAKE_T; W.on = true; reset(ch);
@@ -2294,13 +2294,25 @@
                     of his own, and his walk is made if he is seen walking.
        practise(ch, gait) / practiseStep(n)   for whoever does the work himself, in
                     his own time (gait: the record of the man he practises for). */
+  /* A WALK IS LEARNT WHEN IT IS KEPT TO, AND FORGOTTEN WHEN NOBODY WALKS IT. Whoever sets off goes through four or five
+     paces in a second, and every one of them was practised his own way and kept for good, 13 KB apiece: of two minutes in two towns
+     740 walks, for 180 people (2 Jan 2027). Now his own way of a pace is practised when it has been
+     wanted for forty pictures, one man's or several's together; till then he has the plain one, as before. And one that
+     nobody has borrowed for two minutes (half a minute when memory is short) goes, and is practised again when it is
+     wanted. The plain walks of a street and the storm's own (expect, practise) stay. */
+  const WANTED = 40; let swept = 0;
+  function forget() {
+    const now = CBZ.now; if (Math.abs(now - swept) < 10000) return; swept = now;
+    const old = CBZ.memory && CBZ.memory.tight ? 30000 : 120000;
+    for (const T of WALKS.values()) if (T.full && !T.stays && now - T.t > old) { T.full = false; T.at = new Array(PH); T.asked = 0; }
+  }
   const asks = [], SP0 = 2, SP1 = 22;                                  // (practise: 0.6 to 6.6 m/s)
   const practised = new Set(), bodies = new Map(), STEPS = 16, ROUND = PH * 3;
   const expected = new Map(), STREET = 10;                             // (a street: up to 3 m/s; who runs asks when he runs)
   let learner = null, walked = null, turn = null, job = null;
-  function ask(ch, T, gait, body) {
-    if (!body && !ch.look || T.full || T.no || T.asked++) return;
-    asks.push({ T, form: ch.headForm || "m", look: ch.look, gait, load: ch._wornLoad, armOutZ: ch.armOutZ, armWear: ch.armWear, body: body || null, n: 0, dt: 1 / 60, keep: 0 });
+  function ask(ch, T, gait, body, late) {
+    if (!body && !ch.look || T.full || T.no || ++T.asked < late || T.due) return;
+    T.due = true; asks.push({ T, form: ch.headForm || "m", look: ch.look, gait, load: ch._wornLoad, armOutZ: ch.armOutZ, armWear: ch.armWear, body: body || null, n: 0, dt: 1 / 60, keep: 0 });
     if (CBZ.inPieces && (!job || job.done)) job = CBZ.inPieces((function* () { while (practiseStep(3)) yield; })(), { name: "a walk" });
   }
   function expect(ch) {
@@ -2308,7 +2320,7 @@
     // (the plain walk of his build: which way he goes himself is dealt when he is dressed and takes his first step)
     const gait = ch.child ? ch.gait || PLAIN : walkLike((ch.profile && ch.profile.gait) || ch._ws0 || ch.gait || WALK0, "easy", 1), key = keyOf(ch, gait);
     const n = (expected.get(key) || 0) + 1; expected.set(key, n); if (n !== 3) return;
-    for (let sp = 1; sp <= STREET; sp++) ask(ch, walkAt(key, sp), gait);
+    for (let sp = 1; sp <= STREET; sp++) { const T = walkAt(key, sp); T.stays = true; ask(ch, T, gait, null, 1); }
     if (CBZ.cardUp) while (practiseStep(160));
   }
   function shareKey(ch) { const W = walkOf(ch); return W && !practised.has(W.key) ? W.key : null; }
@@ -2316,7 +2328,7 @@
     if (gait) { ch.gait = gait; ch._ws = gait.id || "own"; }
     const W = walkOf(ch); if (!W || practised.has(W.key)) return ch;
     practised.add(W.key); ch._lodExt = true;
-    for (let sp = SP0; sp <= SP1; sp++) ask(ch, walkAt(W.key, sp), ch.gait, ch);
+    for (let sp = SP0; sp <= SP1; sp++) { const T = walkAt(W.key, sp); T.stays = true; ask(ch, T, ch.gait, ch, 1); }
     return ch;
   }
   // a body for it: the one that walks for this build, put into this one's arms, load and way of walking
@@ -2341,7 +2353,7 @@
     }
     return null;
   }
-  function done(T, no) { walked = no ? null : turn; turn = null; T.full = !no; T.no = !!no; }
+  function done(T, no) { walked = no ? null : turn; turn = null; T.full = !no; T.no = !!no; T.due = false; T.t = CBZ.now; forget(); }
   function practiseStep(steps) {
     const A = turn || (turn = next()); if (!A) return asks.length > 0;
     const ch = A.body, T = A.T, g = ch.group, speed = T.sp * DV;
