@@ -85,12 +85,13 @@
   // ================================================================
   //  DATA — the whole model is these tables.
   // ================================================================
-  const GROUP_IDS = ["com", "soc", "dem", "rep", "ana", "nazi", "nat", "fas", "mon"];
+  const GROUP_IDS = ["com", "soc", "dem", "lib", "rep", "ana", "nazi", "nat", "fas", "mon"];
   const GROUPS = {
     com: { name: "Communists", adj: "communist", share: 0.04 },
     soc: { name: "Socialists", adj: "socialist", share: 0.14 },
     dem: { name: "Democrats", adj: "Democratic", share: 0.29 },
-    rep: { name: "Republicans", adj: "Republican", share: 0.29 },
+    lib: { name: "Libertarians", adj: "libertarian", share: 0.06 },
+    rep: { name: "Republicans", adj: "Republican", share: 0.23 },
     ana: { name: "Anarchists", adj: "anarchist", share: 0.03 },
     nazi: { name: "Neo-Nazis", adj: "neo-Nazi", share: 0.02 },
     nat: { name: "Nationalists", adj: "nationalist", share: 0.11 },
@@ -103,15 +104,16 @@
   // AFF[g][h]: how much group g feels a harm or a favour done to someone of
   // ideology h as its own (1), an ally's (+), or an enemy's (-: harm pleases).
   const AFF = {
-    com: { com: 1, soc: 0.5, dem: 0.1, rep: -0.4, ana: 0.3, nazi: -1, nat: -0.6, fas: -1, mon: -0.9 },
-    soc: { com: 0.4, soc: 1, dem: 0.4, rep: -0.3, ana: 0.2, nazi: -0.8, nat: -0.4, fas: -0.8, mon: -0.5 },
-    dem: { com: 0, soc: 0.4, dem: 1, rep: 0.05, ana: 0, nazi: -0.7, nat: -0.2, fas: -0.7, mon: -0.4 },
-    rep: { com: -0.5, soc: -0.3, dem: 0.05, rep: 1, ana: -0.4, nazi: -0.3, nat: 0.4, fas: -0.2, mon: 0.05 },
-    ana: { com: 0.3, soc: 0.2, dem: 0, rep: -0.3, ana: 1, nazi: -0.9, nat: -0.5, fas: -0.9, mon: -0.9 },
-    nazi: { com: -1, soc: -0.8, dem: -0.5, rep: 0.1, ana: -0.8, nazi: 1, nat: 0.5, fas: 0.6, mon: 0.1 },
-    nat: { com: -0.6, soc: -0.4, dem: -0.2, rep: 0.4, ana: -0.5, nazi: 0.3, nat: 1, fas: 0.5, mon: 0.3 },
-    fas: { com: -0.9, soc: -0.7, dem: -0.4, rep: 0.1, ana: -0.7, nazi: 0.6, nat: 0.5, fas: 1, mon: 0.2 },
-    mon: { com: -0.9, soc: -0.5, dem: -0.4, rep: 0.2, ana: -0.8, nazi: 0.1, nat: 0.4, fas: 0.2, mon: 1 },
+    com: { com: 1, soc: 0.5, dem: 0.1, lib: -0.5, rep: -0.4, ana: 0.3, nazi: -1, nat: -0.6, fas: -1, mon: -0.9 },
+    soc: { com: 0.4, soc: 1, dem: 0.4, lib: -0.2, rep: -0.3, ana: 0.2, nazi: -0.8, nat: -0.4, fas: -0.8, mon: -0.5 },
+    dem: { com: 0, soc: 0.4, dem: 1, lib: 0.15, rep: 0.05, ana: 0, nazi: -0.7, nat: -0.2, fas: -0.7, mon: -0.4 },
+    rep: { com: -0.5, soc: -0.3, dem: 0.05, lib: 0.5, rep: 1, ana: -0.4, nazi: -0.3, nat: 0.4, fas: -0.2, mon: 0.05 },
+    ana: { com: 0.3, soc: 0.2, dem: 0, lib: 0.2, rep: -0.3, ana: 1, nazi: -0.9, nat: -0.5, fas: -0.9, mon: -0.9 },
+    nazi: { com: -1, soc: -0.8, dem: -0.5, lib: -0.4, rep: 0.1, ana: -0.8, nazi: 1, nat: 0.5, fas: 0.6, mon: 0.1 },
+    nat: { com: -0.6, soc: -0.4, dem: -0.2, lib: 0.1, rep: 0.4, ana: -0.5, nazi: 0.3, nat: 1, fas: 0.5, mon: 0.3 },
+    fas: { com: -0.9, soc: -0.7, dem: -0.4, lib: -0.5, rep: 0.1, ana: -0.7, nazi: 0.6, nat: 0.5, fas: 1, mon: 0.2 },
+    mon: { com: -0.9, soc: -0.5, dem: -0.4, lib: -0.1, rep: 0.2, ana: -0.8, nazi: 0.1, nat: 0.4, fas: 0.2, mon: 1 },
+    lib: { com: -0.7, soc: -0.4, dem: 0.1, lib: 1, rep: 0.5, ana: 0.2, nazi: -0.9, nat: -0.1, fas: -0.8, mon: -0.2 },
   };
   // THE POLICY DIMENSIONS. A group's position on each (-1..1) is what it
   // wants; every order, bill and executive order is a move along these.
@@ -121,6 +123,7 @@
     soc: { military: -0.5, police: -0.3, liberty: 0.6, surveillance: -0.6, taxes: 0.5, welfare: 0.8, nation: -0.4, press: 0.6, war: -0.8 },
     dem: { military: -0.1, police: -0.1, liberty: 0.8, surveillance: -0.5, taxes: 0.1, welfare: 0.4, nation: -0.3, press: 0.9, war: -0.3 },
     rep: { military: 0.6, police: 0.5, liberty: 0.3, surveillance: 0.1, taxes: -0.8, welfare: -0.5, nation: 0.4, press: 0.3, war: 0.2 },
+    lib: { military: -0.3, police: -0.4, liberty: 1, surveillance: -1, taxes: -1, welfare: -0.8, nation: -0.2, press: 0.6, war: -0.7 },
     ana: { military: -0.9, police: -1, liberty: 1, surveillance: -1, taxes: -0.5, welfare: 0.2, nation: -0.8, press: 0.8, war: -0.8 },
     nazi: { military: 0.9, police: 0.7, liberty: -0.8, surveillance: 0.4, taxes: -0.2, welfare: -0.2, nation: 1, press: -0.8, war: 0.8 },
     nat: { military: 0.9, police: 0.6, liberty: -0.1, surveillance: 0.3, taxes: -0.4, welfare: -0.1, nation: 0.9, press: -0.2, war: 0.6 },
@@ -198,10 +201,10 @@
   };
   const ROLE_INST = { police: "police", general: "army", bureau: "fbi", cia: "cia", ss: "ss" };
   const PARTIES = {
-    R: { name: "Republicans", adj: "Republican", w: { rep: 0.61, nat: 0.24, fas: 0.08, nazi: 0.04, mon: 0.03 } },
+    R: { name: "Republicans", adj: "Republican", w: { rep: 0.61, lib: 0.19, nat: 0.12, fas: 0.035, nazi: 0.015, mon: 0.03 } },
     D: { name: "Democrats", adj: "Democratic", w: { dem: 0.62, soc: 0.26, com: 0.08, ana: 0.04 } },
   };
-  const PARTY_OF = { rep: "R", nat: "R", fas: "R", nazi: "R", mon: "R", dem: "D", soc: "D", com: "D", ana: "D" };
+  const PARTY_OF = { rep: "R", lib: "R", nat: "R", fas: "R", nazi: "R", mon: "R", dem: "D", soc: "D", com: "D", ana: "D" };
   const SEATS = 100;
   const DEPLOY_MIN = 70;        // the Army turns on its own people only above this
   const WITNESS_R = 25;
@@ -219,6 +222,7 @@
     soc: { angry: ["This is not who we are.", "Shame on this government.", "We're not going to take this."], pleased: ["Good. Long overdue.", "A fairer country, today."], handle: "rose", slogan: ["PEOPLE OVER POWER", "NOT IN OUR NAME"] },
     dem: { angry: ["This is not democracy.", "Call your senator. Today.", "We deserve better than this."], pleased: ["Good call by the President.", "Credit where it's due."], handle: "blue", slogan: ["DEFEND DEMOCRACY", "RULE OF LAW"] },
     rep: { angry: ["Not what we voted for.", "This is government overreach.", "Disappointed doesn't cover it."], pleased: ["Strong move. Keep going.", "About time."], handle: "liberty", slogan: ["NOT OUR PRESIDENT", "SMALL GOVERNMENT"] },
+    lib: { angry: ["Every time, it's our money and our business.", "Get out of our lives."], pleased: ["Less government. Good.", "Leave people alone and look what happens."], handle: "free", slogan: ["LEAVE US ALONE", "LESS GOVERNMENT"] },
     ana: { angry: ["No gods, no masters, no presidents.", "Burn it down.", "This is who they really are."], pleased: ["Wow, they actually got one right.", "Good. Less government."], handle: "black", slogan: ["NO MASTERS", "ABOLISH THE STATE"] },
     nazi: { angry: ["Traitor to the nation.", "Our day is coming."], pleased: ["Finally.", "People are finally waking up."], handle: "iron", slogan: ["BLOOD AND SOIL", "TRAITOR"] },
     nat: { angry: ["He sold out the country.", "This President is weak."], pleased: ["Country first. Good.", "That's a President."], handle: "flag", slogan: ["COUNTRY FIRST", "STRONG BORDERS"] },
@@ -284,9 +288,47 @@
   function owns(id) { const h = seat(); return !!(h && id && h.id === id && CBZ.CONFIG.POLITICS_V1 !== false); }
   if (CBZ.CONFIG && CBZ.CONFIG.POLITICS_V1 == null) CBZ.CONFIG.POLITICS_V1 = true;
 
-  function lean(party) {
-    return party === "R" ? { com: -14, soc: -10, dem: -6, rep: 12, ana: -14, nazi: -4, nat: 6, fas: -2, mon: 2 }
-      : { com: -4, soc: 6, dem: 12, rep: -6, ana: -10, nazi: -16, nat: -10, fas: -14, mon: -6 };
+  // ================================================================
+  //  WHO GOVERNS WITH HIM. No movement in this country is half of it, so a
+  //  President's own people need others: Democrats take the Socialists in and,
+  //  when that is not enough, the Communists; Republicans the Libertarians, and
+  //  sometimes the Nationalists. Whoever is in has a minister, votes for him and
+  //  wants something for it, and walks out when it does not come.
+  //     PACT    who each of them would ask, and how readily
+  //     NEED    the seats (of a hundred) it takes to get anything done
+  //  Two who cannot sit at one table do not (AFF): a rare guest keeps a usual
+  //  one away. The same for a President who is somebody else, and in a country
+  //  with one party.
+  // ================================================================
+  const PACT = {
+    dem: { soc: 0.9, com: 0.2, lib: 0.12, ana: 0.03, mon: 0.03 }, rep: { lib: 0.9, nat: 0.28, mon: 0.12, fas: 0.05, nazi: 0.01 }, lib: { rep: 0.7, dem: 0.35, ana: 0.1 },
+    soc: { dem: 0.7, com: 0.55, ana: 0.1 }, com: { soc: 0.7, dem: 0.15, ana: 0.12 }, nat: { rep: 0.7, mon: 0.3, fas: 0.3, lib: 0.15 }, fas: { nat: 0.6, nazi: 0.3, mon: 0.2, rep: 0.1 },
+    nazi: { fas: 0.6, nat: 0.25 }, mon: { nat: 0.5, rep: 0.4, lib: 0.1, dem: 0.08 }, ana: { com: 0.12, soc: 0.06, lib: 0.06 },
+  };
+  const NEED = 42, FOE = -0.5;
+  const LEADS = [[/fascis/, "fas"], [/communis/, "com"], [/monarch/, "mon"], [/dictator|junta/, "nat"], [/anarch/, "ana"]];
+  const foes = function (a, b) { return Math.min(AFF[a][b], AFF[b][a]) <= FOE; };
+  // the seats a movement has: its part of the party it sits with
+  function seatsOf(k, seats) { const p = PARTY_OF[k]; return seats[p] * PARTIES[p].w[k]; }
+  const seatsIn = function (C, seats) { let n = 0; for (const k of [C.lead].concat(C.with)) n += seatsOf(k, seats); return Math.round(n); };
+  function pact(lead, key, seats, out) {
+    const C = { lead: lead, with: [] }, L = Object.keys(PACT[lead]).filter(function (k) { return !(out && out(k)); }).sort(function (a, b) { return PACT[lead][a] - PACT[lead][b]; });
+    const fits = function (k) { return C.with.indexOf(k) < 0 && !C.with.some(function (q) { return foes(q, k); }); };
+    for (const k of L) if (fits(k) && h01("pact:" + key + ":" + k) < PACT[lead][k]) C.with.push(k);
+    if (lead !== "ana") for (const k of L.reverse()) if (seatsIn(C, seats) < NEED && fits(k) && h01("need:" + key + ":" + k) < PACT[lead][k] * 3) C.with.push(k);
+    C.with.sort(function (a, b) { return seatsOf(b, seats) - seatsOf(a, seats); });
+    return C;
+  }
+  const leadOf = function (gov, dflt) { for (const q of LEADS) if (q[0].test(String(gov || ""))) return q[1]; return dflt; };
+  const inGov = function (C, k) { return C.lead === k || C.with.indexOf(k) >= 0; };
+  const names = function (C) { return C.with.map(function (k) { return low(k); }).join(" and the "); };
+  const low = function (k) { const n = GROUPS[k].name; return MAINSTREAM[k] ? n : k === "nazi" ? "neo-Nazis" : n.toLowerCase(); };
+  // how warm each of them is to a government before it has done anything
+  function lean(C) {
+    const out = {}; GROUP_IDS.forEach(function (k) {
+      let w = 0; for (const q of C.with) w += AFF[k][q]; if (C.with.length) w /= C.with.length;
+      out[k] = k === C.lead ? 12 : inGov(C, k) ? 7 : clamp(10 * AFF[k][C.lead] + 4 * w - 5, -16, 8);
+    }); return out;
   }
   function presetPolicy(gov) {
     const P = {}; DIMS.forEach(function (d) { P[d] = 0; });
@@ -301,7 +343,8 @@
     s.v = 1; s.seat = h.id; s.since = day();
     s.pop = isFinite(rec.population) && rec.population > 0 ? +rec.population : 5200000 + (hash(h.id) % 4000000);
     s.presParty = hash("party:" + h.id + ":" + (CBZ.seed || "")) % 2 ? "R" : "D";
-    const L = lean(s.presParty);
+    s.congress = null; s.coal = null; choose(s, rec, null);
+    const L = lean(s.coal);
     const ap = isFinite(rec.approval) ? +rec.approval : 55;
     let mean = 0; GROUP_IDS.forEach(function (k) { mean += GROUPS[k].share * L[k]; });
     s.base = ap;
@@ -335,13 +378,26 @@
     writeApproval();
     return s;
   }
+  const leanNow = function (s) { return lean(s.coal); };
+  // his own people are whoever he leads on the street (city/movement.js), or the big party he ran for
+  function choose(s, rec, why) {
+    const mine = CBZ.movement && CBZ.movement.leads ? CBZ.movement.leads() : null, gov = String(rec.govType || "");
+    const lead = mine || leadOf(gov, s.presParty === "R" ? "rep" : "dem"), was = s.coal; s.presParty = PARTY_OF[lead];
+    const seats = s.congress ? s.congress.seats : { R: s.presParty === "R" ? 53 : 47, D: s.presParty === "R" ? 47 : 53 };
+    s.coal = Object.assign(pact(lead, s.seat + ":" + (CBZ.seed || "") + ":" + s.since + ":" + gov, seats, function (k) { return !!(s.groups && s.groups[k] && s.groups[k].banned); }), { gov: gov, strain: {}, left: {}, asked: day(), price: null });
+    if (why && was && (was.lead !== lead || was.with.join() !== s.coal.with.join())) tellGov(s.coal);
+  }
+  function tellGov(C, how) {
+    emit("act", { verb: "government", news: true, breaking: false, reactions: [], headline: C.with.length ? cap(GROUPS[C.lead].name) + " form a government with the " + names(C) : GROUPS[C.lead].name + " govern alone", sub: how || "" });
+  }
   function ensure() {
     const h = seat();
     if (!h || CBZ.CONFIG.POLITICS_V1 === false) return null;
     const s = S();
     if (s.seat !== h.id || !s.groups) init(h);
+    if (!s.coal || s.coal.gov !== String(h.rec.govType || "") && leadOf(h.rec.govType, null) !== (leadOf(s.coal.gov, null))) choose(s, h.rec, s.coal ? "regime" : null);
     // (a term begun before there was such a group in the country)
-    for (let i = 0; i < GROUP_IDS.length; i++) if (!s.groups[GROUP_IDS[i]]) s.groups[GROUP_IDS[i]] = { share: GROUPS[GROUP_IDS[i]].share, loyalty: clamp(aggregate() + lean(s.presParty)[GROUP_IDS[i]], 0, 100), griev: 0 };
+    for (let i = 0; i < GROUP_IDS.length; i++) if (!s.groups[GROUP_IDS[i]]) s.groups[GROUP_IDS[i]] = { share: GROUPS[GROUP_IDS[i]].share, loyalty: clamp(aggregate() + leanNow(s)[GROUP_IDS[i]], 0, 100), griev: 0 };
     return s;
   }
 
@@ -909,13 +965,14 @@
   // ================================================================
   //  CONGRESS
   // ================================================================
+  const share_ = function (W, C) { let a = 0, w = 0; for (const k in W) { w += W[k]; if (inGov(C, k)) a += W[k]; } return a / w; };
   function partyLoyalty(p) {
     const s = S();
     if (!s.groups) return 50;
     const W = PARTIES[p].w;
     let a = 0, w = 0;
     for (const k in W) { a += W[k] * s.groups[k].loyalty; w += W[k]; }
-    return clamp(a / w + (s.congress ? s.congress.mood[p] : 0) + (p === s.presParty ? 10 : -5), 0, 100);
+    return clamp(a / w + (s.congress ? s.congress.mood[p] : 0) + (s.coal ? -5 + 17 * share_(W, s.coal) : 0), 0, 100);
   }
   function partyPos(p) { const W = PARTIES[p].w, out = {}; DIMS.forEach(function (d) { let a = 0, w = 0; for (const k in W) { a += W[k] * POS[k][d]; w += W[k]; } out[d] = a / w; }); return out; }
   function sig(x) { return 1 / (1 + Math.exp(-x)); }
@@ -934,7 +991,7 @@
     ["R", "D"].forEach(function (p) {
       const L = partyLoyalty(p), fit = dot(vec, partyPos(p));
       let x;
-      if (kind === "impeach") x = (45 - L) / 7 + scandal() / 25 + (C.impeach || 0) / 30 - 1.2 + (o.lean || 0);
+      if (kind === "impeach") x = (45 - L) / 7 + scandal() / 25 + (C.impeach || 0) / 30 - 1.2 + (o.lean || 0) + Math.max(0, NEED - seatsIn(s.coal, C.seats)) / 14;
       else if (kind === "override") x = fit * 3 + (o.sponsor === p ? 2 : -0.5) - (p === s.presParty ? (L - 50) / 15 : 0);
       else if (kind === "bill") x = fit * 3 + (o.sponsor === p ? 1.5 : -0.5);
       else x = (L - 45) / 10 + fit * 2.2 + (o.lean || 0);
@@ -1020,10 +1077,13 @@
     s.bills.list.push(b);
     if (s.bills.list.length > 20) s.bills.list.shift();
     emit("vote", { kind: "bill", name: b.name, pass: true, yes: v.yes, no: v.no, headline: "Congress passes the " + b.name, cat: "POLITICS" });
-    deliver({ id: "pol:" + b.id, via: "folder", topic: "bill", who: chiefWho(), line: "The " + b.name.replace(/ Act$/, "") + " bill, sir.",
-      memo: { dept: "Office of Legislative Affairs", subject: b.name, body: ["Passed " + v.yes + " to " + v.no + ".", "Sponsor: " + b.sponsorName + ".", whatItDoes(b)], rec: "Sign or veto." },
-      yes: { label: "Sign", run: function () { sign(b.id); } }, no: { label: "Veto", run: function () { veto(b.id); } }, noVerb: "Veto", expires: 1e9, bill: b.id });
+    billFolder(b);
     return b;
+  }
+  function billFolder(b) {
+    deliver({ id: "pol:" + b.id, via: "folder", topic: "bill", who: chiefWho(), line: "The " + b.name.replace(/ Act$/, "") + " bill, sir.",
+      memo: { dept: "Office of Legislative Affairs", subject: b.name, body: ["Passed " + b.yes + " to " + b.no + ".", "Sponsor: " + b.sponsorName + ".", whatItDoes(b)], rec: "Sign or veto." },
+      yes: { label: "Sign", run: function () { sign(b.id); } }, no: { label: "Veto", run: function () { veto(b.id); } }, noVerb: "Veto", expires: 1e9, bill: b.id });
   }
   function whatItDoes(b) {
     const up = b.dir > 0;
@@ -1250,7 +1310,7 @@
     if (!s) return;
     const rec = seatRec();
     const base = conditionsBase(rec);
-    const L = lean(s.presParty);
+    const L = leanNow(s);
     GROUP_IDS.forEach(function (k) {
       const G = s.groups[k];
       const fit = FIT * dot(s.policy, POS[k]);
@@ -1342,6 +1402,64 @@
     });
     draftBill(false);
   }
+  /* THE PRICE OF THEM. Every few days whoever governs with him puts what they want on his desk (city/causes.js: the same things
+     their people shout for at the gate). Yes is the order itself. No, or nothing, is remembered: twice, or a people who cannot
+     stand him any more, and they leave, and it is on the news. Then whoever is left over offers to come in, for a price. */
+  const Cz = function () { return CBZ.causes || null; };
+  const wish = function (k) { const c = Cz(); try { return c ? c.wantsOf(k, 1)[0] || null : null; } catch (e) { return null; } };
+  const speakerOf = function (k) { const L = S().congress.members.filter(function (m) { return m.ideology === k && m.status === "sitting"; })[0]; return L ? L.name : mintName("speaker:" + S().seat + ":" + k).name; };
+  function grantTo(k, w) { const r = Cz().grant(k, w.id); if (!r.ok) Cz().promise(k, w.id); jolt(k, r.ok ? 6 : 2); writeApproval(); return r; }
+  function strain(k, n) { const C = S().coal; if (!inGov(C, k)) return; C.strain[k] = Math.max(0, (C.strain[k] || 0) + n); if (C.strain[k] >= 2) walkOut(k); }
+  function walkOut(k, why) {
+    const s = S(), C = s.coal, i = C.with.indexOf(k); if (i < 0) return;
+    C.with.splice(i, 1); delete C.strain[k]; C.left[k] = day(); jolt(k, -6); s.congress.impeach = clamp(s.congress.impeach + 6, 0, 100);
+    const n = seatsIn(C, s.congress.seats); C.asked = Math.min(C.asked, day() - 3);
+    emit("act", { verb: "walkout", news: true, breaking: true, headline: GROUPS[k].name + " leave the government", sub: why || (n < NEED ? "The President no longer has the votes in Congress" : "The President still has enough votes in Congress"), reactions: reactions({ [k]: -4 }, null, "walkout") });
+    writeApproval();
+  }
+  function joinGov(k) {
+    const s = S(), C = s.coal; if (inGov(C, k)) return; for (const q of C.with.slice()) if (foes(q, k)) walkOut(q, "They won't sit in a government with the " + low(k));
+    C.with.push(k); C.strain[k] = 0; jolt(k, 8); writeApproval(); tellGov(C, "They have " + seatsIn(C, s.congress.seats) + " votes in Congress between them");
+  }
+  function coalDay(d) {
+    const s = S(), C = s.coal; if (authoritarian()) return;
+    for (const k of C.with.slice()) { if (s.groups[k].banned) { walkOut(k); continue; } if (s.groups[k].loyalty < 22) { walkOut(k); continue; } }
+    if (d - C.asked < 5 || !Cz()) return;
+    if (seatsIn(C, s.congress.seats) < NEED) {
+      const L = Object.keys(PACT[C.lead]).filter(function (k) { return !inGov(C, k) && !s.groups[k].banned && !(d - C.left[k] < 12) && s.groups[k].loyalty > 25 && wish(k); }).sort(function (a, b) { return PACT[C.lead][b] - PACT[C.lead][a]; }), k = L[0];
+      if (!k) return; C.asked = d; const w = wish(k), quits = C.with.filter(function (q) { return foes(q, k); });
+      deliver({ id: "pol:coal:join:" + k + ":" + d, via: "folder", topic: "coalition", who: chiefWho(), expires: 1e9, line: "The " + low(k) + " will join the government, sir, but they want " + w.what + ".",
+        memo: { dept: "Office of Legislative Affairs", subject: "The " + GROUPS[k].name + " offer to join", body: ["We have " + seatsIn(C, s.congress.seats) + " votes in Congress. We need " + NEED + ".", "With the " + low(k) + " it would be " + Math.round(seatsIn(C, s.congress.seats) + seatsOf(k, s.congress.seats)) + ". They want " + w.what + ".",
+          quits.length ? "The " + quits.map(low).join(" and the ") + " will leave if we do this." : "Nobody else in the government is against it."], rec: "Take the deal." },
+        yes: { label: "Take deal", run: function () { joinGov(k); grantTo(k, w); } }, no: { label: "Turn down", run: function () { C.left[k] = day(); jolt(k, -2); writeApproval(); } }, noVerb: "Turn down" });
+      return;
+    }
+    const L = C.with.filter(wish); if (!L.length) return; C.asked = d;
+    const k = L[hash("ask:" + d) % L.length], w = wish(k), name = speakerOf(k), last = (C.strain[k] || 0) >= 1;
+    deliver({ id: "pol:coal:ask:" + k + ":" + d, via: "folder", topic: "coalition", who: { name: name, role: "aide" }, expires: 1e9, line: "The " + low(k) + " want " + w.what + ", sir.",
+      memo: { dept: GROUPS[k].name + " in Congress", subject: "What we want: " + w.what, body: ["We voted for you, and we've kept this government standing.", w.plea, last ? "If the answer's no again, we're leaving the government." : "Our people are asking us what we got for it."], rec: "Signed, " + name + "." },
+      yes: { label: w.label, run: function () { const r = grantTo(k, w); strain(k, r.ok ? -1 : 0.5); } }, no: { label: "Refuse", run: function () { jolt(k, -5); writeApproval(); strain(k, 1); } }, noVerb: "Refuse", ifIgnored: function () { strain(k, 0.5); } });
+  }
+  /* SOMEBODY ELSE'S GOVERNMENT, while the chair is not the player's. Kept with the life; a new holder, or a new kind of country,
+     is a new one, and that is news. */
+  let THEIRS = null, _tt = -1e9, _tc = null;
+  const keptGov = CBZ.cityKeep ? CBZ.cityKeep("government", function () { return THEIRS; }) : function () {};
+  function theirs() {
+    const v = keptGov(); if (v !== undefined) THEIRS = v;
+    const t = CBZ.now != null ? CBZ.now : 0; if (_tc && t - _tt < 2000 && t >= _tt && THEIRS) return THEIRS; _tt = t;
+    const p = Pz(), c = p && p.current ? p.current() : null; _tc = c; if (!c || c.kind !== "npc" || !c.sid) return null;
+    const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(c.seatId) : null, gov = String(rec && rec.govType || ""), key = c.sid + ":" + gov;
+    if (THEIRS && THEIRS.key === key) return THEIRS;
+    const lead = leadOf(gov, h01("lead:" + key) < 0.5 ? "dem" : "rep"), R = PARTY_OF[lead] === "R" ? 53 : 47, had = THEIRS;
+    THEIRS = Object.assign(pact(lead, key, { R: R, D: 100 - R }), { key: key, name: c.name, seats: { R: R, D: 100 - R } });
+    if (had) tellGov(THEIRS);
+    return THEIRS;
+  }
+  function coalition() {
+    const s = ensure(), C = s ? s.coal : theirs(); if (!C) return null; const seats = s ? s.congress.seats : C.seats, n = seatsIn(C, seats);
+    return { lead: C.lead, with: C.with.slice(), ids: [C.lead].concat(C.with), name: GROUPS[C.lead].name, partners: C.with.map(function (k) { return GROUPS[k].name; }), seats: n, need: NEED, enough: n >= NEED, mine: !!s, line: C.with.length ? GROUPS[C.lead].name + " with the " + names(C) : GROUPS[C.lead].name };
+  }
+
   // the desk: things come to the President as folders (president_office.js)
   function chiefWho() {
     const c = cabinetRec("chief");
@@ -1417,6 +1535,19 @@
       break;
     }
   }
+  /* WHAT LAY UNSIGNED ON THE DESK comes back with the life (president_office.js THE PILE HE LEFT): a bill as the bill it is,
+     anything else asked again by whoever asked. */
+  function again(ids) {
+    const s = ensure(); if (!s) return;
+    s.bills.list.forEach(function (b) { if (b.state === "desk") billFolder(b); });
+    let any = false; const had = function (re) { const q = ids.some(function (i) { return re.test(i); }); any = any || q; return q; };
+    if (had(/^pol:poll:/)) s.fx.pollDay = -1;
+    if (had(/^pol:eo:/)) s.fx.eoDay = -9;
+    if (had(/^pol:coal:/)) { s.coal.asked = -99; coalDay(day()); }
+    INST_IDS.forEach(function (k) { if (had(new RegExp("^pol:deal:" + k + ":"))) s.fx.dealDay[k] = null; });
+    heldList().forEach(function (H) { if (had(new RegExp("^pol:pardon:" + H.sid + "$"))) H.asked = null; });
+    if (any) deskDay(day());
+  }
   function pollWord(l) { return l >= 70 ? "with you" : l >= 55 ? "warm" : l >= 42 ? "split" : l >= 28 ? "cold" : l >= 15 ? "angry" : "furious"; }
   // the daily read in two lines, not a table of meters: the number, then who
   // is warmest and who is coldest
@@ -1430,6 +1561,8 @@
       const hi = by[0], lo = by[by.length - 1];
       out.push(GROUPS[hi].name + " are " + pollWord(s.groups[hi].loyalty) + ", " + GROUPS[lo].name + " " + pollWord(s.groups[lo].loyalty) + ".");
     }
+    const C = s.coal, n = s.congress ? seatsIn(C, s.congress.seats) : 0;
+    if (!authoritarian()) out.push((C.with.length ? "We govern with the " + names(C) : "We govern alone") + ". That's " + n + " votes in Congress" + (n < NEED ? ", and it isn't enough." : "."));
     return out;
   }
   // what the Chief says when you ask (president_staff.js's Talk)
@@ -1444,6 +1577,7 @@
     if (A && A.anger >= 70) return "The " + A.name + " are out protesting, sir.";
     const b = s.bills.list.filter(function (x) { return x.state === "desk"; })[0];
     if (b) return "The " + b.name.replace(/ Act$/, "") + " bill is on your desk, sir.";
+    if (!authoritarian() && seatsIn(s.coal, s.congress.seats) < NEED) return "We don't have the votes for anything right now, sir. We need somebody else in this government.";
     if (wantsImpeachment()) return "People in Congress are talking about impeaching you, sir.";
     return "";
   }
@@ -1482,6 +1616,7 @@
     institutionsAct(d);
     discover(d);
     congressDay(d);
+    coalDay(d);
     deskDay(d);
     writeApproval();
   }
@@ -1551,12 +1686,12 @@
   function stampCabinet() {
     const L = roles();
     const s = S();
-    const main = s.presParty === "R" ? "rep" : "dem", flank = s.presParty === "R" ? "nat" : "soc";
+    const main = s.coal.lead, W = s.coal.with; let seatNo = 0;       // (everybody who governs with him has a minister)
     L.forEach(function (R) {
       const r = cabinetRec(R.key);
       if (!r || r.ideology) return;
       const x = h01("cabideo:" + R.key + ":" + r.name);
-      r.ideology = R.key === "general" ? (x < 0.5 ? "nat" : main) : x < 0.75 ? main : x < 0.9 ? flank : (main === "rep" ? "dem" : "rep");
+      r.ideology = R.key === "general" ? (x < 0.5 ? "nat" : main) : seatNo < W.length && x > 0.35 ? W[seatNo++] : x < 0.9 ? main : PARTY_OF[main] === "R" ? "dem" : "rep";
     });
   }
   // the two names the Chief brings differ by ideology where it matters
@@ -1565,8 +1700,8 @@
     const rec = seatRec();
     const gov = String(rec && rec.govType || "");
     if (!s) return ["dem", "rep"];
-    const main = s.presParty === "R" ? "rep" : "dem", other = main === "rep" ? "dem" : "rep";
-    let loyal = s.presParty === "R" ? "nat" : "soc";
+    const main = s.coal.lead, other = PARTY_OF[main] === "R" ? "dem" : "rep";
+    let loyal = s.coal.with[hash(role + day()) % Math.max(1, s.coal.with.length)] || main;
     if (/fascis/.test(gov)) loyal = "fas"; else if (/communis/.test(gov)) loyal = "com"; else if (/dictator|junta/.test(gov)) loyal = "nat";
     const x = h01("nomideo:" + role + ":" + day());
     if (!/fascis|communis|dictator|junta/.test(gov) && x < 0.45) loyal = main;
@@ -1582,7 +1717,10 @@
   function reset() { const s = S(); for (const k in s) delete s[k]; }
   function groupsRead() {
     const s = ensure();
-    if (!s) return [];
+    if (!s) {
+      const C = theirs(); if (!C) return []; const L = lean(C), c = _tc, rec = c && CBZ.polity && CBZ.polity.get ? CBZ.polity.get(c.seatId) : null, ap = rec && isFinite(rec.approval) ? +rec.approval : 50, pop = rec && rec.population > 0 ? +rec.population : 5e6;
+      return GROUP_IDS.map(function (k) { return { id: k, name: GROUPS[k].name, adj: GROUPS[k].adj, share: GROUPS[k].share, people: Math.round(GROUPS[k].share * pop), loyalty: clamp(ap + L[k], 0, 100), banned: null }; });
+    }
     return GROUP_IDS.map(function (k) { return { id: k, name: GROUPS[k].name, adj: GROUPS[k].adj, share: s.groups[k].share, people: Math.round(s.groups[k].share * s.pop), loyalty: s.groups[k].loyalty, banned: s.groups[k].banned || null }; });
   }
   function institutionsRead() {
@@ -1603,6 +1741,7 @@
     affinity: function (a, b) { return AFF[a] && AFF[a][b] != null ? AFF[a][b] : 0; },
     wouldLike: function (k, key) { const O = ORDERS[key]; return O && POS[k] ? K_POLICY * dot(O.vec, POS[k]) + ((O.groups && O.groups[k]) || 0) : 0; },
     approval: function () { return ensure() ? aggregate() : null; },
+    coalition: coalition, leaveGov: function (k) { if (ensure()) walkOut(k); }, joinGov: function (k) { if (ensure()) joinGov(k); }, pact: pact,
     groups: groupsRead, institutions: institutionsRead,
     inst: function (k) { const s = ensure(); return s && s.inst[k] ? Object.assign({ id: k }, s.inst[k]) : null; },
     instLoyalty: instLoyalty, instNudge: function (k, d) { instNudge(k, d); writeApproval(); }, instFloor: instFloor, obeys: obeys, detailSize: detailSize,
@@ -1615,7 +1754,7 @@
     // a world event that is not an act of the President's: the same groups, the same scandal
     event: function (kind, o) { if (!ensure()) return; o = o || {}; if (o.all) GROUP_IDS.forEach(function (k) { jolt(k, o.all); }); if (o.groups) for (const k in o.groups) jolt(k, o.groups[k]); if (o.inst) for (const k in o.inst) instDelta(k, o.inst[k]); if (o.scandal) addScandal(o.scandal); if (o.fear) S().fear = clamp((S().fear || 0) + o.fear, 0, 100); writeApproval(); },
     policy: function () { const s = ensure(); return s ? Object.assign({}, s.policy) : null; },
-    nomineeIdeologies: nomineeIdeologies, desk: function () { const s = ensure(); return s ? s.desk.slice() : []; },
+    nomineeIdeologies: nomineeIdeologies, again: again, desk: function () { const s = ensure(); return s ? s.desk.slice() : []; },
     GROUPS: GROUP_IDS.map(function (k) { return { id: k, name: GROUPS[k].name, adj: GROUPS[k].adj }; }), INSTITUTIONS: INST_IDS.slice(), VERBS: Object.keys(VERBS), ORDERS: Object.keys(ORDERS), DIMS: DIMS.slice(), DEPLOY_MIN: DEPLOY_MIN,
     audit: audit, reset: reset, serialize: serialize, apply: apply,
     // tests
