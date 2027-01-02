@@ -3768,16 +3768,16 @@
      8. THE POLICE RAID.
      The department hits a gang's house. Every man in it goes on the law's
      books (city/law.js radio + police.js's offender registry: a warrant), so
-     the force's own brain hunts them; an entry team of SWAT stacks either
-     side of the street door and two more officers take the back door; the
-     house wakes to them (the HQ garrison's alarm, city/occupy.js; a declared
+     the force's own brain hunts them; an entry team of SWAT drives up, stacks
+     either side of the street door and two more officers take the back door;
+     the house wakes to them (the HQ garrison's alarm, city/occupy.js; a declared
      crew's own wake). It ends when the ground floor is clear: the count is
      seized, both doors are taped and the house stands sealed a while, nobody
      posted in it. Or the team is down, or the commander calls it off.
      It comes after a turf war at a house you are near enough to see (THE
      AFTERMATH, in the crew's 2 Hz beat), or on CBZ.cityPoliceRaid(lot).
      ======================================================================== */
-  const RAIDS = { list: [], clock: 0, coolT: 0, sealed: [], last: null, tex: null, mat: null };
+  const RAIDS = { list: [], home: [], clock: 0, coolT: 0, sealed: [], last: null, tex: null, mat: null };
   const RAID_SEAL = 240, RAID_MAX = 150, RAID_COOL = 360;
   function recOf(lot) { for (let i = 0; i < HIDE.list.length; i++) if (HIDE.list[i].lot === lot) return HIDE.list[i]; return null; }
   // everyone in the house who would fight for it: the HQ's garrison (not the
@@ -3811,49 +3811,270 @@
   }
   function startRaid(lot, why) {
     if (!lot || !lot.building || lot.demolished || !CBZ.citySpawnCop) return null;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return null;      // (the host's world raids, a guest sees it)
     const b = lot.building, d = b.door;
     if (!d || d.nx == null) return null;
     for (let i = 0; i < RAIDS.list.length; i++) if (RAIDS.list[i].lot === lot) return null;
     if (b.sealedT != null && RAIDS.clock < b.sealedT) return null;
     const men = houseMen(lot);
     if (!men.length) return null;
-    const gy = (b.group && b.group.position ? b.group.position.y : 0) || 0;
-    const team = [], spots = [];
-    const spawn = function (x, z, back) {
-      const c = CBZ.citySpawnCop(x, z, true);
-      if (!c) return;
-      if (c.pos && c.pos.set) c.pos.set(x, gy, z);                // where we put him, not +-2.5 m off it
-      c._raid = lot; c._raidBack = !!back; c.state = "fight"; c.pause = 0; c.retarget = 0;
-      if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
-      team.push(c);
-    };
+    const posts = [], post = function (x, z, back) { posts.push({ x: x, z: z, back: back, c: null, out: false, outT: 0, lost: false }); };
     // the entry team: two either side of the street door, 6 and 8 m out
     const nx = d.nx, nz = d.nz, tx = -nz, tz = nx;
     const ex = d.x - nx * 7.4, ez = d.z - nz * 7.4;                  // b.door is 1.6 m in from the wall
     for (let i = 0; i < 4; i++) {
       const s = (i & 1) ? 1 : -1, back = (i >> 1) * 1.8;
-      spots.push([ex + tx * s * 2.0 - nx * back, ez + tz * s * 2.0 - nz * back, false]);
+      post(ex + tx * s * 2.0 - nx * back, ez + tz * s * 2.0 - nz * back, false);
     }
     // two on the back door, in the yard behind it
     const bd = b.backDoor;
     if (bd) {
       const bx = b.ox + bd.x - bd.nx * 2.6, bz = b.oz + bd.z - bd.nz * 2.6, btx = -bd.nz, btz = bd.nx;
-      for (const s of [-1, 1]) spots.push([bx + btx * s * 1.7, bz + btz * s * 1.7, true]);
+      for (const s of [-1, 1]) post(bx + btx * s * 1.7, bz + btz * s * 1.7, true);
     }
-    // no officer comes into being where somebody can see him (config.js npcMintSafe): the crew's beat asks again
-    if (CBZ.npcMintSafe && !spots.every(function (q) { return CBZ.npcMintSafe(q[0], q[1]); })) return null;
-    for (const q of spots) spawn(q[0], q[1], q[2]);
-    if (!team.length) return null;
+    const R = { lot: lot, b: b, A: CBZ.city && CBZ.city.arena, team: [], posts: posts, cars: [], ex: ex, ez: ez, on: false, first: 0,
+      t: 0, beat: 0, step: 0, why: why || "", men: men.length, end: null };
+    const ride = function (L) { if (L.length) R.cars.push({ posts: L, car: null, ph: "make", t: 0, ask: R.cars.length * 1.3 }); };
+    ride(posts.slice(0, 4)); ride(posts.slice(4));
+    RAIDS.list.push(R);
+    return R;
+  }
+
+  /* THEY DRIVE UP. Six men stood at the two doors from one frame to the next, or did not come at all while somebody
+     looked at the place. Two cruisers are made up the street where nobody sees them, the men get their seats in them
+     there, and they come with their lights out; police.js stops them and lets the men out by the doors like any crew
+     (cityPoliceArrive), each runs to his place, and when the street door is covered the raid begins. Where no car
+     can come they run from round a corner. Afterwards who is left gets in again by the doors and they drive off. */
+  const RIDE = ["driver", "shotgun", "rearL", "rearR"];
+  const gap = function (p, q) { return Math.hypot(p.x - q.x, p.z - q.z); };
+  const serves = function (c) { return !!(c && !c.dead && CBZ.cityCops && CBZ.cityCops.indexOf(c) >= 0); };
+  const idle = function (c) { return !c._call && !c.npcTarget && !c.curTarget; };
+  function groundY(x, z) { const A = CBZ.city && CBZ.city.arena; return A && A.groundHeightAt ? +A.groundHeightAt(x, z) || 0 : 0; }
+  function carGood(c) { return !!(c && !c.dead && !c.player && !c._exploded && !c._onFire && !c.stolen && (c.crumple || 0) < 0.55 && CBZ.cityCars && CBZ.cityCars.indexOf(c) >= 0); }
+  function farOff(R) { const P = CBZ.player; return !(P && P.pos) || Math.hypot(P.pos.x - R.lot.cx, P.pos.z - R.lot.cz) > 230; }
+  function officer(R, q, x, z) {
+    if (CBZ.citySpawnCop.ready && !CBZ.citySpawnCop.ready(true)) return null;      // (he is cut in pieces first: ask again)
+    const c = CBZ.citySpawnCop(x, z, true);
+    if (!c) return null;
+    if (c.pos && c.pos.set) { c.pos.set(x, groundY(x, z), z); if (CBZ.bodyTeleported) CBZ.bodyTeleported(c); }
+    c._raid = R.lot; c._raidBack = q.back; q.c = c; R.team.push(c);
+    return c;
+  }
+  // to a place, by the streets and round the houses: an officer on a call (police.js onCall)
+  function sendOfficer(c, x, z) {
+    c._call = { x: x, z: z, men: [c], asked: true, t: 0 };
+    c._callWay = null; c._callBest = null; c._callAt = c._callStuck = c._callTry = 0; c.giveUp = false; c.searchT = 0;
+  }
+  function seatOfficer(car, slot, c) {
+    c._beatMan = null;
+    if (!CBZ.carOccupancySeat || !CBZ.carOccupancySeat(car, slot, c, { armed: false })) return false;
+    c._inUnitSeat = car; c._beltGun = c.weapon || c._beltGun; c.armed = false;
+    if (c._weaponProp) c._weaponProp.visible = false;
+    c._weaponPropId = null;
+    if (c._sheet && CBZ.riotShield && CBZ.riotShield.clear) { CBZ.riotShield.clear(c); c._sheet = false; }      // (no room for a shield in there)
+    sendOfficer(c, car.pos.x, car.pos.z);                            // (an officer without a call is sent home: police.js)
+    return true;
+  }
+  // where up the street a car can be made: { x, z, h, goal, go(car) }
+  function streetStart(R, k) {
+    const F = CBZ.frontier, me = CBZ.player.pos, clear = function (x, z) {
+      if (Math.hypot(x - me.x, z - me.z) > 210 || CBZ.unseen && !CBZ.unseen({ x: x, z: z, r: 3.4, h: 2.4 })) return false;
+      return !(CBZ.cityCars || []).some(function (o) { return o && !o.dead && o.pos && Math.hypot(o.pos.x - x, o.pos.z - z) < 9; });
+    };
+    const town = /^frontier(\d+)$/.exec(R.lot.district || "");
+    if (town && F && F.streetNodes && F.streetWay && F.streetDrive) {       // (a town's streets bend: frontier/law.js lays the way)
+      const i = +town[1], from = { x: R.ex, z: R.ez }, N = F.streetNodes(i).map(function (n) { return { x: n[0], z: n[1] }; })
+        .filter(function (n) { const g = gap(n, from); return g > 70 && g < 230 && clear(n.x, n.z); }).sort(function (p, q) { return gap(p, from) - gap(q, from); });
+      for (let n = 0; n < 3 && N.length; n++) {
+        const s = N.splice(Math.floor(Math.random() * Math.min(6, N.length)), 1)[0], W = F.streetWay(i, s.x, s.z, R.ex, R.ez);
+        if (!W || W.length < 4 || !clear(W[1].x, W[1].z)) continue;
+        return { x: W[1].x, z: W[1].z, h: Math.atan2(W[2].x - W[1].x, W[2].z - W[1].z), goal: W[W.length - 1],
+          go: function (car) { F.streetDrive(car, i, { x: R.ex, z: R.ez }, 16, 6); } };
+      }
+      return null;
+    }
+    if (!CBZ.cityKerbSpot || !CBZ.roadPick || !CBZ.cityRouteDrive) return null;
+    const kerb = R.kerb || (R.kerb = CBZ.cityKerbSpot(R.ex, R.ez, { reach: 70, halfL: 2.6 }));
+    if (!kerb) return null;
+    const goal = { x: kerb.x - Math.sin(kerb.heading) * 8.5 * k, z: kerb.z - Math.cos(kerb.heading) * 8.5 * k };      // (the second stops behind the first)
+    for (let n = 0; n < 3; n++) {
+      const s = CBZ.roadPick({ near: goal, minDist: 80, maxDist: 200, unseen: true, spacing: 9, tries: 12 });
+      if (!s || s.road && s.road.district === "highway" || !clear(s.x, s.z)) continue;
+      return { x: s.x, z: s.z, h: s.heading, goal: goal, go: function (car) {
+        if (CBZ.cityDispatchCar || CBZ.cityWakeCar) (CBZ.cityDispatchCar || CBZ.cityWakeCar)(car);
+        CBZ.cityRouteDrive(car, { mode: "goto", goalX: goal.x, goalZ: goal.z, topV: 16, offRoadTopV: 6, stopDist: 1, allowOffRoad: true, heed: false, dirty: true });
+      } };
+    }
+    return null;
+  }
+  function raidCar(s, model) {
+    const car = CBZ.cityMakeCar(s.x, s.z, s.h, false, model, 0.2);
+    if (!car) return null;
+    if (car._deferred && CBZ.cityMaterializeCar) CBZ.cityMaterializeCar(car);      // (a phone makes the body later: the men need their seats now)
+    if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);
+    const dress = function (c) { if (CBZ.cityMarkCruiser) CBZ.cityMarkCruiser(c); if (c._rbBar && CBZ.emergencyKit) CBZ.emergencyKit.dark(c._rbBar); };
+    if (CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(car, dress); else dress(car);
+    car.police = car._cruiser = car._crewIn = car._persist = true;
+    car.ai = false; car.v = 0; car.road = null;
+    return car;
+  }
+  function stepCar(R, u, k, dt) {
+    u.t += dt;
+    const car = u.car;
+    if (u.ph === "make") {
+      if (farOff(R) || u.t > 12 || !CBZ.cityMakeCar || !CBZ.cityCruiserModel) { u.ph = "foot"; return; }
+      u.model = u.model || CBZ.cityCruiserModel();
+      if (CBZ.cityCarAhead && !CBZ.cityCarAhead(u.model)) return;
+      if ((u.ask -= dt) > 0) return;
+      u.ask = 0.6;
+      const s = streetStart(R, k);
+      if (s && (u.car = raidCar(s, u.model))) { u.way = s; u.ph = "fill"; u.t = 0; }
+      return;
+    }
+    if (u.ph === "fill") {
+      if (!carGood(car) || car._unitResp) { u.cut = true; u.ph = "out"; return; }
+      const q = u.posts.find(function (p) { return !p.c; }), hid = !CBZ.unseen || CBZ.unseen(car.group);
+      if (!hid) u.seen = (u.seen || 0) + dt;
+      if (q && u.t < 15 && (hid || u.seen < 3)) {
+        const c = hid && officer(R, q, car.pos.x, car.pos.z);
+        if (c && !seatOfficer(car, RIDE[u.posts.indexOf(q)], c)) { R.team.pop(); q.c = null; CBZ.cityDismissCop(c); u.t = 15; }
+        return;
+      }
+      if (u.posts[0].c) { car.reckless = true; car.ai = true; car.abandoned = false; car.baseV = 14; u.way.go(car); u.ph = "drive"; u.t = 0; }
+      else if (hid || u.t > 15) { if (hid) dropCar(car); else leaveCar(car); u.car = null; u.ph = "foot"; }
+      return;
+    }
+    if (u.ph === "drive") {
+      const d = carGood(car) ? gap(car.pos, u.way.goal) : 0;
+      if (!u.at || gap(car.pos, u.at) > 3) { u.at = { x: car.pos.x, z: car.pos.z }; u.still = 0; } else u.still += dt;
+      if (carGood(car) && !car._unitResp && !(d < 5 || d < 60 && (u.still > 3 || !car._routeDrive) || u.still > 15 || u.t > 80)) return;
+      u.cut = !carGood(car) || !!car._unitResp;                       // (somebody stopped them on the way: they are that one's now)
+      car.reckless = false;
+      if (!u.cut) { car._routeDrive = null; car.road = null; car.ai = false; CBZ.cityPoliceArrive(car, { x: R.ex, z: R.ez, men: [], asked: true, t: 0 }); }
+      u.ph = "out"; u.t = 0;
+      return;
+    }
+    if (u.ph === "out") for (const q of u.posts) {
+      const c = q.c;
+      if (!c || q.out || q.lost) continue;
+      if (!serves(c) || u.cut || u.t > 25) { q.lost = true; if (serves(c)) { c._raid = null; R.team.splice(R.team.indexOf(c), 1); } }
+      else if (!c._inUnitSeat && !c._exitingCar) { q.out = true; q.outT = 0; sendOfficer(c, q.x, q.z); }
+    }
+  }
+  // on foot, from where nobody sees him; after half a minute of being looked at from every side, from the farthest place there is
+  function onFoot(R, u, q, dt) {
+    u.wait = (u.wait || 0) + dt;
+    if ((u.ask -= dt) > 0) return;
+    u.ask = 0.4;
+    const safe = function (x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z); }, N = CBZ.cityNav, L = R.lot, y = groundY(q.x, q.z), P = CBZ.player && CBZ.player.pos;
+    let at = farOff(R) && safe(q.x, q.z) ? q : null, last = null;
+    const a0 = Math.atan2(q.x - L.cx, q.z - L.cz);
+    for (const r of u.wait > 6 ? [26, 38, 52, 70, 90] : [26, 38, 52]) for (let i = 0; i < 12 && !at; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52, x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r;
+      if (N && N.indoorLotAt && N.indoorLotAt(x, z) || CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) || CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(x, z, 0.5) || Math.abs(groundY(x, z) - y) > 3) continue;
+      if (safe(x, z)) at = { x: x, z: z }; else if (P) { const d = Math.hypot(x - P.x, z - P.z); if (!last || d > last.d) last = { x: x, z: z, d: d }; }
+    }
+    if (!at && u.wait > 30) at = last || q;
+    const c = at && officer(R, q, at.x, at.z);
+    if (c) { q.out = true; q.outT = 0; sendOfficer(c, q.x, q.z); }
+  }
+  // the men on their way to the house, and the moment it begins. -> how it ended before it began, or null
+  function stepRaid(R, dt) {
+    for (let k = 0; k < R.cars.length; k++) {
+      const u = R.cars[k];
+      stepCar(R, u, k, dt);
+      if (u.ph !== "make" && u.ph !== "fill") { const q = u.posts.find(function (p) { return !p.c && !p.lost; }); if (q) onFoot(R, u, q, dt); }
+    }
+    // who has nobody before him holds his place
+    for (const q of R.posts) if (q.out && serves(q.c)) { q.outT += dt; if (idle(q.c)) sendOfficer(q.c, q.x, q.z); }
+    if (R.on) return null;
+    const up = R.team.filter(serves);
+    const there = function (q) { return q.out && serves(q.c) && (gap(q.c.pos, q) < 4 || q.outT > 25); };
+    if (!R.first && R.posts.some(there)) R.first = R.t;
+    const set = R.posts.every(function (q) { return q.back || q.lost || q.c && (!serves(q.c) || there(q)); });
+    if (R.first && (set || R.t - R.first > 6) || up.some(function (c) { return c.npcTarget; })) { begin(R); return null; }
+    if (!up.length && R.posts.every(function (q) { return q.c || q.lost; })) return "lost";
+    return R.t > RAID_MAX ? "off" : null;
+  }
+  function begin(R) {
+    const lot = R.lot, men = houseMen(lot), lead = R.team.find(function (c) { return serves(c) && !c._inUnitSeat; }) || R.team[0];
+    R.on = true; R.t = 0;
+    for (const q of R.posts) if (q.out && serves(q.c)) {
+      const c = q.c;
+      c._call = null; c.state = "fight"; c.pause = 0; c.retarget = 0;
+      if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
+    }
     for (let i = 0; i < men.length; i++) warrant(men[i]);
     // the house hears the door go in
-    if (lot._occupancy && CBZ.cityOccupyAlarm) CBZ.cityOccupyAlarm(lot, team[0], 0, { secs: 45 });
+    if (lot._occupancy && CBZ.cityOccupyAlarm) CBZ.cityOccupyAlarm(lot, lead, 0, { secs: 45 });
     const rec = recOf(lot);
-    if (rec) { rec.awake = true; rec.threat = team[0]; const B = bodiesOf(rec); for (let i = 0; i < B.length; i++) wake(B[i], team[0]); }
-    const G = gangOf(b.gang);
-    const R = { lot: lot, b: b, team: team, t: 0, beat: 0, why: why || "", men: men.length, end: null };
-    RAIDS.list.push(R);
+    if (rec) { rec.awake = true; rec.threat = lead; const B = bodiesOf(rec); for (let i = 0; i < B.length; i++) wake(B[i], lead); }
+    const G = gangOf(R.b.gang);
     raidNote(lot, "POLICE RAID: SWAT is hitting the " + (G ? G.name : "gang") + " house.", 3.0);
-    return R;
+  }
+
+  // ---- and home again
+  function dropCar(car) {
+    const i = CBZ.cityCars ? CBZ.cityCars.indexOf(car) : -1;
+    if (i >= 0) CBZ.cityCars.splice(i, 1);
+    if (car.group && car.group.parent) car.group.parent.remove(car.group);
+  }
+  function leaveCar(car) { car._persist = car._crewIn = false; car.abandoned = true; car.ai = false; }      // (traffic.js has it back once nobody looks)
+  function walksOff(c) { c._beatMan = null; c._call = null; c.giveUp = true; }
+  // the step of a man on his way to his door (police.js _beatMan: his legs are H's); far from it he comes by the streets
+  const GETIN = { step: function (c, dt, H) {
+    const q = c._raidIn, car = q && q.car;
+    if (!q || !carGood(car)) { c._beatMan = null; return false; }
+    if (q.sits) return true;
+    const h = car.heading || 0, sd = q.slot === "driver" || q.slot === "rearL" ? 1 : -1, al = q.slot === "driver" || q.slot === "shotgun" ? 0.25 : -0.75;
+    const x = car.pos.x + Math.cos(h) * sd * 1.75 + Math.sin(h) * al, z = car.pos.z - Math.sin(h) * sd * 1.75 + Math.cos(h) * al, d = Math.hypot(x - c.pos.x, z - c.pos.z);
+    if (d > 9) { if (!c._call) sendOfficer(c, x, z); return false; }
+    c._call = null;
+    if (d > 0.9 && (q.t += dt) < 9) { H.go(x, z, 2.4); return true; }
+    q.sits = true;
+    const sit = function (ok) { if (c.dead || c._raidIn !== q) return; c._raidIn = null; if (ok === false || !seatOfficer(car, q.slot, c)) walksOff(c); };
+    if (d > 2.5 || !(CBZ.boardingBoard && CBZ.boardingBoard(c, car, q.slot, sit))) sit(false);
+    return true;
+  } };
+  function goHome(R) {
+    let men = R.team.filter(function (c) { return serves(c) && !c._raidIn; });
+    for (const u of R.cars) {
+      const car = u.car;
+      if (!carGood(car)) continue;
+      const mine = men.filter(function (c) { return u.posts.some(function (q) { return q.c === c; }); });
+      for (const c of men) if (mine.length < RIDE.length && mine.indexOf(c) < 0 && !c._inUnitSeat) mine.push(c);
+      if (!mine.length) { leaveCar(car); continue; }
+      men = men.filter(function (c) { return mine.indexOf(c) < 0; });
+      const riding = mine.some(function (c) { return c._inUnitSeat === car && c === car.npcDriver; }) && u.ph !== "out";
+      if (!riding) mine.forEach(function (c, i) { c._raidIn = { car: car, slot: RIDE[i], t: 0, sits: false }; });
+      RAIDS.home.push({ car: car, men: mine, t: 0, A: R.A, off: false });
+    }
+    men.forEach(walksOff);
+  }
+  // -> true: nothing more to do for this car
+  function stepHome(H, dt) {
+    const car = H.car, calm = !((CBZ.game.wanted | 0) > 0);
+    H.t += dt;
+    const release = function (c) { if (c._raidIn || c._beatMan === GETIN) { c._raidIn = null; if (c._beatMan === GETIN) c._beatMan = null; c._call = null; return true; } return false; };
+    if (!carGood(car) || H.off && (car._unitResp || car._pursuit)) { car._persist = false; H.men.forEach(release); return true; }      // (theirs to settle: police.js)
+    if (!H.off) {
+      const out = H.men.filter(function (c) { return serves(c) && c._raidIn; });
+      for (const c of out) if (calm && !c._exitingCar && !c._inUnitSeat && !c._beatMan) { c._beatMan = GETIN; c._call = null; c.giveUp = false; }
+      const wheel = car.npcDriver && !car.npcDriver.dead && car.npcDriver._inUnitSeat === car;
+      if (calm && H.t < 60 && out.length) return false;
+      for (const c of out) if (release(c) && calm) c.giveUp = true;
+      if (!wheel || !CBZ.cityPoliceResume(car, [])) { leaveCar(car); return true; }
+      H.off = true; H.t = 0;
+      return false;
+    }
+    const P = CBZ.player && CBZ.player.pos;
+    if (P && gap(P, car.pos) < 110 || CBZ.unseen && !CBZ.unseen(car.group)) return false;
+    for (const c of H.men) if (c._inUnitSeat === car) {
+      if (c._npcAttached && CBZ.npcLife && CBZ.npcLife.detach) CBZ.npcLife.detach(c, { state: "walk" });
+      if (!c.dead) CBZ.cityDismissCop(c);
+    }
+    dropCar(car);
+    return true;
   }
   function finishRaid(R, how) {
     const lot = R.lot, b = R.b, st = b.stash;
@@ -3869,9 +4090,11 @@
       if (RAIDS.sealed.indexOf(b) < 0) RAIDS.sealed.push(b);
       try { tapeDoors(b, true); } catch (e) {}
       raidNote(lot, "The police took the house: the count is seized, the doors are taped.", 3.0);
-    } else if (how === "lost") raidNote(lot, "The raid was beaten back.", 2.6);
+    } else if (!R.on) {}
+    else if (how === "lost") raidNote(lot, "The raid was beaten back.", 2.6);
     else raidNote(lot, "The police pulled back from the house.", 2.4);
     for (let i = 0; i < R.team.length; i++) { const c = R.team[i]; if (c) c._raid = null; }
+    goHome(R);
     RAIDS.last = { at: [Math.round(lot.cx), Math.round(lot.cz)], end: how, t: Math.round(R.t), men: R.men, left: groundMen(lot, b).length,
       team: R.team.length, teamLeft: R.team.filter(function (c) { return c && !c.dead; }).length };
   }
@@ -3880,19 +4103,30 @@
     if (RAIDS.coolT > 0) RAIDS.coolT -= dt;
     for (let i = RAIDS.list.length - 1; i >= 0; i--) {
       const R = RAIDS.list[i];
-      R.t += dt; R.beat -= dt;
-      if (R.beat > 0) continue;
+      R.t += dt; R.beat -= dt; R.step += dt;
+      if (R.A !== (CBZ.city && CBZ.city.arena)) { RAIDS.list.splice(i, 1); continue; }
+      if (R.step >= 0.2) {
+        const over = stepRaid(R, R.step);
+        R.step = 0;
+        if (over) { finishRaid(R, over); RAIDS.list.splice(i, 1); continue; }
+      }
+      if (!R.on || R.beat > 0) continue;
       R.beat = 1.0;
       // the books are read again every beat (a warrant does not lapse mid-raid)
       const all = houseMen(R.lot);
       for (let k = 0; k < all.length; k++) warrant(all[k]);
       const left = groundMen(R.lot, R.b).length;
-      const team = R.team.filter(function (c) { return c && !c.dead; }).length;
+      const team = R.team.filter(serves).length;
       let how = null;
       if (!left) how = "won";
       else if (!team) how = "lost";
       else if (R.t > RAID_MAX) how = "off";
       if (how) { finishRaid(R, how); RAIDS.list.splice(i, 1); }
+    }
+    if (RAIDS.home.length && (RAIDS.homeT = (RAIDS.homeT || 0) + dt) >= 0.2) {
+      const step = RAIDS.homeT;
+      RAIDS.homeT = 0;
+      for (let i = RAIDS.home.length - 1; i >= 0; i--) if (RAIDS.home[i].A !== (CBZ.city && CBZ.city.arena) || stepHome(RAIDS.home[i], step)) RAIDS.home.splice(i, 1);
     }
     // a seal runs out: the tape comes down, the crew may come back
     for (let i = RAIDS.sealed.length - 1; i >= 0; i--) {
@@ -3970,7 +4204,7 @@
   CBZ._hideRaidTools = { tick: tickRaids, tape: tapeDoors };
   CBZ.cityPoliceRaids = function () {
     return { active: RAIDS.list.map(function (R) {
-      return { at: [Math.round(R.lot.cx), Math.round(R.lot.cz)], why: R.why, t: Math.round(R.t), men: R.men, left: groundMen(R.lot, R.b).length,
+      return { at: [Math.round(R.lot.cx), Math.round(R.lot.cz)], why: R.why, t: Math.round(R.t), on: R.on, cars: R.cars.map(function (u) { return { ph: u.ph, x: u.car && Math.round(u.car.pos.x), z: u.car && Math.round(u.car.pos.z) }; }), men: R.men, left: groundMen(R.lot, R.b).length,
         team: R.team.filter(function (c) { return c && !c.dead; }).length };
     }), last: RAIDS.last, cool: Math.round(RAIDS.coolT) };
   };
