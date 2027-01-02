@@ -144,6 +144,10 @@ var PIT_WALL_R  = 9.2;                       // pit wall ring radius
 var PIT_SAND_R  = 8.6;                       // sand floor radius
 var PIT_INSET   = 1.8;                       // beasts stay this far off the wall
 var PIT_FIGHT   = PIT_WALL_R - PIT_INSET;    // 7.4 — clampPitXZ radius
+// The two holding pens stand against the pit's east wall, each behind a gate that takes the place of one of its twenty
+// panels: `a` the bearing from the pit's centre, `s` the side its gates hang on. The first has a door at the back too.
+var PEN_IN=9.45, PEN_OUT=14.35, PEN_H=2.9;
+var PENS=[{a:Math.PI/10,s:-1,back:true},{a:-Math.PI/10,s:1,back:false}];
 // Prompt zones: the venue footprint plus a standing-room margin — and now that
 // the three surfaces are in a row, those margins are what PARTITION the floor
 // between them. CAGE_ZONE + PIT_ZONE equals FIGHT_SPAN, so the boundary falls
@@ -233,6 +237,14 @@ var yawOriented=0, yawSlack=0;
 function note(msg,secs,opts){ if(CBZ.city&&typeof CBZ.city.note==="function")CBZ.city.note(msg,secs||3,opts); }
 function money(n){ n=Math.round(n); try{ return "$"+n.toLocaleString("en-US"); }catch(e){ return "$"+n; } }
 function anim(ch,mv,dt){ if(ch&&typeof CBZ.animChar==="function")CBZ.animChar(ch,mv,dt); }
+function wrapA(a){ return Math.atan2(Math.sin(a),Math.cos(a)); }
+// some boards as one geometry: [x,y,z,w,h,d] each
+function boardGeo(parts){
+  var BGU=THREE.BufferGeometryUtils, all=parts.map(function(p){ var b=new THREE.BoxGeometry(p[3],p[4],p[5]); b.translate(p[0],p[1],p[2]); return b; });
+  var out=BGU&&BGU.mergeBufferGeometries?BGU.mergeBufferGeometries(all):all[0];
+  for(var i=0;i<all.length;i++)if(all[i]!==out)all[i].dispose();
+  return out;
+}
 function face(ch,tx,tz){ var p=ch.group.position; ch.group.rotation.y=Math.atan2(tx-p.x,tz-p.z); }
 function moveTo(pos,tx,tz,step){
   var dx=tx-pos.x,dz=tz-pos.z,d=Math.hypot(dx,dz);
@@ -749,6 +761,18 @@ CBZ.addLandmass(function(city){
   })();
   realityTagSince(cageRealityMark,"cage");
 
+  // a gate of boards on a post: shut across the way at `r`, it swings out on the far side from the middle of the pen
+  function penGate(Q,key,r){
+    var W=2.76, parts=[], ca=Math.cos(Q.a), sa=Math.sin(Q.a), m=mat(0x6b4a2e), g=new THREE.Group();
+    for(var i=0;i<5;i++)parts.push([W*(i+0.5)/5,1.42,0,W/5-0.02,2.7,0.07]);
+    parts.push([W/2,0.5,0.07,W,0.16,0.07],[W/2,1.4,0.07,W,0.16,0.07],[W/2,2.35,0.07,W,0.16,0.07]);
+    g.add(new THREE.Mesh(boardGeo(parts),m));
+    g.position.set(PX+ca*r+sa*Q.s*W/2,PY,PZ+sa*r-ca*Q.s*W/2);
+    // from lying across the way to standing open along the wall: into the pit, or for the door at the back out of it
+    var o=key==="gate"?-1:1, shut=Math.atan2(-(ca*Q.s),-sa*Q.s), open=Math.atan2(-(sa*o),ca*o), d=wrapA(open-shut);
+    Q[key]={g:g,shut:shut,d:d*1.45,k:0};
+    g.rotation.y=shut; g.userData.dynamic=true; g.children[0].castShadow=true; root.add(g);
+  }
   // ============================================================ BEAST PIT ==
   // A walled sand circle the crowd looks down into over a padded rail.
   var pitRealityMark=realityMark();
@@ -770,15 +794,33 @@ CBZ.addLandmass(function(city){
     }
     var WALLN=20, WH=1.55;
     for(var wi=0;wi<WALLN;wi++){
+      var gateway=wi===1||wi===WALLN-1;       // a pen's gate hangs here instead
       var wa=wi*Math.PI*2/WALLN;
       var wx=PX+Math.cos(wa)*PIT_WALL_R, wz=PZ+Math.sin(wa)*PIT_WALL_R;
       var wyaw=Math.atan2(Math.cos(wa),Math.sin(wa));
       var seg=2*PIT_WALL_R*Math.sin(Math.PI/WALLN)+0.12;
-      concrete.push({x:wx,y:PY+WH/2,z:wz,sx:seg,sy:WH,sz:0.55,ry:wyaw});
-      dark.push({x:wx,y:PY+WH+0.09,z:wz,sx:seg,sy:0.18,sz:0.8,ry:wyaw});           // coping
-      rail.push({x:wx,y:PY+WH+0.95,z:wz,sx:seg,sy:0.09,sz:0.09,ry:wyaw});          // spectator rail
-      steel.push({x:wx,y:PY+WH+0.5,z:wz,sx:0.08,sy:0.9,sz:0.08,ry:wyaw});
+      if(!gateway){
+        concrete.push({x:wx,y:PY+WH/2,z:wz,sx:seg,sy:WH,sz:0.55,ry:wyaw});
+        dark.push({x:wx,y:PY+WH+0.09,z:wz,sx:seg,sy:0.18,sz:0.8,ry:wyaw});           // coping
+        rail.push({x:wx,y:PY+WH+0.95,z:wz,sx:seg,sy:0.09,sz:0.09,ry:wyaw});          // spectator rail
+        steel.push({x:wx,y:PY+WH+0.5,z:wz,sx:0.08,sy:0.9,sz:0.08,ry:wyaw});
+      }
       solidYaw(wx,wz,seg/2,0.3,wyaw,PY,PY+WH+1.05);
+    }
+    // ---- the holding pens: boarded sheds with a roof on, so what waits in them is not seen
+    for(var pn=0;pn<PENS.length;pn++){
+      var Q=PENS[pn], ca=Math.cos(Q.a), sa2=Math.sin(Q.a), pyaw=Math.atan2(ca,sa2), dep=PEN_OUT-PEN_IN, mid=(PEN_IN+PEN_OUT)/2;
+      // (out along the bearing, across it)
+      var at=function(pool,r,t,y,w,h,d){ pool.push({x:PX+ca*r+sa2*t,y:y,z:PZ+sa2*r-ca*t,sx:w,sy:h,sz:d,ry:pyaw}); };
+      for(var sd=-1;sd<=1;sd+=2){
+        for(var bd=0;bd<7;bd++)at(wood,PEN_IN+dep*(bd+0.5)/7,sd*1.5,PY+PEN_H/2,0.1+0.03*(bd%2),PEN_H,dep/7-0.02);
+        at(steel,PEN_IN-0.1,sd*1.5,PY+1.5,0.2,3.0,0.24); at(steel,PEN_OUT,sd*1.5,PY+1.5,0.2,3.0,0.2);
+        at(steel,mid,sd*1.6,PY+1.9,0.06,0.12,dep); at(steel,mid,sd*1.6,PY+0.7,0.06,0.12,dep);
+      }
+      if(!Q.back)for(bd=0;bd<5;bd++)at(wood,PEN_OUT,-1.2+0.6*bd,PY+PEN_H/2,0.58,PEN_H,0.1+0.03*(bd%2));
+      at(dark,mid,0,PY+3.02,3.5,0.12,dep+0.5);
+      solidYaw(PX+ca*(mid+0.1),PZ+sa2*(mid+0.1),1.62,dep/2-0.05,pyaw,PY,PY+3.08);
+      penGate(Q,"gate",PEN_IN-0.1); if(Q.back)penGate(Q,"door",PEN_OUT);
     }
     // four floodlight-style pylons around the pit so it reads at night
     for(var pl=0;pl<4;pl++){
@@ -1990,9 +2032,6 @@ function recordLoss(box){
    strikes that land where the fist lands, his cover is his forearms, his
    KO is a fall in his own rig. */
 function VB(){ return (CBZ.verbs&&CBZ.verbs.strike)?CBZ.verbs:null; }
-function fighterActor(ch,name,hp){
-  return {char:ch,group:ch.group,pos:ch.group.position,hp:hp,maxHp:hp,name:name,dead:false,ko:0};
-}
 
 /* THE RING IS BOXED BY games/boxing.js. This file builds the ring and keeps
    what the whole house shares: the fighter's career (one record, one fame,
@@ -2018,76 +2057,119 @@ var RING=CBZ.arenaRing={
 
 // ============================================================ PLAYER v CAGE
 var pfight=null;
-/* WHOEVER FOUGHT STAYS WHERE HE ENDED UP until nobody can see the floor he is on: he never goes out in
-   view. The next bout in the same place clears what is still there. */
-var leftCage=[], leftPit=[];
-function leaveFloor(list,who){
-  var g=who&&who.group;
-  if(!g||!g.parent)return;
-  function gone(){ if(g.parent)g.parent.remove(g); }
-  if(!CBZ.unseen){ gone(); return; }
-  var J=CBZ.unseen(g,gone);
-  if(!J.done)list.push({g:g,J:J,who:who});
+/* THE MAN ON THE CARD stands in his corner from before you see the cage, and goes on standing there until you sign. After a bout he gets
+   up and goes out by the tunnel, and the next one on the card comes in by it. He is a man of the town like any other (city/occupy.js):
+   the same face every time he is booked, and a gun is a gun to him. */
+var CORNER=[CGX+CAGE_FIGHT*0.7,CGZ], man=null, leaving=[], manT=0;
+function tunnelX(far){ var M=venue&&venue.metrics, fx=M&&M.faceX||76.7; return far?CX-fx-3:CX-(26+fx)/2; }
+function wayIn(){ return [[CX-24,CZ+0.5],[CX-14,CGZ+0.5],[CGX-9.4,CGZ+0.5],[CGX-5.2,CGZ+0.4],CORNER]; }
+function wayOut(){ return [[CGX-5.2,CGZ-0.5],[CGX-9.4,CGZ-0.5],[CX-14,CGZ-0.5],[CX-24,CZ-0.5],[tunnelX(true),CZ-0.5]]; }
+function cageFloor(x,z){
+  var x0=CGX-CAGE_MAT_R-2.4, x1=CGX-CAGE_MAT_R+0.4;
+  if(Math.abs(z-CGZ)<1.6&&x>x0&&x<x1)return PY+(CGY-PY)*(x-x0)/(x1-x0);      // the ramp at the door
+  return Math.hypot(x-CGX,z-CGZ)<CAGE_MAT_R?CGY:PY;
 }
-// (whoever still stands there is not a statue)
-function tickLeft(dt){
-  for(var i=leftCage.length-1;i>=0;i--){ if(!leftCage[i].g.parent)leftCage.splice(i,1); else anim(leftCage[i].who,0,dt); }
-  for(i=leftPit.length-1;i>=0;i--){ var L=leftPit[i], w=L.who;
-    if(!L.g.parent)leftPit.splice(i,1);
-    else if(!w.dead&&CBZ.creatureEndAttack&&!L.calm){ L.calm=true; try{CBZ.creatureEndAttack(w);}catch(e){} } }
+// his own feet along his way; true: he is there
+function stride(p,way,v,dt){
+  var q=way[0], mv=0;
+  if(q){
+    var dx=q[0]-p.pos.x, dz=q[1]-p.pos.z, d=Math.hypot(dx,dz), st=Math.min(d,v*dt), G=p.group;
+    if(d>0.01){ p.pos.x+=dx/d*st; p.pos.z+=dz/d*st; G.rotation.y+=wrapA(Math.atan2(dx,dz)-G.rotation.y)*Math.min(1,7*dt); mv=v; }
+    if(d-st<0.12)way.shift();
+  }
+  p.pos.y=cageFloor(p.pos.x,p.pos.z);
+  anim(p.char,mv,dt); if(CBZ.bodyTeleported)CBZ.bodyTeleported(p);
+  return !way.length;
 }
-function clearFloor(list){
-  for(var i=0;i<list.length;i++){ list[i].J.off(); if(list[i].g.parent)list[i].g.parent.remove(list[i].g); }
-  list.length=0;
+function mine(p,on){ p._boardOwn=on; if(on&&CBZ.cityFloorPed)CBZ.cityFloorPed(p,null); }
+function onPost(p){
+  var yaw=-Math.PI/2;
+  p.pos.set(CORNER[0],CGY,CORNER[1]); p.group.rotation.y=yaw; p.staffPost={x:CORNER[0],z:CORNER[1],face:yaw};
+  if(CBZ.cityFloorPed)CBZ.cityFloorPed(p,CGY);
+  if(CBZ.bodyTeleported)CBZ.bodyTeleported(p);
+  mine(p,false);
+}
+function gone(p){ return p.dead||p.collected||!p.group||!p.group.parent; }
+// shorts, bare feet, and a man bare to the waist
+function stripped(p){
+  var sk=p.skin!=null?p.skin:0xba8b6f, top=CBZ.nameIsHers&&CBZ.nameIsHers(p.name)?0x20242c:sk;
+  var c={cut:"tank",shorts:1,sheer:1,torso:top,collar:top,legs:0x14161b,arms:sk,forearms:sk,shoes:sk,gloves:0x1b1d22};
+  if(CBZ.cityRecolorRig&&p.char)CBZ.cityRecolorRig(p.char,c,{id:"trade",colors:c,leg:"loose",footwear:"barefoot"});
+  p._castFit=null; p._iOnly=true;
+}
+function nameRng(name){ var h=2166136261, i; for(i=0;i<name.length;i++)h=Math.imul(h^name.charCodeAt(i),16777619);
+  return function(){ h=Math.imul(h^(h>>>15),0x2c1b3c6d); h=Math.imul(h^(h>>>12),0x297a2d39); h^=h>>>15; return (h>>>0)/4294967296; }; }
+/* Where he can be without having come from nowhere: in his corner if nobody sees it and nobody else is in there, else down the tunnel.
+   `now`: you have signed and there is nobody yet, so he comes in from its far end whoever looks. */
+function bringMan(card,now){
+  if(!CBZ.cityPostBeat)return null;
+  var spots=[[CORNER[0],CORNER[1],CGY],[tunnelX(false),CZ+0.5,PY],[tunnelX(true),CZ+0.5,PY]], at=null, i;
+  for(i=pfight||leaving.length?1:0;i<3&&!at;i++)if(!CBZ.unseen||CBZ.unseen({x:spots[i][0],z:spots[i][1],y:spots[i][2],r:0.6,h:2}))at=spots[i];
+  if(!at){ if(!now)return null; at=spots[2]; }
+  var p=(now?CBZ.cityPostBeat.now:CBZ.cityPostBeat)("cage:"+card.name,at[0],at[1],{name:card.name,gender:CBZ.nameIsHers&&CBZ.nameIsHers(card.name)?"f":"m",
+    age:21+card.wins%16,job:"boxer",armed:false,pin:true,floorY:at[2],face:Math.PI/2,allowVisibleSpawn:true,rng:card.rng||(card.rng=nameRng(card.name)),src:"cage",after:stripped});
+  if(!p)return null;
+  var m={p:p,card:card,way:[]};
+  if(at===spots[0])onPost(p);
+  else { mine(p,true); p.pos.set(at[0],at[2],at[1]); m.way=wayIn(); stride(p,m.way,0,0); }
+  return m;
+}
+function sendOff(m){ mine(m.p,true); m.p.meleeHit=null; m.p._iBout=false; m.p.hp=m.p.maxHp; m.way=wayOut(); if(m.p.pos.x<CGX-CAGE_MAT_R)m.way.splice(0,m.p.pos.x<CX-23?4:3); m.t=0; leaving.push(m); }
+function tickMen(dt,dist){
+  for(var i=leaving.length-1;i>=0;i--){
+    var m=leaving[i], p=m.p;
+    if(gone(p)){ leaving.splice(i,1); continue; }
+    if((m.t-=dt)<=0){ m.t=0.5; if(CBZ.unseen?CBZ.unseen(p.group):true){ CBZ.cityUnpostNpc(p); leaving.splice(i,1); continue; } }
+    if(p.char.fall&&p.char.fall.on||p.ko>0)anim(p.char,0,dt); else stride(p,m.way,1.6,dt);      // (he gets up first)
+  }
+  var f=pfight;
+  if(f&&gone(f.m.p)){ nextOpp.mma=null; f.m=null; endCageFight(); }                             // somebody shot him: there is no bout
+  if(man&&gone(man.p)){ man=null; nextOpp.mma=null; }
+  if(man&&!man.way.length&&Math.hypot(man.p.pos.x-CORNER[0],man.p.pos.z-CORNER[1])>2){           // frightened off: he is not on tonight's card
+    man.p.staffPost=null; (function(p){ if(CBZ.unseen)CBZ.unseen(p.group,function(){ if(!p.dead)CBZ.cityUnpostNpc(p); }); })(man.p); man=null; nextOpp.mma=null;
+  }
+  if(man&&(dist>190||man.card!==nextOpp.mma)){ sendOff(man); man=null; }
+  if(man){ if(man.way.length&&stride(man.p,man.way,2.6,dt))onPost(man.p); return; }
+  if(dist>150||f&&!(f.over>0)||(manT-=dt)>0)return;
+  manT=0.3; man=bringMan(bookedOpp(false));
 }
 function startCageFight(){
   if(pfight){ note("You're already in a bout.",2); return; }
-  if(!arenaRoot||typeof CBZ.makeCharacter!=="function"){ note("The card is closed tonight.",3); return; }
   if(CBZ.player&&CBZ.player.dead){ return; }
-  var c=careerState(), card=bookedOpp(false);
-  var cx=CGX, cz=CGZ, cy=CGY, rad=CAGE_FIGHT;
-  // he looks like the man whose name is on the card (entities/heritage.js), the same every time he is booked
-  var who=CBZ.somebody?CBZ.somebody("fighter|"+card.name,{name:card.name,fem:false,age:[21,37],duty:true}):{skin:0xba8b6f,hair:0x2a2018};
-  var opp=CBZ.makeCharacter(Object.assign({legs:0x111111,torso:0x40342a,collar:0x40342a,arms:0x40342a,shoes:0x222222,physique:"athletic"},who));
-  opp.group.position.set(cx+rad*0.7,cy,cz);
-  clearFloor(leftCage);
-  arenaRoot.add(opp.group);
-  // Put the player ON the deck, not through it: the cage mat is a real
-  // platform, and physics only adopts a platform within STEP_UP of the feet
-  // it is asked about.
-  if(CBZ.player&&CBZ.player.pos)CBZ.player.pos.set(cx-rad*0.7,cy,cz);
-  var purse=purseFor(c,card,false);
-  pfight={opp:opp,card:card,purse:purse,cx:cx,cz:cz,cy:cy,rad:rad,t:0,
+  var c=careerState(), card=bookedOpp(false), m=arenaRoot?man&&man.card===card?man:bringMan(card,true):null;
+  if(!m){ note("The card is closed tonight.",3); return; }
+  man=null;
+  var p=m.p, purse=purseFor(c,card,false);
+  mine(p,true); p._iBout=true; p.staffPost=null;
+  // You go in by the door on your own feet (at the boxing ring too, games/boxing.js): he waits in his corner, or runs in if he is not there yet.
+  pfight={m:m,opp:p.char,card:card,purse:purse,t:0,on:false,
     oppHp:100*(0.75+card.skill*0.8),oppHpMax:100*(0.75+card.skill*0.8),
     myHp:60,ocd:1.4,over:0,won:false,name:card.name};
   // HE IS A BODY YOUR FISTS CAN FIND. The only damage he takes is a blow of
   // yours that lands (city/combat.js swings through CBZ.verbs and hands a
   // landed one to meleeHit); nothing is dealt on a timer.
-  var oa=pfight.oppA=fighterActor(opp,card.name,pfight.oppHp);
-  oa.meleeHit=function(res,dmg){ cageLanded(res,dmg); };
-  if(VB())VB().guard(oa,true);
-  cageTargets.length=0; cageTargets.push(oa);
+  pfight.oppA=p; p.hp=p.maxHp; p.meleeHit=cageLanded;
   board("MMA"+(isTitle(c,false)?" TITLE BOUT":" BOUT"),
         "YOU  vs  "+card.name,"purse "+money(purse));
   note("MMA"+(isTitle(c,false)?" TITLE":"")+" bout vs "+card.name+" ("+card.wins+"-"+card.losses+
     "), purse "+money(purse)+".",6,{urgent:true});
 }
 function endCageFight(){
-  if(!pfight)return;
-  cageTargets.length=0;
-  if(pfight.opp)leaveFloor(leftCage,pfight.opp);
+  var f=pfight; if(!f)return;
   pfight=null;
+  if(f.m){
+    if(VB())VB().guard(f.m.p,false);
+    if(nextOpp.mma===f.card&&!man){ man=f.m; mine(man.p,true); man.p.meleeHit=null; man.p._iBout=false; if(!man.way.length)man.way=[CORNER]; }      // nobody fought: back to his corner
+    else sendOff(f.m);
+  }
   board("IRONJAW ARENA","FIGHT NIGHT","BOXING / MMA / BEAST PIT");
 }
 function clampCage(p){
-  var f=pfight, cx=f?f.cx:CGX, cz=f?f.cz:CGZ, cy=f?f.cy:CGY, r=f?f.rad:CAGE_FIGHT;
-  var dx=p.x-cx,dz=p.z-cz,d=Math.hypot(dx,dz);
-  if(d>r){p.x=cx+dx/d*r;p.z=cz+dz/d*r;}
-  p.y=cy;
+  var dx=p.x-CGX,dz=p.z-CGZ,d=Math.hypot(dx,dz);
+  if(d>CAGE_FIGHT){p.x=CGX+dx/d*CAGE_FIGHT;p.z=CGZ+dz/d*CAGE_FIGHT;}
+  p.y=CGY;
 }
-var cageTargets=[];
 CBZ.arenaFightSite={x:CX,z:CZ,name:"Ironjaw Arena"};  // shop counters point here (shops.js fightCard)
-CBZ.cityMeleeTargets=cageTargets;       // city/combat.js swings can land on these
 // the cage as a probe drives it
 CBZ.arenaFightProbe={
   root:function(r){ if(r)arenaRoot=r; return arenaRoot; },
@@ -2100,7 +2182,8 @@ CBZ.arenaFightProbe={
 var _koDir={x:0,z:1};
 function cageLanded(res,dmg){
   var f=pfight; if(!f||f.over>0){ res.reaction="none"; return; }
-  f.oppHp-=dmg; f.oppA.hp=f.oppHp;
+  f.on=true;
+  f.oppHp-=dmg; f.oppA.hp=Math.max(1,f.oppA.maxHp*f.oppHp/f.oppHpMax);
   if(f.oppHp<=0){ res.reaction="none"; _koDir.x=res.dir.x; _koDir.z=res.dir.z; f.koDir=_koDir; }
 }
 function tickCage(dt,pp){
@@ -2111,9 +2194,20 @@ function tickCage(dt,pp){
     if(f.over<=0)endCageFight();
     return;
   }
-  var d=Math.hypot(pp.x-og.position.x,pp.z-og.position.z);
-  if(d>22){ note("You fled the cage. No purse for runners.",4); recordLoss(false); endCageFight(); return; }
+  var d=Math.hypot(pp.x-og.position.x,pp.z-og.position.z), dc=Math.hypot(pp.x-CGX,pp.z-CGZ);
+  if(!f.on){
+    if(dc>24){ endCageFight(); return; }              // you never went in: nobody won and nobody lost
+    var way=f.m.way, there=way.length?stride(f.oppA,way,4.6,dt):true;
+    if(!there&&Math.hypot(og.position.x-CGX,og.position.z-CGZ)>CAGE_FIGHT)return;
+    if(dc>CAGE_POST_R-0.3||pp.y<CGY-0.4){
+      if(there){ if(VB())VB().guard(f.oppA,true); face(opp,pp.x,pp.z); og.position.y=CGY; anim(opp,0,dt); if(CBZ.bodyTeleported)CBZ.bodyTeleported(f.oppA); }
+      return;
+    }
+    way.length=0; f.on=true; if(VB())VB().guard(f.oppA,true);
+  }
+  if(dc>22){ note("You fled the cage. No purse for runners.",4); recordLoss(false); endCageFight(); return; }
   f.t+=dt;
+  if(CBZ.bodyTeleported)CBZ.bodyTeleported(f.oppA);
   var sk=(f.card&&f.card.skill)||0.45;
   var Vb=VB(), oa=f.oppA;
   var pa=(CBZ.city&&CBZ.city.playerActor)||(Vb&&Vb.playerActor&&Vb.playerActor());
@@ -2174,7 +2268,7 @@ function tickCage(dt,pp){
   anim(opp,mv,dt);
   if(f.oppHp<=0){
     if(Vb)Vb.knockdown(oa,{dir:f.koDir||null,ko:true,dur:5,power:0.8});
-    cageTargets.length=0;
+    f.oppA.meleeHit=null;
     var war=f.t>30&&f.myHp<=24;                              // a genuine WAR, not a walkover
     board("WINNER BY KO","YOU","purse "+money(f.purse));
     note("You KO "+f.name+"! Purse +"+money(f.purse)+".",5,{urgent:true});
@@ -2199,49 +2293,108 @@ function speciesPool(){
   return out;
 }
 function prettySpecies(id){ return String(id||"beast").replace(/_/g," "); }
-function spawnBeast(id,x,z){
-  var reg=CBZ.WILDLIFE_SPECIES||{}, sp=reg[id]; if(!sp)return null;
-  var grp=null;
+/* THE BEASTS WAIT IN THE HOLDING PENS (shut, roofed sheds against the pit's wall) from when you come onto the floor. On the word the gates
+   swing and they walk out; the one that wins walks back in, and the one that lost lies on the sand until nobody sees it. */
+function polar(a,r){ return [PX+Math.cos(a)*r,PZ+Math.sin(a)*r]; }
+function pitR(b){ return Math.hypot(b.pos.x-PX,b.pos.z-PZ); }
+function spawnBeast(id,pen){
+  var sp=(CBZ.WILDLIFE_SPECIES||{})[id], grp=null; if(!sp)return null;
   try{grp=sp.build({THREE:THREE,mat:mat,rng:Math.random});}catch(e){}
   if(!grp)return null;
-  grp.position.set(x,PITY,z);
+  var k=sp.scale||1, at=polar(pen.a,11.7), h=pen.a+Math.PI;
+  grp.scale.setScalar(k); grp.position.set(at[0],PY,at[1]); grp.rotation.y=-h; grp.userData.dynamic=true; grp.visible=false;
   arenaRoot.add(grp);
-  return {group:grp,pos:grp.position,hp:140,maxHp:140,dead:false,species:id};
+  return {group:grp,pos:grp.position,hp:140,maxHp:140,dead:false,species:sp,id:id,kind:"animal",heading:h,faceH:h,state:"idle",stateT:0,
+    spd:sp.spd||1.4,home:{x:at[0],z:at[1]},_sizeMul:1,_sizeEff:k,_baseScale:k,pen:pen};
 }
+function fillPen(pen){
+  var pool=speciesPool(), other=PENS[0]===pen?PENS[1]:PENS[0], n=pool.length, i, id;
+  if(!n)return null;
+  for(i=(Math.random()*n)|0, id=pool[i]; n>1&&other.beast&&other.beast.id===id;)id=pool[i=(i+1)%n];
+  return pen.beast=spawnBeast(id,pen);
+}
+function emptyPen(pen){ var b=pen.beast; pen.beast=null; if(b&&b.group.parent)b.group.parent.remove(b.group); }
+function swing(G,open,dt){
+  if(!G)return;
+  var k=Math.max(0,Math.min(1,G.k+(open?dt:-dt)/0.8)); if(k===G.k)return;
+  G.k=k; G.g.rotation.y=G.shut+G.d*k*k*(3-2*k);
+}
+function shutPen(pen){ return !(pen.gate&&pen.gate.k>0)&&!(pen.door&&pen.door.k>0); }
+// does the next leg of his way go through the line at `at` (a gate, the door at the back)
+function before(pen,x,z,by){ return Math.abs(wrapA(Math.atan2(z-PZ,x-PX)-pen.a))<by; }
+function through(w,at){ var q=w.way[0], r=pitR(w.b), p=w.b.pos; return !!q&&(r<at)!==(Math.hypot(q[0]-PX,q[1]-PZ)<at)&&before(w.pen,q[0],q[1],0.15)&&(r<7||before(w.pen,p.x,p.z,0.3)); }
+var penT=0;
+function tickPens(dt,dist){
+  var P=pitBout, i, n, pen, w, r;
+  for(i=0;i<2;i++){
+    pen=PENS[i]; var gate=false, door=false;
+    if(P)for(n=0;n<P.walk.length;n++){
+      w=P.walk[n]; if(w.pen!==pen)continue;
+      r=before(pen,w.b.pos.x,w.b.pos.z,0.2)?pitR(w.b):0;
+      gate=gate||through(w,PEN_IN)||r>7.6&&r<10.9;            // (it is going through, or stands in it)
+      door=door||pen.back&&(through(w,PEN_OUT)||r>13&&r<16);
+    }
+    swing(pen.gate,gate,dt); swing(pen.door,door,dt);
+  }
+  if(P){ if(P.kind==="pet"&&dist>PIT_SIM)endPit(); return; }          // (you have gone: yours comes after you)
+  if((penT-=dt)>0)return;
+  penT=0.6;
+  if(dist>130){ emptyPen(PENS[0]); emptyPen(PENS[1]); }
+  else if(dist<80)for(i=0;i<2;i++)if(!PENS[i].beast){ fillPen(PENS[i]); break; }      // (one at a time)
+}
+function gait(b,dt){
+  if(b.pet)return;                                        // (city/wildlife.js moves his legs)
+  var sp=b.species; if(sp&&sp.animate&&sp.animate(b,dt))return;
+  if(CBZ.wildlifeRig){ try{CBZ.wildlifeRig.animateGait(b,dt);}catch(e){} }
+}
+// an animal along its way: it goes where its nose points. True: it is there
+function pace(w,dt){
+  var b=w.b, q=w.way[0]; if(!q)return true;
+  if(through(w,PEN_IN)&&w.pen.gate&&w.pen.gate.k<0.75||through(w,PEN_OUT)&&w.pen.door&&w.pen.door.k<0.75)return false;
+  var dx=q[0]-b.pos.x, dz=q[1]-b.pos.z, d=Math.hypot(dx,dz), e=wrapA(Math.atan2(dz,dx)-b.heading), t=2.8*dt, v=w.v*Math.max(0.12,Math.cos(e))*dt;
+  b.heading+=Math.max(-t,Math.min(t,e)); b.faceH=b.heading;
+  b.pos.x+=Math.cos(b.heading)*Math.min(v,d); b.pos.z+=Math.sin(b.heading)*Math.min(v,d); b.pos.y=pitR(b)<PIT_SAND_R?PITY:PY;
+  CBZ.faceAnimalHeading(b,b.heading);
+  if(d<0.6)w.way.shift();
+  return !w.way.length;
+}
+/* Your own animal goes round to the back of the first pen and through it. While it is down there it is the pit's (`_jawHeld`, city/wildlife.js:
+   somebody else has the body); what it loses there is not its life. */
+var THEPIT={name:"pit"};
 function findPet(){
-  var ws=CBZ.cityWildlife;
-  if(!ws||!ws.length)return null;
-  for(var i=0;i<ws.length;i++){var a=ws[i];if(a&&a.tamed&&!a.dead&&a.group)return a;}
+  var ws=CBZ.cityWildlife, i, a;
+  if(ws)for(i=0;i<ws.length;i++){ a=ws[i]; if(a&&a.tamed&&!a.dead&&a.group&&!a.ridden&&!a._seizedBy&&!a._jawHeld&&!(a.species&&a.species.aquatic)&&!a.snake&&pitR(a)<60)return a; }
   return null;
 }
-// Pit bound: derived from PIT_WALL_R, so a wider pit widens the fight floor.
+function petWay(a){
+  var b=Math.atan2(a.pos.z-PZ,a.pos.x-PX), way=[], t;
+  if(Math.abs(b)<0.72)way.push(polar(b,Math.max(16.5,pitR(a))));
+  else { var sg=b>0?1:-1; for(t=Math.abs(b);t>0.72;t-=0.35)way.push(polar(sg*t,10.7)); way.push(polar(sg*0.72,10.7),polar(sg*0.62,16.5)); if(sg<0)way.push(polar(0,18)); }
+  way.push(polar(PENS[0].a,18.8),polar(PENS[0].a,11.7),polar(PENS[0].a,5.4),polar(0.95,5));
+  return way;
+}
 function clampPitXZ(p){
   var dx=p.x-PX,dz=p.z-PZ,d=Math.hypot(dx,dz);
   if(d>PIT_FIGHT){p.x=PX+dx/d*PIT_FIGHT;p.z=PZ+dz/d*PIT_FIGHT;}
   p.y=PITY;
 }
+function outOfPen(pen,v){ var b=pen.beast, sg=pen===PENS[0]?1:-1; pen.beast=null; b.group.visible=true; return {b:b,pen:pen,v:v,way:[polar(pen.a,5.4),polar(sg*0.95,5)]}; }
 function startWildPit(){
   if(pitBout){ note("A pit bout is already running, watch the rail.",3); return; }
   if(!arenaRoot){ return; }
-  var pool=speciesPool();
-  if(pool.length<2){ note("No beasts in the holding pens tonight.",3); return; }
-  var i1=(Math.random()*pool.length)|0, i2=(Math.random()*pool.length)|0;
-  if(i2===i1)i2=(i2+1)%pool.length;
-  var A=spawnBeast(pool[i1],PX-PIT_FIGHT*0.6,PZ), B=spawnBeast(pool[i2],PX+PIT_FIGHT*0.6,PZ);
-  if(!A||!B){ if(A)arenaRoot.remove(A.group); if(B)arenaRoot.remove(B.group);
-    note("The beasts refused the pit.",3); return; }
-  clearFloor(leftPit);
-  var P0=pitBout={a:A,b:B,kind:"wild",done:false,over:0,held:0};
-  board("THE BEAST PIT",prettySpecies(A.species).toUpperCase()+"  vs  "+prettySpecies(B.species).toUpperCase(),
+  if(speciesPool().length<2||!(PENS[0].beast||fillPen(PENS[0]))||!(PENS[1].beast||fillPen(PENS[1]))){ note("No beasts in the holding pens tonight.",3); return; }
+  var wa=outOfPen(PENS[0],2.8), wb=outOfPen(PENS[1],2.8), A=wa.b, B=wb.b;
+  var P0=pitBout={a:A,b:B,kind:"wild",walk:[wa,wb],coming:true,done:false,over:0,held:0};
+  board("THE BEAST PIT",prettySpecies(A.id).toUpperCase()+"  vs  "+prettySpecies(B.id).toUpperCase(),
         "both @1.88");
-  note("PIT BOUT: "+prettySpecies(A.species)+" vs "+prettySpecies(B.species)+"!",4,{urgent:true});
+  note("PIT BOUT: "+prettySpecies(A.id)+" vs "+prettySpecies(B.id)+"!",4,{urgent:true});
   // THE BEASTS ARE HELD AT THEIR GATES WHILE THE SLIP IS IN YOUR HANDS. The
   // slip is a paper you hold now, not a card that stops the world: let loose
   // at once, the bout was often over (and the book shut) before you had marked
   // it, and a ticket handed in after the finish paid on the NEXT pair.
   var opened=openBetOverlay({
     title:"Beast Pit, place your money",
-    aLabel:prettySpecies(A.species), bLabel:prettySpecies(B.species),
+    aLabel:prettySpecies(A.id), bLabel:prettySpecies(B.id),
     aOdds:1.88, bOdds:1.88,
     onPlace:function(side,stake,odds){
       if(pitBout!==P0||P0.done){             // too late: the money goes back
@@ -2250,7 +2403,7 @@ function startWildPit(){
       }
       pitBet={side:side,stake:stake,odds:odds};
       note("Pit bet down: "+money(stake)+" on the "+
-        prettySpecies(side==="a"?A.species:B.species)+".",3);
+        prettySpecies(side==="a"?A.id:B.id)+".",3);
     },
     onDone:function(){ if(pitBout===P0)P0.held=0; }
   });
@@ -2260,39 +2413,36 @@ function startPetPit(){
   if(pitBout){ note("A pit bout is already running.",3); return; }
   var pet=findPet();
   if(!pet){ note("You have no tamed beast following you.",3); return; }
-  var pool=speciesPool();
-  if(!pool.length){ note("No wild challenger available.",3); return; }
-  var wild=spawnBeast(pool[(Math.random()*pool.length)|0],PX+PIT_FIGHT*0.6,PZ);
-  if(!wild){ note("No wild challenger available.",3); return; }
-  clearFloor(leftPit);
-  pet.group.position.set(PX-PIT_FIGHT*0.6,PITY,PZ);
-  // shadow actor: the bout never permanently harms your pet
-  var wrap={group:pet.group,pos:pet.group.position,hp:140,maxHp:140,dead:false,
-    species:pet.species||"beast",isPet:true};
-  pitBout={a:wrap,b:wild,kind:"pet",done:false,over:0};
-  board("THE BEAST PIT","YOUR "+prettySpecies(wrap.species).toUpperCase()+"  vs  "+prettySpecies(wild.species).toUpperCase(),
+  if(!(PENS[1].beast||fillPen(PENS[1]))){ note("No wild challenger available.",3); return; }
+  emptyPen(PENS[0]);                          // (shut, and the way in for yours)
+  // what the blows are counted on: the bout never permanently harms your pet
+  var h=pet.faceH==null?pet.heading||0:pet.faceH, sp=pet.species||{};
+  var wrap={group:pet.group,pos:pet.group.position,hp:140,maxHp:140,dead:false,species:sp,id:sp.id||"beast",isPet:true,pet:pet,heading:h,faceH:h,_baseScale:pet._baseScale,_sizeMul:pet._sizeMul,_sizeEff:pet._sizeEff};
+  pet._jawHeld=THEPIT;
+  var wild=PENS[1].beast;
+  pitBout={a:wrap,b:wild,kind:"pet",walk:[{b:wrap,pen:PENS[0],v:Math.max(3.4,(sp.spd||1.6)*1.8),way:petWay(pet)}],coming:true,done:false,over:0,held:0};
+  board("THE BEAST PIT","YOUR "+prettySpecies(wrap.id).toUpperCase()+"  vs  "+prettySpecies(wild.id).toUpperCase(),
         "purse "+money(600));
-  note("Your "+prettySpecies(wrap.species)+" steps into the pit! Purse "+money(600)+".",4,{urgent:true});
+  note("Your "+prettySpecies(wrap.id)+" steps into the pit! Purse "+money(600)+".",4,{urgent:true});
 }
 function finishPit(w,l){
   var P=pitBout; if(!P||P.done)return;
-  P.done=true; P.over=5;
-  l.dead=true; l.hp=0;
-  // Spawned loser dies the way every animal in the game now dies — through the
-  // shared death physics (quad ragdoll or rigid tumble), never a pose snap. The
-  // rotation.z snap is the model-local PITCH axis on these rigs: 1.35 rad was
-  // literally "sit with the head pointed at the sky". Degrade path keeps it.
-  if(!l.isPet&&l.group&&CBZ.wildlifeDeathPhysics)CBZ.wildlifeDeathPhysics(l,(w&&w.pos&&l.pos)?{x:l.pos.x-w.pos.x,y:0.1,z:l.pos.z-w.pos.z}:null,5.4,null);
-  else if(!l.isPet&&l.group)l.group.rotation.z=1.35; // degrade only
-  board("PIT WINNER",(w.isPet?"YOUR ":"")+prettySpecies(w.species).toUpperCase(),"IRONJAW ARENA");
-  note((w.isPet?"YOUR ":"")+prettySpecies(w.species).toUpperCase()+" WINS THE PIT!",4,{urgent:true});
+  P.done=true; P.over=3;
+  if(CBZ.creatureEndAttack){ CBZ.creatureEndAttack(w); CBZ.creatureEndAttack(l); }
+  l.hp=0; l.dead=!l.isPet;
+  w._prey=l._prey=null; w.state="idle";
+  // The one that lost dies the way every animal in the game now dies — through the
+  // shared death physics (quad ragdoll or rigid tumble), never a pose snap.
+  if(!l.isPet&&CBZ.wildlifeDeathPhysics)CBZ.wildlifeDeathPhysics(l,{x:l.pos.x-w.pos.x,y:0.1,z:l.pos.z-w.pos.z},5.4,null);
+  board("PIT WINNER",(w.isPet?"YOUR ":"")+prettySpecies(w.id).toUpperCase(),"IRONJAW ARENA");
+  note((w.isPet?"YOUR ":"")+prettySpecies(w.id).toUpperCase()+" WINS THE PIT!",4,{urgent:true});
   if(P.kind==="pet"){
     if(w.isPet){
       if(CBZ.city&&CBZ.city.addCash)CBZ.city.addCash(600);
       if(CBZ.city&&CBZ.city.addRespect)CBZ.city.addRespect(4);
       note("Pit purse +"+money(600)+".",4,{urgent:true});
     }else{
-      note("Your beast is dragged out of the pit. It'll recover.",4);
+      note("Your beast lost. It'll recover.",4);
     }
   }
   if(pitBet){
@@ -2303,30 +2453,55 @@ function finishPit(w,l){
     pitBet=null;
   }
 }
+// off the sand: the winner into its pen, yours out at the back of the other, and the dead one stays
+function offSand(P){
+  P.home=true; P.walk=[];
+  [P.a,P.b].forEach(function(b,i){
+    var pen=PENS[i];
+    if(b.isPet)P.walk.push({b:b,pen:pen,v:3,way:[polar(pen.a,5),polar(pen.a,11.7),polar(pen.a,18)]});
+    else if(!b.dead)P.walk.push({b:b,pen:pen,v:2.4,way:[polar(pen.a,5),polar(pen.a,11.9)]});
+    else if(CBZ.unseen){ var J=CBZ.unseen(b.group,function(){ b.group.parent&&b.group.parent.remove(b.group); }); if(!J.done)lain.push(b); while(lain.length>3){ b=lain.shift(); b.group.parent&&b.group.parent.remove(b.group); } }
+    else arenaRoot.remove(b.group);
+  });
+}
+var lain=[];
 function endPit(){
   var P=pitBout; if(!P)return;
-  if(P.a&&!P.a.isPet)leaveFloor(leftPit,P.a);
-  if(P.b&&!P.b.isPet)leaveFloor(leftPit,P.b);
-  if(P.a&&P.a.isPet)P.a.group.rotation.z=0;
+  [P.a,P.b].forEach(function(b){
+    if(b.isPet){ b.pet._jawHeld=null; b.pet._atkAnim=-1; }
+    else if(!b.dead){ var at=polar(b.pen.a,11.7); b.hp=b.maxHp; b.pos.set(at[0],PY,at[1]); b.heading=b.faceH=b.pen.a+Math.PI; CBZ.faceAnimalHeading(b,b.heading); b.pen.beast=b; b.group.visible=false; if(Math.random()<0.5)emptyPen(b.pen); }      // (behind a shut gate)
+  });
   pitBout=null; pitBet=null;
   if(!pfight&&!RING.event)board("IRONJAW ARENA","FIGHT NIGHT","BOXING / MMA / BEAST PIT");
 }
+function bite(at){ return function(dmg){ at.hp-=dmg; if(CBZ.creatureFlinch)CBZ.creatureFlinch(at); }; }
+function eye(b,o,dt){ var e=wrapA(Math.atan2(o.pos.z-b.pos.z,o.pos.x-b.pos.x)-b.heading); b.heading+=Math.max(-1.6*dt,Math.min(1.6*dt,e)); b.faceH=b.heading; CBZ.faceAnimalHeading(b,b.heading); }
 function tickPit(dt){
   var P=pitBout; if(!P)return;
-  if(P.over>0){ P.over-=dt; if(P.over<=0)endPit(); return; }
-  if(P.held>0){ P.held-=dt; return; }       // at their gates until your slip is in (or torn up)
-  var A=P.a,B=P.b;
-  if(typeof CBZ.creatureFight==="function"&&!A.dead&&!B.dead){
-    try{
-      CBZ.creatureFight(A,B,dt,{reach:2.4,speed:2.6,onHit:function(){},onDown:function(){}});
-      CBZ.creatureFight(B,A,dt,{reach:2.4,speed:2.6,onHit:function(){},onDown:function(){}});
-    }catch(e){}
-  }
-  clampPitXZ(A.pos); clampPitXZ(B.pos);
-  if(!P.done){
+  var A=P.a,B=P.b, i, all=true;
+  if(!P.home&&P.over>0){ if((P.over-=dt)<=0)offSand(P); }
+  else if(P.coming||P.home){
+    for(i=0;i<P.walk.length;i++)if(!pace(P.walk[i],dt))all=false;
+    // the wild one is let out when yours is in the pen
+    if(P.kind==="pet"&&P.coming&&P.walk.length<2){ all=false; if(pitR(A)<13&&P.walk[0].way.length<4)P.walk.push(outOfPen(PENS[1],2.8)); }
+    if(all&&P.home&&shutPen(PENS[0])&&shutPen(PENS[1])){ endPit(); return; }
+    if(all&&P.coming){ P.coming=false; A._prey=B; B._prey=A; A.state=B.state="charge"; }
+  }else if(P.held>0){ P.held-=dt; eye(A,B,dt); eye(B,A,dt); }                // on the sand, each before its gate, until your slip is in (or torn up)
+  else if(!P.done){
+    if(typeof CBZ.creatureFight==="function"){
+      // (even money: they bite alike)
+      try{
+        CBZ.creatureFight(A,B,dt,{reach:2.4,speed:2.6,dmg:13,seize:false,onHit:bite(B)});
+        CBZ.creatureFight(B,A,dt,{reach:2.4,speed:2.6,dmg:13,seize:false,onHit:bite(A)});
+      }catch(e){}
+    }
+    clampPitXZ(A.pos); clampPitXZ(B.pos);
+    A.faceH=A.heading; B.faceH=B.heading;
     if(A.hp<=0||A.dead)finishPit(B,A);
     else if(B.hp<=0||B.dead)finishPit(A,B);
   }
+  if(A.isPet){ var pet=A.pet; pet.heading=pet.faceH=A.heading; pet._atkAnim=A._atkAnim; pet._atkStyle=A._atkStyle; pet.state="wander"; A._jawL=pet._jawL; A._jawGripL=pet._jawGripL; }
+  gait(A,dt); gait(B,dt);
 }
 
 // ============================================================ ON-MAP PROMPTS
@@ -2656,7 +2831,7 @@ CBZ.onUpdate(40,function(dt){
   // crowd by distance, and repaint the jumbotron when the card changed.
   if(venue&&venue.tick)venue.tick(Math.hypot(pp.x-CX,pp.z-CZ),dt);
   tickPanic(dt,pp);
-  if(leftCage.length||leftPit.length)tickLeft(dt);
+  if(CFG.ARENA_FIGHTS){ tickMen(dt,dist); tickPens(dt,dist); }
   // player cage bout: only exists after [I] at the cage
   if(pfight)tickCage(dt,pp);
   // pit bout: only exists after [J]/[I] at the pit; frozen if you wander far

@@ -322,10 +322,6 @@
     if (peds) for (let i = 0; i < peds.length; i++) { const p = peds[i]; if (p && !p.dead && !p.inCar) out.push(p); }
     if (meds) for (let i = 0; i < meds.length; i++) { const m = meds[i]; if (m && !m.dead && !m.inCar) out.push(m); }
     if (army) for (let i = 0; i < army.length; i++) { const s = army[i]; if (s && !s.dead && !s.inVeh && s.char) out.push(s); }
-    // bodies another system scores itself (the arena cage opponent): a landed
-    // blow is handed to its meleeHit(res, dmg) instead of the street's paths
-    const ex = CBZ.cityMeleeTargets;
-    if (ex) for (let i = 0; i < ex.length; i++) { const a = ex[i]; if (a && !a.dead) out.push(a); }
     return out;
   }
   // square up to where you are looking (the rig faces +Z at yaw 0; the camera
