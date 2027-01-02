@@ -429,7 +429,7 @@
     if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
     X._cbzPkPos = P;
     // (it is only read when the lens has turned: between times it is held packed, core/heldpack.js, by the same door)
-    if (CBZ.arrayDoor && CBZ.held && !X._cbzPkIndex) { X._cbzZ = null; X._cbzHeld = true; Object.defineProperty(X, "_cbzPkArr", CBZ.arrayDoor); }
+    if (CBZ.arrayDoor && CBZ.held && !X._cbzPkIndex) { X._cbzHeld = true; Object.defineProperty(X, "_cbzPkArr", CBZ.arrayDoor); }
     X._cbzPkArr = arr;
     if (!X._cbzPkIndex) { X._cbzPkIndex = true; Object.defineProperty(X, "array", INDEX); }
   }

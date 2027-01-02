@@ -6,8 +6,9 @@
    20 Dec 2026): walls and rooms that had never been drawn, and second copies of what
    the card already had, kept in case a ray or a collapse asked for them. They are
    boxes, mostly: the same twenty-four corners, normals and colours over and over.
-   Packed they take a tenth to a quarter of the room, and they open faster than the
-   card takes them (hundreds of MB a second).
+   Packed they take a seventh of the room, and they open faster than the
+   card takes them (hundreds of MB a second). The packed ones lie one behind the other in a
+   few large shelves (WHERE THE PACKED BYTES LIE, below), and who is packed is a number.
 
    So an array nobody has read for a while is packed, and whoever reads `.array` gets
    it back, whole, there and then: a ray, a cut, a collapse, three's own upload. No
@@ -36,84 +37,171 @@
   const CFG = CBZ.CONFIG = CBZ.CONFIG || {};
   if (CFG.HELD_PACKED == null) CFG.HELD_PACKED = true;
   const MIN = 2048;                    // bytes: under this the paper weighs more than the present
-  const CHUNK = 32768;                 // bytes packed in one go
+  const CHUNK = 32768;                 // bytes packed in one go, at most: always whole corners (the packer's `chunk`)
   const REST = 600;                    // frames unread before an unseen array is packed
   const STATIC = 35044;
   const S = { packed: 0, opened: 0, openMs: 0, packMs: 0, inHand: 0, readied: 0 };
 
-  /* ---- the packing: bytes seen before are named by how far back they stand --- */
+  /* ---- the packing ---------------------------------------------------------------
+     Two steps. First a shape's numbers are written down by what comes back: of a box's twenty-four corners every x is one of
+     two, and a street is the same few corners over and over. So each corner says how many corners back the same one stood, or
+     each of its numbers does, and only what is new is a number (CORNERS, below). Then bytes seen before are named by how far
+     back they stand, as LZ4 does it, and that is quick to open. Other ways to write the numbers down (as they are, as
+     differences, byte by byte) are tried beside it, and each piece takes the one that came out smallest. Not a bit is lost. */
   // (closed in itself, not a name from outside: its own text is what the worker below runs)
   function packer(CHUNK) {
-    const HB = 13, HT = new Int32Array(1 << HB);
-    const OUT = new Uint8Array(CHUNK * 2), ALT = new Uint8Array(CHUNK * 2), lanes = new Uint8Array(CHUNK);
-    function pack(s, o) {
-      const n = s.length, end = n - 5;
-      let i = 0, a = 0, w = 1, miss = 0;
-      HT.fill(-1);
-      const rest = function (r) { while (r >= 255) { o[w++] = 255; r -= 255; } o[w++] = r; };
+    const HB = 13, HT = new Int32Array(1 << HB), MOST = CHUNK * 3, CORNERS = 65;
+    const OUT = new Uint8Array(MOST + 1024), ALT = new Uint8Array(MOST + 1024), lanes = new Uint8Array(MOST);
+    const P = { out: OUT };              // (out: where `piece` left it)
+    let wr = 0;
+    function rest(o, r) { while (r >= 255) { o[wr++] = 255; r -= 255; } o[wr++] = r; }
+    // a run of bytes as they are (s[a .. a + L]), then M more that stood d back. M 0: the last
+    function token(s, o, a, L, M, d) {
+      const m = M ? M - 4 : 0;
+      o[wr++] = (L < 15 ? L : 15) << 4 | (m < 15 ? m : 15);
+      if (L >= 15) rest(o, L - 15);
+      if (L > 48) { o.set(s.subarray(a, a + L), wr); wr += L; } else for (let k = 0; k < L; k++) o[wr++] = s[a + k];
+      if (!M) return;
+      o[wr++] = d & 255; o[wr++] = d >> 8;
+      if (m >= 15) rest(o, m - 15);
+    }
+    // s[0 .. n] into o from w on: where it ends
+    function pack(s, n, o, w) {
+      const end = n - 5; let i = 0, a = 0, miss = 0;
+      wr = w; HT.fill(-1);
       while (i < end) {
         const v = s[i] | s[i + 1] << 8 | s[i + 2] << 16 | s[i + 3] << 24, h = Math.imul(v, 0x9E3779B1) >>> (32 - HB), c = HT[h];
         HT[h] = i;
-        if (c >= 0 && s[c] === s[i] && s[c + 1] === s[i + 1] && s[c + 2] === s[i + 2] && s[c + 3] === s[i + 3]) {
+        if (c >= 0 && i - c < 65536 && s[c] === s[i] && s[c + 1] === s[i + 1] && s[c + 2] === s[i + 2] && s[c + 3] === s[i + 3]) {
           let l = 4; while (i + l < n && s[c + l] === s[i + l]) l++;
-          const L = i - a, M = l - 4, d = i - c;
-          o[w++] = (L < 15 ? L : 15) << 4 | (M < 15 ? M : 15);
-          if (L >= 15) rest(L - 15);
-          for (let k = 0; k < L; k++) o[w++] = s[a + k];
-          o[w++] = d & 255; o[w++] = d >> 8;
-          if (M >= 15) rest(M - 15);
+          token(s, o, a, i - a, l, i - c);
           i += l; a = i; miss = 0;
         } else i += 1 + (miss++ >> 5);
       }
-      const L = n - a;
-      o[w++] = (L < 15 ? L : 15) << 4; if (L >= 15) rest(L - 15);
-      for (let k = 0; k < L; k++) o[w++] = s[a + k];
-      return w;
+      token(s, o, a, n - a, 0, 0);
+      return wr;
     }
-    // the same corner of the box before it: what stays the same is a row of noughts, whole numbers so that not a bit is lost
+    /* THE SAME, WITH TIME TO LOOK (the other thread has it): every place is asked for the longest match of the last twelve like
+       it, and then, from the end backwards, what the cheapest way through is. A tenth smaller, and it opens as fast. */
+    let D = null;
+    function packWell(s, n, o, w) {
+      if (!D) D = { chain: new Int32Array(MOST), len: new Int32Array(MOST + 1), off: new Int32Array(MOST + 1), cost: new Int32Array(MOST + 2), take: new Int32Array(MOST + 1) };
+      const chain = D.chain, len = D.len, off = D.off, cost = D.cost, take = D.take, end = n - 5;
+      HT.fill(-1);
+      for (let i = 0; i < n; i++) {
+        len[i] = 0; if (i >= end) continue;
+        const v = s[i] | s[i + 1] << 8 | s[i + 2] << 16 | s[i + 3] << 24, h = Math.imul(v, 0x9E3779B1) >>> (32 - HB);
+        let c = HT[h], l = 0, d = 0;
+        chain[i] = c; HT[h] = i;
+        if (i && len[i - 1] > 64) { len[i] = len[i - 1] - 1; off[i] = off[i - 1]; continue; }      // (inside a long run: nothing better to find)
+        for (let t = 12; c >= 0 && t > 0 && i - c < 65536; t--, c = chain[c]) {
+          if (s[c + l] !== s[i + l]) continue;
+          let k = 0; while (i + k < n && s[c + k] === s[i + k]) k++;
+          if (k > l) { l = k; d = i - c; if (i + l >= n) break; }
+        }
+        if (l >= 4) { len[i] = l; off[i] = d; }
+      }
+      cost[n] = 0;
+      for (let i = n - 1; i >= 0; i--) {
+        let m = cost[i + 1] + 1, k = 1; const l = len[i];
+        for (let q = l, t = 6; q >= 4 && t > 0; q--, t--) { const c = cost[i + q] + 3 + (q >= 19 ? 1 + ((q - 19) / 255 | 0) : 0); if (c < m) { m = c; k = q; } }
+        cost[i] = m; take[i] = k;
+      }
+      wr = w; let a = 0;
+      for (let i = 0; i < n;) { const k = take[i]; if (k > 1) { token(s, o, a, i - a, k, off[i]); i += k; a = i; } else i++; }
+      token(s, o, a, n - a, 0, 0);
+      return wr;
+    }
+    // the numbers of a as whole ones, so that not a bit is lost
     function words(a) { const b = a.BYTES_PER_ELEMENT; return b === 4 ? new Int32Array(a.buffer, a.byteOffset, a.length) : b === 2 ? new Int16Array(a.buffer, a.byteOffset, a.length) : null; }
     const T4 = new Int32Array(CHUNK / 4), T2 = new Int16Array(CHUNK / 2);
     T4[0] = 1;
     const littleEndian = new Uint8Array(T4.buffer)[0] === 1;
-    // (Safari counts an array that made its own room twice: when it is made, and again when somebody asks for its .buffer or hands
-    // it to the card. One made over a buffer is counted once)
-    const cut = (a, n) => { const d = new Uint8Array(new ArrayBuffer(n)); d.set(a.subarray(0, n)); return d; };
-    // the piece of src that begins at byte o (st: how many numbers a corner has)
-    function piece(src, st, o) {
-      const n = Math.min(CHUNK, src.byteLength - o);
-      const b = src.BYTES_PER_ELEMENT, bytes = new Uint8Array(src.buffer, src.byteOffset + o, n);
-      // Triangle lists repeat entire XYZ corners in different orders. A
-      // difference from the preceding vertex hides those exact matches.
-      // Store mode 1 for direct bytes, 0 for the original predictor and
-      // 2..64 for byte lanes. Each chunk chooses independently.
-      const xyz = b === 4 && st === 3;
-      const W = xyz ? null : words(src);
-      let end;
-      if (W && st) {
-        const T = b === 4 ? T4 : T2, i0 = o / b, m = n / b;
-        for (let i = 0; i < m; i++) { const k = i0 + i; T[i] = k >= st ? W[k] - W[k - st] : W[k]; }
-        end = pack(new Uint8Array(T.buffer, 0, n), OUT);
-      } else end = pack(bytes, OUT);
-      // Smooth curved surfaces are poor delta streams. Group like bytes of
-      // each vertex instead (e.g. the high byte of every x). Preserve all
-      // bits, including sign-of-zero, and keep the smaller encoding.
-      const stride = b * st;
-      if (end > n * (xyz ? 0.30 : 0.50) && stride > 1 && stride <= 64 && n >= 768) {
-        let pos = 0;
-        for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) lanes[pos++] = bytes[k];
-        const alt = pack(lanes.subarray(0, n), ALT);
-        if (alt < end) { ALT[0] = stride; return cut(ALT, alt); }
+    // how many bytes go in one piece: whole corners
+    const chunk = (b, st) => { const s = b * st; return s > 1 && s <= 256 ? CHUNK - CHUNK % s : CHUNK; };
+    /* CORNERS. st numbers each, m numbers from NUM[w] on, into t: for every corner a byte, how many corners back the very same one
+       stood, 0 if there is none within 254; then, one number of the corner after the other, the same for each such 0; and then
+       what is still new, each as the difference to the new one before it: the lowest bytes of all, the next ones of all, ...
+       (Always from and into whole numbers of four bytes: a loop that is fed now this kind of array and now that runs at half
+       the speed in Safari's engine.) -> bytes of t */
+    const NUM = new Int32Array(CHUNK), LIT = new Int32Array(CHUNK), LAST = new Int32Array(4096), SET = new Int32Array(4096);
+    function corners(W, m, st, b, t) {
+      const n = m / st | 0; let e = n, x = 0;
+      SET.fill(-1);
+      for (let i = 0, o = 0; i < n; i++, o += st) {
+        let h = 0; for (let q = 0; q < st; q++) h = Math.imul(h ^ W[o + q], 0x9E3779B1) ^ h >>> 15;
+        h = (h ^ h >>> 13) & 4095; const j = SET[h]; SET[h] = i; t[i] = 0;
+        if (j < 0 || i - j > 254) continue;
+        const p = j * st; let q = 0; while (q < st && W[p + q] === W[o + q]) q++;
+        if (q === st) t[i] = i - j;
       }
-      OUT[0] = xyz ? 1 : 0;
-      return cut(OUT, end);
+      let was = 0;
+      for (let q = 0; q < st; q++) {
+        LAST.fill(-1);
+        for (let i = 0, o = q; i < n; i++, o += st) {
+          const v = W[o], h = Math.imul(v, 0x9E3779B1) >>> 20, j = LAST[h];
+          LAST[h] = i;
+          if (t[i]) continue;
+          const k = j >= 0 && i - j < 255 && W[j * st + q] === v ? i - j : 0;
+          t[e++] = k; if (!k) { LIT[x++] = v - was; was = v; }
+        }
+      }
+      for (let o = n * st; o < m; o++) { LIT[x++] = W[o] - was; was = W[o]; }
+      for (let k = 0; k < b; k++) for (let i = 0; i < x; i++) t[e++] = LIT[i] >>> 8 * k;
+      return e;
     }
-    function unpack(z, d, w, n) {          // z into d[w .. w + n]
-      const stop = w + n; let i = 1;
+    function uncorners(t, end, W, w, m, st, b) {
+      const n = m / st | 0; let z = 0;
+      for (let i = 0; i < n; i++) if (t[i] === 0) z++;
+      let c = n, x = n + z * st, was = 0; const X = (end - x) / b, x1 = x + X, x2 = x1 + X, x3 = x2 + X;
+      if (b === 4) for (let i = 0; i < X; i++) LIT[i] = was = was + (t[x + i] | t[x1 + i] << 8 | t[x2 + i] << 16 | t[x3 + i] << 24) | 0;
+      else if (b === 2) for (let i = 0; i < X; i++) LIT[i] = was = was + (t[x + i] | t[x1 + i] << 8) | 0;
+      else for (let i = 0; i < X; i++) LIT[i] = was = was + t[x + i] | 0;
+      x = 0;
+      for (let q = 0; q < st; q++) for (let i = 0, o = w + q; i < n; i++, o += st) {
+        let k = t[i]; if (k === 0) k = t[c++];
+        W[o] = k === 0 ? LIT[x++] : W[o - k * st];
+      }
+      for (let o = w + n * st; o < w + m; o++) W[o] = LIT[x++];
+    }
+    /* The piece of src that begins at byte o (st: how many numbers a corner has), packed, in P.out: how long it is. well: take the
+       time. Its first byte says how it was written down: 0 as differences to the corner before, 1 as it is, 2 to 64 byte by
+       byte (every so many-th), 65 as CORNERS, the length of that in three bytes behind it. */
+    function piece(src, st, o, well) {
+      const b = src.BYTES_PER_ELEMENT, all = chunk(b, st), n = Math.min(all, src.byteLength - o), s = b * st;
+      const bytes = new Uint8Array(src.buffer, src.byteOffset + o, n), W = words(src), w0 = W ? o / b : 0, m = n / b;
+      const can = b <= 4 && s > 1 && s <= 64 && n >= 256, V = W || bytes;
+      let A = OUT, B = ALT, end = 0, way = -1, tn = 0;
+      const go = (s, n, mode, w) => { const e = pack(s, n, way < 0 ? A : B, w); if (way >= 0) { if (e >= end) return; const q = A; A = B; B = q; } end = e; way = mode; };
+      if (can) { for (let i = 0; i < m; i++) NUM[i] = V[w0 + i]; tn = corners(NUM, m, st, b, lanes); go(lanes, tn, CORNERS, 4); }
+      if (!can || well) {
+        // Triangle lists repeat entire XYZ corners in different orders. A difference from the preceding vertex hides those exact matches.
+        if (W && st && !(b === 4 && st === 3)) {
+          const T = b === 4 ? T4 : T2;
+          for (let i = 0; i < m; i++) { const k = w0 + i; T[i] = k >= st ? W[k] - W[k - st] : W[k]; }
+          go(new Uint8Array(T.buffer, 0, n), n, 0, 1);
+        } else go(bytes, n, 1, 1);
+        // Smooth curved surfaces are poor delta streams. Group like bytes of each vertex instead (e.g. the high byte of every x).
+        if (can && end > n * 0.50) { planes(bytes, n, s, lanes); go(lanes, n, s, 1); }
+      }
+      if (well) {                        // (the one that came out smallest, once more and with time)
+        if (way === CORNERS) { corners(NUM, m, st, b, lanes); end = packWell(lanes, tn, A, 4); }
+        else if (way > 1) { planes(bytes, n, s, lanes); end = packWell(lanes, n, A, 1); }
+        else end = packWell(way ? bytes : new Uint8Array((b === 4 ? T4 : T2).buffer, 0, n), n, A, 1);
+      }
+      A[0] = way; if (way === CORNERS) { A[1] = tn; A[2] = tn >> 8; A[3] = tn >> 16; }
+      P.out = A;
+      return end;
+    }
+    function planes(bytes, n, stride, t) { let p = 0; for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) t[p++] = bytes[k]; }
+    // a mark for n bytes: the same bytes have the same
+    function mark(d, o, n) { let h = n | 0; for (let i = 0; i < n; i++) h = Math.imul(h ^ d[o + i], 16777619); return h ^ h >>> 15; }
+    function unpack(z, i, d, w, n) {       // z from i on into d[w .. w + n]
+      const stop = w + n;
       for (;;) {
         const t = z[i++]; let L = t >> 4, b;
         if (L === 15) do { b = z[i++]; L += b; } while (b === 255);
-        if (L > 32 && z.length > 4096) { d.set(z.subarray(i, i + L), w);   // (a small piece is never asked for a view of itself: own, below)
-         w += L; i += L; } else for (let k = 0; k < L; k++) d[w++] = z[i++];
+        if (L > 32) { d.set(z.subarray(i, i + L), w); w += L; i += L; } else for (let k = 0; k < L; k++) d[w++] = z[i++];
         if (w >= stop) return;
         const D = z[i] | z[i + 1] << 8; i += 2;
         let M = t & 15; if (M === 15) do { b = z[i++]; M += b; } while (b === 255);
@@ -130,14 +218,19 @@
         } else for (let k = 0; k < M; k++) d[w++] = d[c++];
       }
     }
-    // the whole of it: B bytes, numbers of b bytes, st of them a corner
-    function whole(p, B, b, st, scratch) {
-      const d = scratch || new Uint8Array(new ArrayBuffer(B));
+    // the whole of it: B bytes, numbers of b bytes, st of them a corner. Piece i begins at zs[i][os[i]]. They come to lie in scratch, from its beginning
+    function whole(zs, os, B, b, st, scratch) {
+      const d = scratch || new Uint8Array(new ArrayBuffer(B)), size = chunk(b, st);
       const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null;
-      for (let i = 0, w = 0; w < B; i++, w += CHUNK) {
-        const stride = p[i][0], n = Math.min(CHUNK, B - w);
-        if (stride > 1) {
-          unpack(p[i], lanes, 0, n);
+      for (let i = 0, w = 0; w < B; i++, w += size) {
+        const z = zs[i], o = os[i], stride = z[o], n = Math.min(size, B - w);
+        if (stride === CORNERS) {
+          const end = z[o + 1] | z[o + 2] << 8 | z[o + 3] << 16, m = n / b;
+          unpack(z, o + 4, lanes, 0, end);
+          if (b === 4) uncorners(lanes, end, W, w / 4, m, st, 4);
+          else { uncorners(lanes, end, NUM, 0, m, st, b); (W || d).set(m < NUM.length ? NUM.subarray(0, m) : NUM, w / b); }
+        } else if (stride > 1) {
+          unpack(z, o + 1, lanes, 0, n);
           let pos = 0;
           if (littleEndian && b === 4 && stride % 4 === 0) {
             // A component's four byte lanes have equal length, including
@@ -154,27 +247,160 @@
             }
           } else for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) d[w + k] = lanes[pos++];
         } else {
-          unpack(p[i], d, w, n);
+          unpack(z, o + 1, d, w, n);
           // The predictor can reference a vertex in the previous chunk.
           if (!stride && W && st) for (let k = Math.max(st, w / b), end = (w + n) / b; k < end; k++) W[k] += W[k - st];
         }
       }
       return d.buffer;
     }
-    return { piece: piece, words: words, whole: whole };
+    P.piece = piece; P.whole = whole; P.mark = mark; P.chunk = chunk;
+    return P;
   }
-  const PACKER = packer(CHUNK);
-  /* A SMALL PIECE HAS NO BUFFER OBJECT. Made over an ArrayBuffer of its own it is three things (view, buffer, the
-     buffer's room) where new Uint8Array(piece) is one and its bytes, for as long as nobody asks it for .buffer or a
-     subarray. Nobody here does (unpack copies it byte by byte, and what goes to the other thread is a copy, askOpen). */
-  const own = (p) => p.length <= 4096 ? new Uint8Array(p) : p;
-  const lent = (p) => p.length <= 4096 ? p.slice() : p;
+  /* ---- WHERE THE PACKED BYTES LIE ----------------------------------------------
+     Each packed piece had a buffer of its own. In Safari's allocator that took the next of its few sizes (12 KB stood in
+     16), kept a whole page of 16 KB standing for as long as anything lived in it, and came with a view, a buffer, two weak
+     marks and a record, four hundred bytes of them (1 Jan 2027: 20,000 pieces, 83 MB of them, 115 MB with all that). Now
+     they lie one behind the other in a few shelves of half a megabyte, and a piece is a number: where it lies, how long it
+     is, how many wear it, in plain columns. A piece never changes, so the same bytes lie here once, whoever brings them.
+     What is let go of leaves a gap; when the gaps come to a shelf's worth, the emptiest shelf is read through, what still
+     lives moves to another, and the shelf goes back to the system, whole (as RAMCloud and log-structured file systems clean
+     their segments). So only a number may be kept, never a view of the bytes: they move. Two shelves stand open, one for what
+     comes and one for what has been moved once: what has lived long lives on, and is not moved again and again.
+     Before each piece stand its number (4 bytes) and its length (2): that is how a shelf is read through. */
+  function shelves(SEG) {
+    const HEAD = 6, BITS = 31 - Math.clz32(SEG);
+    let cap = 0, at, len, uses, sum, next, heads = new Int32Array(8192);      // (at: shelf * SEG + place; sum: its mark; next: the next of the same row, or the next number that is free)
+    const segs = [], open = [-1, -1];                                          // (segs: { b, top, live }, or null)
+    const s = { pieces: 0, live: 0, dead: 0, shared: 0, moved: 0, cleaned: 0 };
+    let top = 1, free = 0, sweeping = -1, hand = 0;
+    function grow() {
+      const n = cap ? cap * 2 : 4096, w = (a) => { const b = new Int32Array(n); if (a) b.set(a); return b; };
+      at = w(at); len = w(len); uses = w(uses); sum = w(sum); next = w(next); cap = n;
+      if (n > heads.length) {
+        heads = new Int32Array(n);
+        for (let i = 1; i < top; i++) if (uses[i] > 0) { const r = sum[i] & (n - 1); next[i] = heads[r]; heads[r] = i; }
+      }
+    }
+    function room(n, k) {                // k: 0 for what comes, 1 for what is moved. The shelf it goes to
+      let i = open[k];
+      if (i < 0 || segs[i].top + HEAD + n > SEG) {
+        const was = i; i = segs.indexOf(null); if (i < 0) i = segs.length;
+        segs[i] = { b: new Uint8Array(new ArrayBuffer(SEG)), top: 0, live: 0 }; open[k] = i;
+        if (was >= 0 && !segs[was].live) away(was);
+      }
+      return i;
+    }
+    function lay(id, n, i) {             // its head; where its bytes go
+      const g = segs[i], b = g.b, w = g.top + HEAD;
+      b[w - 6] = id; b[w - 5] = id >> 8; b[w - 4] = id >> 16; b[w - 3] = id >> 24; b[w - 2] = n; b[w - 1] = n >> 8;
+      g.top = w + n; g.live += HEAD + n; at[id] = (i << BITS) + w; return w;
+    }
+    // the piece d[o .. o + n], h its mark (the packer's `mark`): its number. The same bytes get the same one
+    function put(d, o, n, h) {
+      for (let i = heads[h & (heads.length - 1)]; i; i = next[i]) {
+        if (sum[i] !== h || len[i] !== n) continue;
+        const b = segs[at[i] >> BITS].b, a = at[i] & (SEG - 1); let k = 0;
+        while (k < n && b[a + k] === d[o + k]) k++;
+        if (k === n) { uses[i]++; s.shared += n; return i; }
+      }
+      let id = free; if (id) free = next[id]; else { if (top >= cap) grow(); id = top++; }
+      const i = room(n, 0), w = lay(id, n, i), b = segs[i].b;
+      if (n < 64) for (let k = 0; k < n; k++) b[w + k] = d[o + k]; else b.set(d.subarray(o, o + n), w);
+      const r = h & (heads.length - 1); len[id] = n; sum[id] = h; uses[id] = 1; next[id] = heads[r]; heads[r] = id;
+      s.pieces++; s.live += n; return id;
+    }
+    function drop(id) {
+      if (--uses[id] > 0) return;
+      const r = sum[id] & (heads.length - 1);
+      if (heads[r] === id) heads[r] = next[id]; else { let i = heads[r]; while (next[i] !== id) i = next[i]; next[i] = next[id]; }
+      const i = at[id] >> BITS, g = segs[i], n = len[id];
+      g.live -= HEAD + n; s.dead += HEAD + n; s.pieces--; s.live -= n;
+      at[id] = -1; next[id] = free; free = id;
+      if (!g.live && i !== open[0] && i !== open[1]) away(i);
+    }
+    function away(i) {                   // an empty shelf goes back at once, not when the collector comes round
+      const g = segs[i], B = g.b.buffer; s.dead -= g.top; segs[i] = null; s.cleaned++;
+      if (sweeping === i) sweeping = -1;
+      giveBack(B);
+    }
+    // moves up to `most` bytes of the emptiest shelf together. false: there is nothing worth moving
+    function tidy(most) {
+      if (sweeping < 0) {
+        if (s.dead < Math.max(SEG, s.live >> 5)) return false;
+        let low = 0.97; for (let i = 0; i < segs.length; i++) { const g = segs[i]; if (g && i !== open[0] && i !== open[1] && g.live < low * SEG) { low = g.live / SEG; sweeping = i; } }
+        if (sweeping < 0) return false;
+        hand = 0;
+      }
+      const from = sweeping, g = segs[from], b = g.b;
+      while (hand < g.top && most > 0) {
+        const id = b[hand] | b[hand + 1] << 8 | b[hand + 2] << 16 | b[hand + 3] << 24, n = b[hand + 4] | b[hand + 5] << 8, w = hand + HEAD;
+        hand = w + n; most -= 64;
+        if (at[id] !== (from << BITS) + w) continue;                            // (it is gone, or lies elsewhere)
+        const i = room(n, 1), to = lay(id, n, i); segs[i].b.set(b.subarray(w, w + n), to);
+        g.live -= HEAD + n; s.dead += HEAD + n; s.moved += n; most -= n;
+      }
+      if (hand >= g.top) away(from);
+      return true;
+    }
+    // where piece id lies, until the next put or tidy: bytes(id)[place(id) ...], size(id) of them
+    return { stats: s, put: put, drop: drop, tidy: tidy, keep: (id) => { uses[id]++; }, bytes: (id) => segs[at[id] >> BITS].b, place: (id) => at[id] & (SEG - 1), size: (id) => len[id],
+      held: () => { let n = heads.byteLength + cap * 20; for (const g of segs) if (g) n += SEG; return n; },
+      each: (f) => { for (let i = 1; i < top; i++) if (uses[i] > 0 && at[i] >= 0) f(i, uses[i]); } };
+  }
+  // a buffer nobody else knows goes back to the system at once. Left to the collector a few large ones stand there for seconds, and the small ones made meanwhile lie down between them
+  const giveBack = (b) => { if (b && b.transfer) b.transfer(0); };
+  const PACKER = packer(CHUNK), shelf = shelves(524288);
+
+  /* ---- WHO LIES PACKED, in columns ----------------------------------------------
+     `h` holds an array. The first time he is packed he gets a line in these columns, for as long as he lives: h._cbzWas is
+     its number, and h._cbzZ is the same number while he is packed, else nought (everybody outside only asks whether there is
+     one). When he is collected his line and his pieces are let go of (LINES). His array may still be in somebody's hand when it
+     is packed: that is what the weak reference is for, and it goes as soon as it points at nothing. */
+  const KINDS = [Float32Array, Uint16Array, Uint32Array, Int16Array, Uint8Array, Int8Array, Uint8ClampedArray, Int32Array, Float64Array]; if (typeof Float16Array === "function") KINDS.push(Float16Array);
+  const PACKED = 1, OPENED = 2;          // (zState. OPENED: in this frame; if nobody but the card came for it, it is packed as it was: asItWas)
+  let zN, zKind, zAt, zOff, zVer, zGen, zState, zHasty, zAsked, zCap = 0, zTop = 1, zFree = 0, rawB = 0, packedN = 0;
+  // (zN how many numbers, or the next free line; zKind: read as | packed as << 4 | numbers a corner << 8; zGen: counts who has lain here, for whoever comes back late)
+  const zP = [0], zR = [null];           // its pieces: one number or a list of them; the array, weakly
+  function ruled(n) {
+    const w = (T, a) => { const b = new T(n); if (a) { b.set(a); giveBack(a.buffer); } return b; };
+    zN = w(Int32Array, zN); zKind = w(Int32Array, zKind); zAt = w(Int32Array, zAt); zOff = w(Int32Array, zOff); zVer = w(Int32Array, zVer); zGen = w(Int32Array, zGen);
+    zState = w(Uint8Array, zState); zHasty = w(Uint8Array, zHasty); zAsked = w(Uint8Array, zAsked); zCap = n;
+  }
+  ruled(4096);
+  function line(h) {
+    let s = h._cbzWas; if (s) return s;
+    if (zFree) { s = zFree; zFree = zN[s]; }
+    else {
+      if (zTop >= zCap) ruled(zCap * 2);
+      s = zTop++; zP[s] = 0; zR[s] = null;
+    }
+    h._cbzWas = s; LINES.register(h, s); return s;
+  }
+  const LINES = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (s) { empty(s); zN[s] = zFree; zFree = s; }) : null;
+  const readKind = (s) => KINDS[zKind[s] & 15], kindOf = (s) => KINDS[zKind[s] >> 4 & 15], readBytes = (s) => zN[s] * readKind(s).BYTES_PER_ELEMENT, bytesIn = (s) => zN[s] * kindOf(s).BYTES_PER_ELEMENT;
+  function dropPieces(p) { if (typeof p === "number") { if (p) shelf.drop(p); } else for (let i = 0; i < p.length; i++) shelf.drop(p[i]); }
+  function empty(s) {
+    if (!s || !zState[s]) return;
+    if (zState[s] === PACKED) { rawB -= readBytes(s); packedN--; }
+    dropPieces(zP[s]); zP[s] = 0; zR[s] = null; zState[s] = zHasty[s] = zAsked[s] = 0; zGen[s]++;
+    if (readies.has(s)) giveBack(forgetReady(s));
+  }
+  // (core/batch.js, the door: somebody has put another array there) what was packed is nobody's any more
+  function drop(h) { empty(h._cbzWas); h._cbzZ = 0; }
+  // the array itself, if anybody still has it
+  function inHand(s) { const r = zR[s], b = r === null ? undefined : r.deref(); if (b !== undefined) return new (readKind(s))(b, zOff[s], zN[s]); if (r !== null) zR[s] = null; }
+  let goneAt = 0;
+  function goneBy(n) { for (; n > 0; n--) { if (++goneAt >= zTop) goneAt = 1; const r = zR[goneAt]; if (r && r.deref() === undefined) zR[goneAt] = null; } }      // (a mark that points at nothing any more is a hundredth of a megabyte for every few hundred of them)
+  // [bytes open, bytes packed]
+  const size = (h) => { const s = h && h._cbzZ; return s ? [readBytes(s), packedBytes(s)] : [0, 0]; };
+  function packedBytes(s) { const p = zP[s]; if (typeof p === "number") return shelf.size(p); let z = 0; for (const i of p) z += shelf.size(i); return z; }
   /* A NORMAL IS PACKED AS THREE BYTES. Of 72 MB of packed corners 20 were directions in floats, which hardly pack: 6.3 MB as
      bytes (Gang City, 31 Dec 2026). They lie on the card so too (tools/three/build.mjs, _cbzDir), at most 0.4 degrees off, and
      whoever reads `array` gets floats. Only what is a "normal" by name and of length one throughout; packed again it is the same. */
-  function bytesOf(h, src) {
+  function bytesOf(h, src, room) {       // (room: it goes to the other thread in this very step, and may lie in a room that is used again)
     if (!(h._cbzDir > 0) || !(src instanceof Float32Array) || src.length % 3) return src;
-    const n = src.length, q = new Int8Array(new ArrayBuffer(n));
+    const n = src.length, q = room ? staged(n) : new Int8Array(new ArrayBuffer(n));
     for (let i = 0; i < n; i += 3) {
       const x = src[i], y = src[i + 1], z = src[i + 2], l = x * x + y * y + z * z;
       if (l !== 0 && !(l > 0.98 && l < 1.02)) return src;
@@ -183,89 +409,59 @@
     return q;
   }
   function widen(q, f) { for (let i = 0; i < q.length; i++) f[i] = q[i] / 127; return f; }      // (q may be the last quarter of f's own room)
-  const packedB = (Z) => Z.K.BYTES_PER_ELEMENT;                                                // (Z.K: the kind that is packed, Z.T the kind that is read)
-  // Z opened into `d`, as large as what is read
-  function decode(Z, d) {
-    if (Z.K === Z.T) return new Z.T(PACKER.whole(Z.p, Z.n * packedB(Z), packedB(Z), Z.st, d), 0, Z.n);
-    PACKER.whole(Z.p, Z.n, 1, Z.st, new Uint8Array(d.buffer, Z.n * 3, Z.n));
-    return widen(new Int8Array(d.buffer, Z.n * 3, Z.n), new Float32Array(d.buffer, 0, Z.n));
+  // where the pieces of line s lie just now
+  const zs = [], os = [];
+  function lie(s) { const p = zP[s]; zs.length = os.length = 0; if (typeof p === "number") { zs.push(shelf.bytes(p)); os.push(shelf.place(p)); } else for (let i = 0; i < p.length; i++) { zs.push(shelf.bytes(p[i])); os.push(shelf.place(p[i])); } }
+  // line s opened into `d`, as large as what is read
+  function decode(s, d) {
+    const T = readKind(s), K = kindOf(s), n = zN[s], st = zKind[s] >> 8; lie(s);
+    if (K === T) return new T(PACKER.whole(zs, os, n * K.BYTES_PER_ELEMENT, K.BYTES_PER_ELEMENT, st, d), 0, n);
+    PACKER.whole(zs, os, n, 1, st, new Uint8Array(d.buffer, n * 3, n));
+    return widen(new Int8Array(d.buffer, n * 3, n), new Float32Array(d.buffer, 0, n));
   }
-  const fromReady = (Z) => Z.K === Z.T ? new Z.T(Z.ready) : widen(new Z.K(Z.ready), new Z.T(new ArrayBuffer(Z.n * 4)));
+  // what another thread has opened (b), as it is read
+  function fromReady(s, b) {
+    const T = readKind(s); if (kindOf(s) === T) return new T(b);
+    const f = widen(new Int8Array(b), new T(new ArrayBuffer(zN[s] * 4))); giveBack(b); return f;
+  }
   /* ---- one array at a time, a chunk at a time --------------------------------- */
   let job = null;                      // { h, src, W, st, o, parts, v, seen }
   const queue = [], fresh = [];        // (fresh: the card has them since just now)
   let freshB = 0;
   function begin(h, st) {
     const src = h._cbzArr; if (!src) return null;
-    return { h: h, src: src, put: null, st: st, o: 0, parts: [], v: h.version, seen: h._cbzSeen };
+    return { h: h, src: src, put: null, st: st, o: 0, ids: [], z: 0, v: h.version, seen: h._cbzSeen };
   }
   const moved = (J) => J.h._cbzArr !== J.src || J.h.version !== J.v || (!J.f && J.h._cbzSeen !== J.seen);
   function step(J) {                   // false: more to do
     if (!J.put) J.put = bytesOf(J.h, J.src);
-    J.parts.push(own(PACKER.piece(J.put, J.st, J.o))); J.o += CHUNK;
+    const n = PACKER.piece(J.put, J.st, J.o, false); J.ids.push(shelf.put(PACKER.out, 0, n, PACKER.mark(PACKER.out, 0, n))); J.z += n;
+    J.o += PACKER.chunk(J.put.BYTES_PER_ELEMENT, J.st);
     return J.o >= J.put.byteLength;
   }
-  // Only the compressed bytes are immutable. Different meshes may use the
-  // same backup, never the same mutable array when opened. A hit must match
-  // every byte. Similar meshes often alternate two chunks with the
-  // same sampled key. Keep the two most recent candidates per key,
-  // both weak, so a discarded district never stays alive for the cache.
-  const shared = [];
-  S.cold = S.coldBytes = 0;
-  S.preparedBytes = S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
-  const BUCKETS = 16384;
-  function sameChunk(p, q, n) {
-    if (!q || q.length !== n) return false;
-    for (let i = 0; i < n; i++) if (p[i] !== q[i]) return false;
-    return true;
-  }
-  function intern(p) {
-    const n = p.length;
-    if (n < 96) return p;
-    let key = n;
-    for (let i = 0; i < 8; i++) {
-      const k = i * n >>> 3;
-      key = Math.imul(key ^ p[k] ^ (p[k + 1] << 8) ^ (p[k + 2] << 16) ^ (p[k + 3] << 24), 16777619);
-    }
-    key = (key ^ (key >>> 16)) & (BUCKETS - 1);
-    const first = shared[key], a = first?.deref();
-    if (sameChunk(p, a, n)) { S.reusedBytes += n; return a; }
-    const next = shared[key + BUCKETS], b = next?.deref();
-    if (sameChunk(p, b, n)) {
-      shared[key] = next;
-      shared[key + BUCKETS] = first;
-      S.reusedBytes += n;
-      return b;
-    }
-    if (a) shared[key + BUCKETS] = first;
-    shared[key] = new WeakRef(p);
-    return p;
-  }
+  function scrap(J) { dropPieces(J.ids); J.ids.length = 0; }
+  S.cold = S.coldBytes = S.again = 0;
+  S.preparedBytes = S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.sentBytes = S.stageBytes = 0;
   function finish(J) {
-    const h = J.h, src = J.src; let z = 0; for (const p of J.parts) z += p.length;
-    if (z > src.byteLength * 0.9) {
-      // A poorly compressible buffer still needs one recoverable copy.
-      h._cbzNoPack = true;
-
-      return;
-    }
-    for (let i = 0; i < J.parts.length; i++) J.parts[i] = intern(J.parts[i]);
-    h._cbzZ = { p: J.parts.slice(), T:          // (a list grown by push has room for more)
-      src.constructor, K: J.K || J.put.constructor, n: src.length, st: (J.K || J.put).BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
-    h._cbzArr = null; if (h._cbzGO) h._cbzGone = false;
+    const h = J.h, src = J.src, T = KINDS.indexOf(src.constructor);
+    // (what hardly packs is left as it is: it still needs one copy that can be read)
+    if (J.z > src.byteLength * 0.9 || T < 0) { scrap(J); h._cbzNoPack = true; return; }
+    const s = line(h); empty(s);
+    zP[s] = J.ids.length === 1 ? J.ids[0] : J.ids; zN[s] = src.length; zKind[s] = T | KINDS.indexOf(J.K || J.put.constructor) << 4 | J.st << 8;
+    zAt[s] = tick(); zOff[s] = src.byteOffset; zR[s] = new WeakRef(src.buffer); zState[s] = PACKED; zHasty[s] = 1;
+    rawB += readBytes(s); packedN++;
+    h._cbzArr = null; h._cbzZ = s; if (h._cbzGO) h._cbzGone = false;
     S.packed++;
   }
   // (core/batch.js GO_ARRAY asks) the array again: the very one, if anybody still has it
   function open(h) {
-    const Z = h._cbzZ; if (!Z) return null;
-    const t0 = performance.now(), had = Z.r.deref(); let a;
-    if (had) a = new Z.T(had, Z.o, Z.n);
-    else if (Z.ready) { a = fromReady(Z); S.readied++; }      // (another thread has opened it: want, below)
-    else a = decode(Z, new Uint8Array(new ArrayBuffer(Z.n * Z.T.BYTES_PER_ELEMENT)));
-    if (Z.ready) forgetReady(Z);
-    h._cbzZ = null; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
-    if (h._cbzCuts) { CBZ.landCuts(h, a); S.opened++; S.openMs += performance.now() - t0; return a; }      // (houses have been taken out of it since it was packed, core/batch.js: it is not what it was)
-    h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
+    const s = h._cbzZ; if (!s) return null;
+    const t0 = performance.now(); let a = inHand(s);
+    if (a) { if (readies.has(s)) giveBack(forgetReady(s)); }
+    else { const r = forgetReady(s); if (r) { a = fromReady(s, r); S.readied++; } else a = decode(s, new Uint8Array(new ArrayBuffer(readBytes(s)))); }      // (r: another thread has opened it, want, below)
+    h._cbzZ = 0; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
+    if (h._cbzCuts) { empty(s); CBZ.landCuts(h, a); }      // (houses have been taken out of it since it was packed, core/batch.js: it is not what it was)
+    else { zState[s] = OPENED; rawB -= readBytes(s); packedN--; zVer[s] = h.version | 0; zAt[s] = tick(); was.push(h); }
     S.opened++; S.openMs += performance.now() - t0;
     return a;
   }
@@ -275,32 +471,26 @@
   const scratch = [];
   S.borrowBytes = S.scratchBytes = S.uploadBorrowBytes = 0;
   function borrow(h, slot) {
-    const Z = h._cbzZ;
-    if (!Z || h._cbzCuts || slot < 0 || slot > 5) return open(h);
-    const B = Z.n * Z.T.BYTES_PER_ELEMENT;
-    const had = Z.r.deref();
-    if (had) return new Z.T(had, Z.o, Z.n);
-    if (Z.ready) {
-      const a = fromReady(Z);
-      forgetReady(Z); S.readied++; return a;
-    }
-    if (B > CHUNK * 6) return open(h);
-    return decodeIntoSlot(Z, B, slot);
+    const s = h._cbzZ;
+    if (!s || h._cbzCuts || slot < 0 || slot > 5) return open(h);
+    const a = inHand(s); if (a) return a;
+    const r = forgetReady(s); if (r) { S.readied++; return fromReady(s, r); }
+    const B = readBytes(s);
+    return B > CHUNK * 6 ? open(h) : decode(s, slotOf(B, slot));
   }
   // Slot six belongs to WebGLAttributes.createBuffer alone. bufferData
   // consumes this view before the upload callback can draw another mesh.
   // A ray, an edit, or even that callback still gets its own mutable array.
   const UPLOAD_SLOT = 6;
   function upload(a) {
-    const Z = a._cbzZ;
-    if (!Z || !plain(a) || !on() || a._cbzArr || a._cbzCuts || a._cbzPkIndex || a._cbzQ || a._cbzQn ||
-        Z.ready || Z.r.deref()) return;
-    const B = Z.n * Z.T.BYTES_PER_ELEMENT;
+    const s = a._cbzZ;
+    if (!s || !plain(a) || !on() || a._cbzArr || a._cbzCuts || a._cbzPkIndex || a._cbzQ || a._cbzQn || readies.has(s) || inHand(s)) return;
+    const B = readBytes(s), n = zN[s];
     if (B > 1048576) return;
     S.uploadBorrowBytes += B;
-    if (Z.K === Z.T) return decodeIntoSlot(Z, B, UPLOAD_SLOT);
+    if (kindOf(s) === readKind(s)) return decode(s, slotOf(B, UPLOAD_SLOT));
     CARD.small = a; a._cbzDir = 2;                                       // (the card takes the bytes as they are)
-    return new Z.K(PACKER.whole(Z.p, Z.n, 1, Z.st, slotOf(Z.n, UPLOAD_SLOT)), 0, Z.n);
+    lie(s); return new (kindOf(s))(PACKER.whole(zs, os, n, 1, zKind[s] >> 8, slotOf(n, UPLOAD_SLOT)), 0, n);
   }
   function slotOf(B, slot) {
     let buf = scratch[slot];
@@ -313,14 +503,13 @@
     S.borrowBytes += B;
     return buf;
   }
-  const decodeIntoSlot = (Z, B, slot) => decode(Z, slotOf(B, slot));
   // opened for the card and for nobody else (core/instcull.js, from inside three's upload): it is packed as it was
   const was = [];
   function asItWas(h) {
-    const Z = h._cbzWas; h._cbzWas = null;
-    if (!Z || !h._cbzArr || Z.v !== h.version || Z.at !== tick()) return;
-    Z.r = new WeakRef(h._cbzArr.buffer); Z.o = h._cbzArr.byteOffset; Z.at = tick();
-    h._cbzArr = null; h._cbzZ = Z; if (h._cbzGO) h._cbzGone = false;
+    const s = h._cbzWas, a = h._cbzArr;
+    if (!s || zState[s] !== OPENED || !a || zVer[s] !== (h.version | 0) || zAt[s] !== tick()) return;
+    zR[s] = new WeakRef(a.buffer); zOff[s] = a.byteOffset; zState[s] = PACKED; rawB += readBytes(s); packedN++;
+    h._cbzArr = null; h._cbzZ = s; if (h._cbzGO) h._cbzGone = false;
     S.packed++; h._cbzN = Math.max(0, (h._cbzN | 0) - 1);          // (nobody read it)
   }
   /* The card has it (core/batch.js goDrop, core/citystream.js dropArray): packed, soon.
@@ -357,7 +546,7 @@
      parked wall (core/citystream.js _cbzQ.q). The first time it is met its door is
      hung and nothing else; from then on it is known when it was last read. */
   function look(h, key, st, unseen, rest) {
-    if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
+    const s = h._cbzZ; if (s) { if (tick() - zAt[s] > 7200 && inHand(s)) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
     if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
       const a = bare(h, key);
@@ -390,8 +579,11 @@
   /* ---- WHAT IT COMES TO ---------------------------------------------------------
      A page cannot ask a phone how much it holds (Safari does not say). But nearly all
      of it hangs in the scene or in a parked district, and this walk passes it every few
-     seconds: the arrays in JS, the packed ones, what is on the card, and how many things
-     there are. CBZ.memory.mb is their sum over a start (base) that this walk cannot see:
+     seconds: the arrays that are open, what is on the card, and how many things there are.
+     What lies packed is not asked thing by thing: the shelves know to the byte what they take,
+     their gaps with them, whoever it belongs to (1 Jan 2027: coats, hats and kits on their makers'
+     shelves, pictures, and what Safari's allocator added to each small buffer were in no number of
+     ours, 45 MB of them). CBZ.memory.mb is the sum of it all over a start (base) that this walk cannot see:
      the scripts and what the engine makes of them, every record that hangs in no scene. It
      grows while the game is new (code is compiled as it is first met) and then hardly any
      more: weighed at five stops of two trips on 22 Dec, Chrome's own count less this walk's
@@ -399,7 +591,7 @@
      within sixteen; on 24 Dec 350 at the start and some 450 after 1,500 frames of walking. The page of single files holds
      114 MB of script text, the released one 27, and is so much smaller. What is on the card is exact, buffer by buffer. Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, hard: 1e9, tight: 0, at: 0, base: 350, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, hard: 1e9, tight: 0, at: 0, base: 350, packed: 0, packedTo: 0 };          // (arrays: the open ones and all the packed ones take; packed: what those would take open, packedTo: what they do take, gaps and all)
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null, played = 0;                      // (played: frames of play so far)
   /* A TURN TAKES SECONDS, NOT FRAMES. What may be packed, what may leave the card and the number itself all wait for the walk to come
@@ -419,8 +611,7 @@
     const Q = h._cbzQ || h._cbzQn;
     const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : h._cbzGO || h._cbzHeld || h._cbzPkIndex ? h._cbzArr : bare(h, "array");
     if (a) h._cbzBytes = a.byteLength;
-    if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
-    sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
+    sum.js += a ? a.byteLength : Q && !Q._cbzZ ? h.count * 6 : 0;
   }
 
   const stack = [];                    // [object, unseen] pairs still to walk
@@ -465,7 +656,7 @@
       if (!a) { born[bornAt] = born[born.length - 1]; born.pop(); continue; }
       bornAt++;
       if (a._cbzTurn >= turn - 1) continue;                                            // (it hangs in the scene)
-      const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array; bornSum += v ? v.byteLength : a._cbzZ ? a._cbzZ.z : 0;
+      const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array; bornSum += v ? v.byteLength : 0;
       if (!plain(a) || a._cbzPkIndex && !a._cbzHeld || young(a)) continue;
       // (nobody has been seen to read it before its door was hung: ten seconds is long enough)
       if (v && !a._cbzGO && !a._cbzHeld && v.byteLength >= MIN && hang(a, "array")) a._cbzSeen = tick() - REST;
@@ -489,9 +680,12 @@
   }
   // (a turn of the walk takes ROUND seconds: what is on the card is known all the while, and the sum is made again every second)
   const TEXT = document.scripts && document.scripts.length > 300 ? 0 : -87;
+  // what this file itself keeps: the shelves, what was opened ahead, the rooms things are opened and sent in
+  function standing() { let n = shelf.held() + readyBytes + S.scratchBytes + (stage ? PAGE : 0); for (const r of rooms) if (r) n += r.byteLength; return n; }
   function weigh() {
     // (a turn that has already met more than the whole of the last one: the number does not wait for its end to rise)
-    if (sum) { M.arrays = Math.max(M.arrays, (sum.js + Math.max(bornB, bornSum)) / 1048576); M.things = Math.max(M.things, sum.n); }
+    if (sum) { M.arrays = Math.max(M.arrays, (sum.js + Math.max(bornB, bornSum) + standing()) / 1048576); M.things = Math.max(M.things, sum.n); }
+    M.packed = rawB / 1048576; M.packedTo = shelf.held() / 1048576;
     M.base = 350 + TEXT + 120 * (1 - Math.exp(-played / 900)); M.card = (cardB + FRAME_B()) / 1048576 + (M.pictures || 0);
     M.mb = M.base + M.arrays + M.card + M.things * THING / 1048576; M.at = tick();
     if (CBZ.memoryWatch) try { CBZ.memoryWatch(M); } catch (e) {}
@@ -499,10 +693,10 @@
   function newTurn() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
-      M.arrays = (sum.js + Math.max(bornB, bornSum)) / 1048576; M.pictures = px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
+      M.arrays = (sum.js + Math.max(bornB, bornSum) + standing()) / 1048576; M.pictures = px * 0.3; M.things = sum.n; M.parked = sum.away;
       M.known = true; weigh();
     }
-    wasWalked = walked; walked = 0; turn++; sum = { js: 0, n: 0, away: 0, raw: 0, z: 0 };
+    wasWalked = walked; walked = 0; turn++; sum = { js: 0, n: 0, away: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
@@ -566,65 +760,108 @@
   function hire() {
     if (hand || noHand || typeof Worker !== "function" || typeof Blob !== "function") return hand;
     try {
-      const url = URL.createObjectURL(new Blob(["(" + String(function (P, CHUNK) {
-        const KIND = { 1: Uint8Array, 2: Int16Array, 4: Int32Array, 8: Float64Array }; let bank = null;
-        let long = null;
+      const url = URL.createObjectURL(new Blob(["(" + String(function (P) {
+        const KIND = { 1: Uint8Array, 2: Int16Array, 4: Int32Array, 8: Float64Array }, free = (b) => { if (b.transfer) b.transfer(0); };
+        let bank = null, res = new Uint8Array(new ArrayBuffer(262144)), long = null;
+        // every array of L packed, one piece behind the other, in one buffer: how long each is, its mark, and then all of them
+        function pack(id, L, st, well) {
+          const lens = [], marks = []; let w = 0;
+          for (let i = 0; i < L.length; i++) for (let o = 0, c = P.chunk(L[i].BYTES_PER_ELEMENT, st[i]); o < L[i].byteLength; o += c) {
+            const n = P.piece(L[i], st[i], o, well);
+            if (w + n > res.length) { const r = new Uint8Array(new ArrayBuffer(Math.max(res.length * 2, w + n))); r.set(res.subarray(0, w)); free(res.buffer); res = r; }
+            res.set(P.out.subarray(0, n), w); lens.push(n); marks.push(P.mark(res, w, n)); w += n;
+          }
+          const k = lens.length, b = new ArrayBuffer(k * 8 + w);
+          new Int32Array(b, 0, k).set(lens); new Int32Array(b, k * 4, k).set(marks); new Uint8Array(b, k * 8).set(res.subarray(0, w));
+          self.postMessage({ id: id, k: k, b: b }, [b]);
+        }
         self.onmessage = function (e) {
+          const D = e.data;
           // (playlog.js, watch: how long a function takes that has run before. The first time says nothing)
-          if (e.data.probe !== undefined) {
-            if (!long) { long = new Function("x", "b", "d", e.data.probe); long(1); return; }
+          if (D.probe !== undefined) {
+            if (!long) { long = new Function("x", "b", "d", D.probe); long(1); return; }
             const t = performance.now(); long(1); self.postMessage({ probe: performance.now() - t }); return;
           }
-          const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
-          if (e.data.page) {
-            const D = e.data; if (!D.at && (!bank || bank.length < D.all)) bank = new Uint8Array(new ArrayBuffer(D.all));
-            bank.set(new Uint8Array(D.page, 0, D.n), D.at); return;
+          if (D.page) {
+            if (!D.at && (!bank || bank.length < D.all)) { if (bank) free(bank.buffer); bank = new Uint8Array(new ArrayBuffer(D.all)); }
+            bank.set(new Uint8Array(D.page, 0, D.n), D.at); free(D.page); return;
           }
-          const st = e.data.st, res = [], give = [], L = e.data.list.map(function (q) { return new KIND[q[0]](bank.buffer, q[1], q[2]); });
-          if (bank.length > 1048576) bank = null;      // (one big batch is no reason to keep the room for it)
-          for (let i = 0; i < L.length; i++) { const p = []; for (let o = 0; o < L[i].byteLength; o += CHUNK) { const z = P.piece(L[i], st[i], o); p.push(z); give.push(z.buffer); } res.push(p); }
-          self.postMessage({ id: e.data.id, res: res }, give);
+          if (D.list) pack(D.id, D.list.map(function (q) { return new KIND[q[0]](bank.buffer, q[1], q[2]); }), D.st, false);
+          else {
+            // (packed pieces to open: for each array its bytes, bytes a number, numbers a corner, how many pieces and where in the bank each begins)
+            const got = [], st = [], I = D.open || D.again, B = bank;
+            for (let i = 0; i < I.length;) {
+              const all = I[i++], b = I[i++], s = I[i++], k = I[i++], zs = [], os = []; for (let j = 0; j < k; j++) { zs.push(B); os.push(I[i++]); }
+              got.push(D.again ? new KIND[b](P.whole(zs, os, all, b, s)) : P.whole(zs, os, all, b, s)); st.push(s);
+            }
+            if (D.open) self.postMessage({ id: D.id, got: got }, got);
+            else { pack(D.id, got, st, true); for (const a of got) free(a.buffer); }
+          }
+          if (bank.length > 1048576) { free(bank.buffer); bank = null; }      // (one big batch is no reason to keep the room for it)
         };
-      }) + ")((" + String(packer) + ")(" + CHUNK + ")," + CHUNK + ")"], { type: "text/javascript" }));
+      }) + ")((" + String(packer) + ")(" + CHUNK + "))"], { type: "text/javascript" }));
       hand = new Worker(url);
       hand.onmessage = function (e) { if (e.data.probe !== undefined) { if (probed) probed(e.data.probe); return; } back.push(e.data); };
       probeSent = false;
-      hand.onerror = function () { noHand = true; try { hand.terminate(); } catch (e) {} hand = null; out.forEach(function (Js) { for (const J of Js) letBe(J); }); out.clear(); back.length = 0; flying = 0; asked.forEach(function (L) { for (const Z of L) Z.asked = false; }); asked.clear(); toOpen.length = 0; opening = 0; };
+      hand.onerror = function () { noHand = true; try { hand.terminate(); } catch (e) {} hand = null; out.forEach(function (Js) { if (!Js.again) for (const J of Js) letBe(J); }); out.clear(); back.length = 0; flying = 0; asked.clear(); toOpen.length = 0; opening = 0; zAsked.fill(0); };
     } catch (e) { noHand = true; hand = null; }
     return hand;
   }
   /* AND OPENS. Everything that came into view was opened in the frame that first drew it, 90 ms of a frame at Juniper (24 Dec 2026).
      Whoever knows that he will want an array soon says so: want(h) is true when it is to be had at once (it is open, or lies
      ready), and else asks the other thread for it, six megabytes under way at most. What nobody fetches goes again in ten seconds. */
-  const asked = new Map(), toOpen = [], readies = new Set(); let opening = 0; const OPEN = 6 * 1048576;
+  const asked = new Map(), toOpen = [], readies = new Map(); let opening = 0; const OPEN = 6 * 1048576;      // (readies: line -> { b, at }, the oldest first; asked: what a message was sent for, [line, who lay there, bytes] after one another, as toOpen)
   // The in-flight limit applies only until the worker returns. Keep a
-  // separate bound for decoded buffers awaiting use. A consumed record
-  // must also release its compressed chunks immediately. Eviction drops
-  // only the speculative copy. The packed source remains on the attribute.
+  // separate bound for decoded buffers awaiting use. Eviction drops
+  // only the speculative copy. The packed source remains on its shelf.
   let readyBytes = 0;
-  function forgetReady(Z) {
-    if (!readies.delete(Z)) return;
-    readyBytes -= Z.ready.byteLength;
-    Z.ready = null;
+  function forgetReady(s) {
+    const r = readies.get(s); if (!r) return null;
+    readies.delete(s); readyBytes -= r.b.byteLength; return r.b;
   }
   function trimReady() {
     const now = tick(), budget = M.tight > 1 ? OPEN : OPEN * 2;
-    for (const Z of readies) {
+    for (const [s, r] of readies) {
       // Give a completed batch one full frame to reach its consumer.
-      if (now - Z.rAt < 2 || (now - Z.rAt <= (M.tight ? 120 : 600) && readyBytes <= budget)) break;
-      forgetReady(Z);
+      if (now - r.at < 2 || (now - r.at <= (M.tight ? 120 : 600) && readyBytes <= budget)) break;
+      giveBack(forgetReady(s));
     }
   }
   function want(h) {
-    const Z = h._cbzZ; if (!Z || Z.ready || Z.r.deref()) return true;
-    if (Z.asked) return false;
+    const s = h._cbzZ; if (!s || readies.has(s) || inHand(s)) return true;
+    if (zAsked[s]) return false;
     if (hire() === null) return true;
-    const B = Z.n * packedB(Z); if (opening + B > OPEN && opening) return false;
-    Z.asked = true; opening += B; toOpen.push(Z); return false;
+    const B = bytesIn(s); if (opening + B > OPEN && opening) return false;
+    zAsked[s] = 1; opening += B; toOpen.push(s, zGen[s], B); return false;
+  }
+  // the pieces of line s for a message: their bytes to `src`, what they are to `say`. -> where the next one goes
+  function tell(s, src, say, at) {
+    const p = zP[s], L = typeof p === "number" ? [p] : p, b = kindOf(s).BYTES_PER_ELEMENT;
+    say.push(zN[s] * b, b, zKind[s] >> 8, L.length);
+    for (const id of L) { const n = shelf.size(id), w = shelf.place(id); src.push(shelf.bytes(id).subarray(w, w + n)); say.push(at); at += Math.ceil(n / 8) * 8; }
+    return at;
   }
   function askOpen() {
-    if (!toOpen.length || !hand) return; const L = toOpen.splice(0), id = ++ship; asked.set(id, L);
-    hand.postMessage({ id: id, open: L.map(function (Z) { return { p: Z.p.map(lent), B: Z.n * packedB(Z), b: packedB(Z), st: Z.st }; }) });
+    if (!toOpen.length || !hand) return;
+    const L = toOpen.splice(0), id = ++ship, src = [], say = []; let at = 0;
+    for (let i = 0; i < L.length; i += 3) { if (zGen[L[i]] === L[i + 1] && zState[L[i]] === PACKED) at = tell(L[i], src, say, at); else { opening -= L[i + 2]; L.splice(i, 3); i -= 3; } }
+    if (!L.length) return;
+    asked.set(id, L); inPages(src, at, postPage); hand.postMessage({ id: id, open: say });
+  }
+  /* WHAT WAS PACKED IN A HURRY IS PACKED AGAIN WITH TIME. An array is packed in the moment it is done with, by the first way of
+     writing it down, for it stands open till then. The other thread can look for the best way instead: a seventh smaller, at a
+     fifth of the speed. So what has lain packed for ten seconds goes there once more, a quarter of a megabyte at a time (ten
+     milliseconds of that thread's) and never two at once, and the smaller pieces take the place of the old. */
+  let againAt = 0, againN = 0, againId = 0;
+  function again() {
+    if (!hand || out.has(againId) || toOpen.length || ++againN & 1) return;
+    const L = [], src = [], say = []; let at = 0, raw = 0; L.again = true;
+    for (let k = Math.min(zTop, 1000); k > 0 && raw < 262144; k--) {
+      if (++againAt >= zTop) againAt = 1; const s = againAt;
+      if (zHasty[s] && zState[s] === PACKED && tick() - zAt[s] > 600) { at = tell(s, src, say, at); L.push(s, zGen[s], typeof zP[s] === "number" ? 1 : zP[s].length); raw += bytesIn(s); }
+    }
+    if (!L.length) return;
+    out.set(againId = ++ship, L); inPages(src, at, postPage); hand.postMessage({ id: againId, again: say });
   }
   const letBe = (J) => { if (J.f) settled(J.h); else J.h._cbzAsk = false; };
   function nextJob() {
@@ -640,9 +877,31 @@
   }
   function takeBack() {
     for (const m of back) {
-      if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= Z.ready.byteLength; readyBytes += Z.ready.byteLength; readies.add(Z); } continue; }
+      if (m.got) {
+        const L = asked.get(m.id); if (!L) continue; asked.delete(m.id);
+        for (let i = 0; i < m.got.length; i++) {
+          const s = L[i * 3], b = m.got[i]; opening -= L[i * 3 + 2];
+          // (read, emptied or given to somebody else meanwhile)
+          if (zGen[s] !== L[i * 3 + 1]) { giveBack(b); continue; } zAsked[s] = 0; if (zState[s] !== PACKED) { giveBack(b); continue; }
+          if (readies.has(s)) giveBack(forgetReady(s)); readies.set(s, { b: b, at: tick() }); readyBytes += b.byteLength;
+        }
+        continue;
+      }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
-      for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i].map(own); finish(J); } }
+      const k = m.k, I = new Int32Array(m.b, 0, k * 2), d = new Uint8Array(m.b); let i = 0, w = k * 8;
+      // n pieces of them onto the shelf, or past them
+      const take = (n) => { const ids = []; for (const e = i + n; i < e; w += I[i++]) ids.push(shelf.put(d, w, I[i], I[i + k])); return ids; }, pass = (n) => { for (const e = i + n; i < e;) w += I[i++]; }, long = (n) => { let z = 0; for (let j = i; j < i + n; j++) z += I[j]; return z; };
+      if (Js.again) for (let q = 0; q < Js.length; q += 3) {
+        const s = Js[q], n = Js[q + 2]; if (zGen[s] !== Js[q + 1]) { pass(n); continue; }
+        zHasty[s] = 0; const p = zP[s];
+        if (long(n) >= packedBytes(s)) { pass(n); continue; }
+        const ids = take(n); dropPieces(p); zP[s] = ids.length === 1 ? ids[0] : ids; S.again++;
+      } else for (const J of Js) {
+        flying -= J.src.byteLength; letBe(J); const n = Math.ceil(J.B / PACKER.chunk(J.K.BYTES_PER_ELEMENT, J.st)); J.z = long(n);
+        if (moved(J) || J.z > J.src.byteLength * 0.9) { pass(n); if (!moved(J)) finish(J); continue; }
+        J.ids = take(n); finish(J);
+      }
+      giveBack(m.b);
     }
     back.length = 0;
   }
@@ -672,12 +931,18 @@
     }
   }
   const postPage = (page, at, n, all) => { hand.postMessage({ page: page, at: at, n: n, all: all }); };
+  // (room for the three small numbers of each normal of a batch, used again for the next one)
+  let stage = null, stageAt = 0;
+  function staged(n) {
+    if (!stage) stage = new ArrayBuffer(PAGE); if (stageAt + n > PAGE) return new Int8Array(new ArrayBuffer(n));
+    const o = stageAt; stageAt += Math.ceil(n / 8) * 8; return new Int8Array(stage, o, n);
+  }
   function sendOff(most) {
     const Js = [], src = [], list = [], st = [];
-    let bytes = 0;
+    let bytes = 0; stageAt = 0;
     while (flying < FLY && bytes < most) {
       const J = nextJob(); if (!J) break;
-      const a = bytesOf(J.h, J.src); J.K = a.constructor;      // (what is packed goes with the message and is not kept here)
+      const a = bytesOf(J.h, J.src, true); J.K = a.constructor; J.B = a.byteLength;      // (what is packed goes with the message and is not kept here)
       Js.push(J); src.push(a); st.push(J.st);
       list.push([a.BYTES_PER_ELEMENT, bytes, a.length]);
       bytes += Math.ceil(a.byteLength / 8) * 8;
@@ -704,7 +969,7 @@
     if (h._cbzZ || h._cbzNoPack || h._cbzFresh || h._cbzAsk || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) { const a = bare(h, key); if (!a || a.byteLength < MIN || !hang(h, key)) return; }
     if (!h._cbzArr || h._cbzArr.byteLength < MIN) return;
-    const J = begin(h, st); while (!step(J)); finish(J);
+    const J = begin(h, st); stageAt = 0; J.put = bytesOf(h, J.src, true); while (!step(J)); finish(J);
   }
   /* THE WHOLE WORLD, ONCE, WHEN IT STANDS AND NOBODY HAS SEEN IT (city/mode.js settle).
      The build leaves 150 MB of arrays; what is drawn opens as it is sent to the card and
@@ -737,12 +1002,12 @@
     do {
       if (!job && !(job = nextJob())) return;
       const J = job;
-      if (moved(J)) { job = null; letBe(J); continue; }
+      if (moved(J)) { job = null; letBe(J); scrap(J); continue; }
       if (step(J)) { job = null; letBe(J); finish(J); }
       // (over the backlog it goes on, but not for ever: 326 ms stood in one step when a district had just been sent up, r80)
     } while (performance.now() < until || (freshB > BACKLOG && performance.now() < until + Math.min(8, freshB / BACKLOG)));
   }
-  const on = () => CFG.HELD_PACKED !== false && !!CBZ.isMobileDevice && !!CBZ.arrayDoor && typeof WeakRef === "function";
+  const on = () => CFG.HELD_PACKED !== false && !!CBZ.isMobileDevice && !!CBZ.arrayDoor && typeof WeakRef === "function" && !!LINES;
   /* ---- WHAT THE CARD HAS -------------------------------------------------------
      Three never takes a buffer off the card by itself. A shape that left the scene and
      was not disposed stays, with its corners, for as long as the page lives; so did a
@@ -890,7 +1155,7 @@
     if (!plain(a) || a.isInstancedBufferAttribute || a._cbzSheet || a._cbzPack || a._cbzPkIndex) return false;
     const d = a._cbzOn;
     if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & PAST] > cutoff)) return false;
-    if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ?.n);
+    if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ);
     return !!CBZ.rawArray(a)?.byteLength;
   }
   function coldCopy(d) {
@@ -936,8 +1201,9 @@
   function relief() {
     if (!on()) return 0;
     let n = 0; const card = cardB, now = tick(), r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl), c = CBZ.camera, P = morphs(), pics = P ? P.bytes : 0;
-    for (const b of scratch) if (b) n += b.byteLength; for (const b of rooms) if (b) n += b.byteLength; scratch.length = rooms.length = 0; S.scratchBytes = 0;
-    { const was = readyBytes; for (const Z of readies) if (now - Z.rAt > 2) forgetReady(Z); n += was - readyBytes; }
+    for (const b of scratch) if (b) n += b.byteLength; for (const b of rooms) if (b) n += b.byteLength; if (stage) n += PAGE; scratch.length = rooms.length = 0; stage = null; S.scratchBytes = 0;
+    { const was = readyBytes; for (const [s, r] of readies) if (now - r.at > 2) giveBack(forgetReady(s)); n += was - readyBytes; }
+    { const was = shelf.held(); while (shelf.tidy(1e6)); n += was - shelf.held(); }
     if (P && P.buffer) { n += P.buffer.byteLength; P.buffer = null; }
     if (CBZ.facesTrim) CBZ.facesTrim(true);
     if (CBZ.cardShelf) CBZ.cardShelf.warned();
@@ -1063,8 +1329,9 @@
       CARD.t = tick();
       stamp(CBZ.game?.state === "playing" && !CBZ.cardUp && !CBZ.loopHold && !document.hidden);
     }
-    for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
+    for (let i = 0; i < was.length; i++) { const s = was[i]._cbzWas; if (zState[s] === OPENED) empty(s); } was.length = 0;
     awayStep();
+    shelf.tidy(dt > 0.045 ? 16384 : 98304); goneBy(64); again();
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
     if (readies.size) trimReady();
@@ -1101,12 +1368,12 @@
   }
   // the pictures of morph targets on the card (tools/three/morph-texture.js): how many, and their bytes
   function morphs() { const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); return K && K.cbz && K.cbz.morphs ? K.cbz.morphs() : null; }
-  CBZ.held = { stats: S, morphs: morphs, probe: probe, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  CBZ.held = { stats: S, store: shelf, size: size, drop: drop, morphs: morphs, probe: probe, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { packed: packedN, pieces: shelf.stats.pieces, gaps: shelf.stats.dead / 1048576, moved: shelf.stats.moved / 1048576, decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };
       for (const w of born) {
-        const a = w.deref(); if (!a) continue; const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array, met = a._cbzTurn >= turn - 1 ? "scene, " : "shelf, "; if (a._cbzZ) { put("packed", a._cbzZ.z); continue; } if (!v) continue;
+        const a = w.deref(); if (!a) continue; const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array, met = a._cbzTurn >= turn - 1 ? "scene, " : "shelf, "; if (a._cbzZ) { put("packed", size(a)[1]); continue; } if (!v) continue;
         put(met + (a._cbzNoPack ? "does not pack" : !plain(a) ? "written to" : a._cbzPkIndex && !a._cbzHeld ? "index" : young(a) ? "young" : a._cbzFresh ? "just sent up" : a._cbzAsk ? "waits its turn" : !a._cbzOn && !a._cbzUploaded ? "not on the card" : "read lately"), v.byteLength);
       }
       return R;

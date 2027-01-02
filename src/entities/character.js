@@ -475,7 +475,7 @@
     if (a._cbzGO) return true; if (a._cbzFresh || a._cbzAsk) return false;                  // (the packer has it in hand)
     // (nothing is held any more: whoever looks behind the door, _cbzHeld, looks for an array or a packed one, and a shape's triangles
     // went with its corners for all who share them, core/drawpack.js INDEX: a hat could not be put on hair that had been let go of)
-    a.array = null; a._cbzHeld = a._cbzGone = false; a._cbzWas = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
+    a.array = null; a._cbzHeld = a._cbzGone = false; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
   }
   // (what is finished is put away at once: core/heldpack.js)
   const putAway = CBZ.putAway || (CBZ.putAway = (g) => g);      // (a page without the packer: nothing is put away)

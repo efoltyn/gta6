@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {fakeGL,fakeCanvas} from "./lib/fake-gl.mjs";
-const file = f => readFileSync("src/core/"+f+".js", "utf8");
+const file = f => readFileSync("src/core/"+f+".js", "utf8").replace("CBZ.held = { stats:", "CBZ.cold = (h) => { zR[h._cbzZ] = null; }; CBZ.held = { stats:");
 const T = createRequire(import.meta.url)("../src/vendor/three.r187.js");
 globalThis.self=globalThis;
 const gl=fakeGL({parallel:false}),renderer=new T.WebGLRenderer({canvas:fakeCanvas(gl),context:gl});
@@ -35,7 +35,7 @@ C.held.rest(a,3);assert(a._cbzHeld&&a.array===v);
 const obj=new T.Mesh(g,new T.MeshBasicMaterial());C.scene.add(obj);
 C.held.all(C.scene,true);assert(a._cbzZ&&!a._cbzArr);assert(reuploadable(g));
 assert(!C.rawArray(a));assert(a._cbzZ);
-a._cbzZ.r={deref:()=>undefined};assert.equal(a.getY(3),5);assert(!a._cbzZ);
+C.cold(a);assert.equal(a.getY(3),5);assert(!a._cbzZ);
 for (const value of [new Float32Array(0),undefined]) {
  const lazy=new T.BufferAttribute(value,3);let made=0;
  lazy.array=null;lazy._cbzMake=()=>{made++;return new Float32Array([1,2,3])};

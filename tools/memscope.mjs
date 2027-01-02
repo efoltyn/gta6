@@ -349,8 +349,8 @@ M.gpuWalk = function(farM){
   function peek(d){ return !d ? null : d._cbzGO || d._cbzHeld ? d._cbzArr || null : d._cbzPkIndex ? null : d.array; }
   function attr(a, R, flags, label){ if (!a) return 0; var d = a.isInterleavedBufferAttribute ? a.data : a; if (seenBuf.has(d)) return 0; seenBuf.add(d);
     /* (a GPU-only attribute, core/batch.js CBZ.gpuOnlyAttrs: reading .array would READ IT BACK; look at its JS copy, if any) */
-    var Z = d._cbzZ, arr = peek(d), e = arr && arr.BYTES_PER_ELEMENT || Z && Z.T.BYTES_PER_ELEMENT || 4, n = (d.count || 0) * (d.stride || d.itemSize || 1) * e; if (arr && arr.byteLength > n) n = arr.byteLength;
-    if (Z && !d._cbzOn) n = Z.z;      // (packed, and not on the card)
+    var Z = d._cbzZ ? CBZ.held.size(d) : null, arr = peek(d), e = arr && arr.BYTES_PER_ELEMENT || Z && Math.round(Z[0] / ((d.count || 0) * (d.stride || d.itemSize || 1) || 1)) || 4, n = (d.count || 0) * (d.stride || d.itemSize || 1) * e; if (arr && arr.byteLength > n) n = arr.byteLength;
+    if (Z && !d._cbzOn) n = Z[1];      // (packed, and not on the card)
     var up = arr ? (M.upBuf.has(arr.buffer)) : Z ? !!d._cbzOn : true;
     if (!up) { R.notUp += n; tot.notUp += n; if (flags.hidden) { R.notUpHidden += n; tot.notUpHidden += n; } return 0; }
     R.gpu += n; R.geo += n; tot.gpu += n; tot.geo += n;
