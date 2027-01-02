@@ -2001,7 +2001,7 @@
       const key = bucketKey(b.owner, pos.x, pos.z, mat);
       let bk = buckets.get(key);
       if (!bk) { bk = { key, mat, root, parts: [], mesh: null, dirty: false, owner: b.owner }; buckets.set(key, bk); }
-      const q = { id, p, n: nn, u, c, x: pos.x, z: pos.z, t: nowT, perm: !!b.permanent };
+      const q = { id, p, n: nn, u, c, x: pos.x, y: pos.y, z: pos.z, t: nowT, perm: !!b.permanent };
       bk.parts.push(q);
       if (!bk.dirty) { bk.dirty = true; dirtyQ.push(bk); }
       b.bks.push(bk);
@@ -2602,7 +2602,7 @@
     if (isFinite(x0)) disturb(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3);
   }
   let _fwd = null;
-  // Too much frozen rubble: drop the oldest, preferring pieces out of view.
+  // Too much frozen rubble: the oldest out of view, then the farthest.
   function evictStatic() {
     if (staticCount <= STATIC_CAP) return;
     let want = staticCount - STATIC_CAP + 20;
@@ -2614,10 +2614,11 @@
     const eye = CBZ.camera, f = eye && eye.getWorldDirection ? eye.getWorldDirection(_fwd || (_fwd = new THREE.Vector3())) : null;
     for (const bk of buckets.values()) for (const q of bk.parts) if (!q.perm) {
       const d2 = camD2(q.x, q.z);          // (well behind: looking steeply down, what is a little behind is in the picture)
-      q.far = f && d2 > 64 && (q.x - eye.position.x) * f.x + (q.z - eye.position.z) * f.z < -0.35 * Math.sqrt(d2) ? 2 : d2 > 22500 ? 1 : 0;
-      cand.push(q);
+      q.far = f && d2 > 64 && (q.x - eye.position.x) * f.x + (q.z - eye.position.z) * f.z < -0.35 * Math.sqrt(d2) ? 2 : d2 > 22500 ? 1 : nowT - q.t < 4 ? -1 : 0;
+      q.d2 = d2; cand.push(q);
     }
-    cand.sort((a, b) => b.far - a.far || a.t - b.t);
+    // (all before his eyes: the farthest, not the oldest at his feet; what has just come to rest last of all)
+    cand.sort((a, b) => b.far - a.far || (a.far > 0 ? a.t - b.t : b.d2 - a.d2));
     const drop = new Set();
     for (const q of cand) { if (want-- <= 0) break; drop.add(q.id); }
     for (const bk of buckets.values()) {
@@ -2993,7 +2994,10 @@
     let fires = o.fires || 0;
     for (let i = 0; i < n; i++) {
       const V = pool[(rng() * pool.length) | 0];
-      const slot = V.next; V.next = (V.next + 1) % V.slots.length;
+      // (the oldest; if that one lies before his eyes, one of the next few that does not)
+      const len = V.slots.length; let slot = V.next;
+      if (V.hi >= len && CBZ.sightCanSee) for (let j = 0; j < 6; j++) { const s = (V.next + j) % len, q = V.slots[s]; if (!q || q.dead || !CBZ.sightCanSee(q.x, q.y, q.z, 0.1)) { slot = s; break; } }
+      V.next = (slot + 1) % len;
       if (slot + 1 > V.hi) { V.hi = slot + 1; V.im.count = V.hi; V.im.visible = true; }
       const s = o.exact ? size * rr(0.88, 1.12) : jitter(F, size);
       const tone = F.mat === "metal" ? 0.88 + rng() * 0.2 : 0.78 + rng() * 0.34;
@@ -4577,7 +4581,8 @@
     const drop = new Set();
     for (let i = 0; i < list.length; i++) {
       const q = list[i];
-      if (i >= keep || (maxAge > 0 && nowT - q.t > maxAge && camD2(q.x, q.z) > 900)) drop.add(q.id);
+      // (not while one looks at it: over the count they lie on, up to twice as many)
+      if (i >= 2 * keep || (i >= keep || maxAge > 0 && nowT - q.t > maxAge) && CBZ.unseen({ x: q.x, y: q.y || 0, z: q.z, r: 0.6, h: 0.5 })) drop.add(q.id);
     }
     if (!drop.size) return 0;
     for (const bk of buckets.values()) {
