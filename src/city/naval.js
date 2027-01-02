@@ -156,17 +156,72 @@
   }
   const RETIRED=[];
   const hidden=p=>!C.leave?.unseen||C.leave.unseen({x:p.x,y:(p.y||0)+1.2,z:p.z});
-  // what a landing leaves behind goes when nobody looks at it
-  function retire(dt) {
+  const hullHidden=(p,waited)=>!C.unseen||C.unseen({x:p.x,y:0,z:p.z,r:11,h:7,waited});
+  const sea=p=>water(p.x,p.z)&&depth(p.x,p.z)>1.1;
+  // what a landing leaves behind goes when nobody looks at it, each on its own
+  function retire(dt,now) {
     for(let i=RETIRED.length-1;i>=0;i--){
-      const q=RETIRED[i],d=dist(q.r,C.player.pos),gone=q.root!==C.city?.arena?.root;q.t+=dt;
-      if(!gone&&d<1500&&!(q.t>150&&d>260&&hidden(q.r)&&q.boats.every(b=>hidden(b.pos))))continue;
-      clearWorks(q);for(const b of q.boats)if(!b.player&&!b.dead&&b.group?.parent)C.cityRetireNaval?.(b);
-      RETIRED.splice(i,1);
+      const q=RETIRED[i],d=dist(q.r,C.player.pos),all=now||q.root!==C.city?.arena?.root||d>1500;q.t+=dt;
+      if(!all&&q.war&&!(q.t>150&&d>260))continue;
+      if(!all&&(q.look=(q.look||0)-dt)>0)continue;
+      q.look=.4;
+      for(const b of q.boats)if(!b.player&&!b.dead&&b.group?.parent&&(all||hullHidden(b.pos)))C.cityRetireNaval?.(b);
+      q.boats=q.boats.filter(b=>!b.player&&!b.dead&&b.group?.parent);
+      q.men=(q.men||[]).filter(a=>{
+        if(a.dead||!a.group?.parent)return false;
+        if(!all&&!hidden(a.pos))return true;
+        a._navalMission=false;C.cityDespawnPed?.(a);return false;
+      });
+      if(q.scrap&&(q.scrap.taken||all||hullHidden(q.scrap.pos))){if(!q.scrap.taken)scrap(q.scrap);q.scrap=null;}
+      if(!all&&(q.boats.length||q.men.length||q.scrap||!hullHidden(q.r)))continue;
+      clearWorks(q);RETIRED.splice(i,1);
     }
   }
+  function scrap(t){
+    if(t.collider)C.colliderRemove?.(t.collider);
+    t.group.removeFromParent();
+    const i=C.cityMilitaryVehicles.indexOf(t);if(i>=0)C.cityMilitaryVehicles.splice(i,1);
+  }
+  // the lane goes round the player's own boat if that lies in it: off to one side, and back on it past him
+  const bend=(q,v)=>{const B=q.bend;if(!B)return 0;const t=Math.max(0,Math.min(1,(v-B.a)/(B.b-B.a)));return B.u*(1-t*t*(3-2*t));};
+  const onLane=(q,u,v)=>here(q.r,u+bend(q,v),v);
+  function bendLane(q){
+    if(!q.player?.pos)return;
+    where(q.r,q.player.pos);
+    if(at.v<-60&&at.u>-45&&at.u<70)q.bend={u:at.u>11?-58:46,a:Math.min(-170,at.v+45),b:Math.max(-60,Math.min(-170,at.v+45)+110)};
+  }
+  /* WHERE THE SHIPS START: out on the lane, at the nearest place (a war's: the farthest) where nobody sees them put there; watched
+     all along it, as far out as the water goes. null: not yet. */
+  function offing(q){
+    const L=q.offings||(q.offings=(()=>{
+      bendLane(q);const out=[];for(let v=142;v<=1500;v+=v<620?22:80){if(v>142&&![-4,11,26].every(u=>sea(onLane(q,u,-v-14))))break;out.push(-v);}
+      const near=out.filter(v=>v>=(q.far??-620));return q.war?near.reverse().concat(out.slice(near.length)):out;})());
+    for(const v of L)if(hullHidden(onLane(q,11,v+4),q.w))return v;
+    return q.w>(q.war?40:14)?Math.min(...L):null;
+  }
+  // the shore's patrol boat comes round the coast from where nobody sees it
+  function round(q){
+    if(hullHidden(here(q.r,-22,-42)))return {u:-22,v:-42};
+    for(const u of [-90,-150,-220,-300,-380,140,220,320])for(const v of [-60,-100]){
+      if(!hullHidden(here(q.r,u,v)))continue;
+      let ok=true;for(let k=0;k<1.01&&ok;k+=.05)ok=sea(here(q.r,u+(-22-u)*k,v+(-60-v)*k));
+      if(ok)return {u,v,round:true};
+    }
+    return null;
+  }
+  function bring(q,b,dt){
+    if(!living(b))return;
+    const t=here(q.r,-22,-60),d=dist(t,b.pos);if(d<9)b._navalRound="turn";
+    const turn=b._navalRound==="turn",want=turn?q.r.h+Math.PI:Math.atan2(t.x-b.pos.x,t.z-b.pos.z),e=Math.atan2(sin(want-b.heading),cos(want-b.heading));
+    b.heading+=Math.max(-.55*dt,Math.min(.55*dt,e));
+    const v=turn?2.2:Math.min(14,3+Math.sqrt(d*4))*Math.max(.3,cos(e));b.v+=Math.max(-3.8*dt,Math.min(2.4*dt,v-b.v));
+    const n={x:b.pos.x+sin(b.heading)*b.v*dt,z:b.pos.z+cos(b.heading)*b.v*dt};
+    if(water(n.x,n.z)){b.pos.x=n.x;b.pos.z=n.z;b.vx=sin(b.heading)*b.v;b.vz=cos(b.heading)*b.v;}else b.v=0;
+    b.group.position.copy(b.pos);b.group.rotation.y=b.heading;
+    if(turn&&Math.abs(e)<.02){where(q.r,b.pos);b._navalStation={u:at.u,v:at.v};b._navalRound=null;}
+  }
   function vessel(q,id,u,v,side) {
-    const p=here(q.r,u,v),b=C.citySpawnNaval?.(id,p.x,p.z,q.r.h+(side==="shore"?Math.PI:0));
+    const p=side==="shore"?here(q.r,u,v):onLane(q,u,v),b=C.citySpawnNaval?.(id,p.x,p.z,q.r.h+(side==="shore"?Math.PI:0));
     if(!b) return null;
     // A streamed phone record can still be a bare group at the other
     // end of the channel. Cargo and gun mounts need the real hull now.
@@ -178,15 +233,21 @@
     return b;
   }
   function soldier(q,side,n) {
-    const run=q.war&&side==="shore"&&[74,58,90,44].map(v=>here(q.r,(n-2)*5,v)).find(w=>!water(w.x,w.z)&&hidden(w)&&dist(w,C.player.pos)>16);
-    if(q.war&&side==="shore"&&!run)return q.skip=true;
-    const p=run||(side==="shore"?here(q.r,BAGS[n%3][0]+(n<3?-.55:.65),BAGS[n%3][1]+.85):q.lander.pos);
+    // (to the bags from behind the houses or wherever else he is not seen)
+    let p=side==="shore"?q.runAt:q.lander.pos;
+    if(!p){
+      search:for(const v of [44,58,74,90,115,145,180])for(const u of [(n-2)*5,18,-18,38,-38,60,-60]){
+        const w=here(q.r,u,v);if(!water(w.x,w.z)&&hidden(w)&&dist(w,C.player.pos)>16){p=w;break search;}
+      }
+      if(!p)return "wait";
+      q.runAt=p;
+    }
     const o={job:"soldier",kind:"civilian",armed:true,weapon:side==="shore"?"Rifle":"AK-47",hp:110};
     const build=q.posting ||= C.cityPedSteps(Math.random,(rng,stage)=>
       C.npcLife?.spawnCity("militarySoldier",{x:p.x,z:p.z,parent:q.root,rng},{...o,...stage}));
     const part=build.next();
     if(!part.done)return null;
-    q.posting=null;
+    q.posting=q.runAt=null;
     const a=part.value;
     if(!a)return null;
     a._navalMission=true;a._navalSide=side;a._stands=true;
@@ -204,8 +265,8 @@
     return a;
   }
   // No single frame pays for the whole cast.
-  function muster(q){
-    if(q.failed || q.t>(q.war?70:24))return end(q,"cancel");
+  function muster(q,dt){
+    if(q.failed || q.t>90)return end(q,"cancel");
     // Prepare the model a piece per tick, overlapping the troop builds.
     if (!q.prepared && C.milModels?.has("m1_abrams")) {
       q.prep ||= C.milModels.prepare?.("m1_abrams",{seed:0});
@@ -213,12 +274,20 @@
     }
     const n=q.step;
     let ok;
-    const v0=q.far??-142;
-    if(q.war&&n<2&&!hidden(here(q.r,0,v0))&&dist(here(q.r,0,v0),C.player.pos)<420&&q.t<50)return;
-    if(n===0)ok=q.lander=vessel(q,"landing",0,v0,"landing");
-    else if(n===1)ok=q.escort=vessel(q,"patrol",22,v0+8,"landing");
-    else if(n===2)ok=q.war&&!hidden(here(q.r,-22,-42))?true:q.guard=vessel(q,"patrol",-22,-42,"shore");
-    else if(n<=7)ok=soldier(q,"shore",n-3);
+    if(n<8&&!q.posting&&(q.look=(q.look||0)-dt)>0){q.w=(q.w||0)+dt;return;}
+    q.w=(q.w||0)+dt;
+    if(n===0){
+      q.look=.3;q.v0??=offing(q);if(q.v0==null)return;q.look=0;
+      ok=q.lander=vessel(q,"landing",0,q.v0,"landing");
+    }else if(n===1)ok=q.escort=vessel(q,"patrol",22,q.v0+8,"landing");
+    else if(n===2){
+      const from=round(q);if(!from&&q.w<8){q.look=.3;return;}
+      ok=!from||(q.guard=vessel(q,"patrol",from.u,from.v,"shore"));
+      if(from?.round&&q.guard){const b=q.guard,t=here(q.r,-22,-60);b._navalRound="run";b.heading=Math.atan2(t.x-b.pos.x,t.z-b.pos.z);b.group.rotation.y=b.heading;b.v=8;}
+    }
+    else if(n<=7){ok=soldier(q,"shore",n-3);if(ok==="wait"){if(q.w<6){q.look=.3;return;}ok=true;}}
+    // (what they carry is loaded while nobody looks into them)
+    else if(!q.posting&&n!==14&&q.w<5&&!hullHidden(q.lander.pos))return;
     else if(n<=13)ok=soldier(q,"landing",n-8);
     else if(n===14)ok=works(q);
     else{
@@ -226,13 +295,15 @@
       const t=q.tank=C.citySpawnMilitaryUnit?.("m1_abrams",q.lander.pos.x,q.lander.pos.z,q.r.h,{hot:true,y:1});
       if(t){t._navalMission=true;t._navalSide="landing";}
       if(!t||!C.landingCraft.load(q.lander,t,[]))return end(q,"cancel");
-      q.phase="crossing";q.t=0;
+      q.phase="crossing";q.t=0;q.sail=(-q.v0-142)/15;
       return;
     }
     if(q.posting)return;
     if(!ok)return end(q,"cancel");
-    q.step++;
+    q.step++;if(n<8&&!(n>2&&q.w>=6&&!q.beach.length))q.w=0;      // (the beach watched from end to end: no waiting for every one of them)
   }
+  // (far out they run faster than on the way in)
+  const pace=(b,out,near)=>{const v=b?._navalStation?.v??0;return v<-420?24:v<-150?out:near;};
   function steer(q,b,v,dt,max) {
     if(!living(b)) return;
     const p=b._navalStation,z=v-p.v,slow=Math.min(max,Math.sqrt(Math.abs(z)*5.5));
@@ -241,8 +312,9 @@
     b.v+=Math.max(-3.8*dt,Math.min(2.4*dt,goal-b.v));
     let move=b.v*ahead*dt;
     if(Math.abs(z)<Math.max(.015,Math.abs(move))){move=z;b.v=0;}
-    const next=here(q.r,p.u,p.v+move);
+    const own=b._navalSide==="landing",next=own?onLane(q,p.u,p.v+move):here(q.r,p.u,p.v+move);
     if(!water(next.x,next.z)){b.v=0;return;}
+    if(own&&q.bend)b.heading=q.r.h+Math.atan2(bend(q,p.v+move+3)-bend(q,p.v+move),3);
     p.v+=move;b.vx=sin(b.heading)*b.v;b.vz=cos(b.heading)*b.v;
     b.pos.x=next.x;b.pos.z=next.z;b.group.position.copy(b.pos);
     b.group.rotation.y=b.heading;
@@ -592,8 +664,8 @@
       else C.fullMap.clearWaypoint("city");
     }
     q.phase="done";q.t=0;
-    // Let the player inspect intact equipment and survivors. Only remove
-    // mission-owned entities once they are no longer part of the scene.
+    // The player can look over intact equipment and survivors: they go one
+    // by one when nobody looks (retire).
     for(const b of q.boats)b.v=b.vx=b.vz=0;
   }
   // the living and the tank are the war's own from here on
@@ -613,22 +685,15 @@
     RETIRED.push(q);
     q.war.done?.(winner,{team:L.filter(a=>a._navalSide==="landing"),beach:L.filter(a=>a._navalSide==="shore"),tank:living(t)&&!t._heldBy?t:null,r:q.r});
   }
-  function clear(q){
+  function clear(q,now){
     if(!q)return;
-    clearWorks(q);
+    q.worksJob?.off();
     for(const a of q.team.concat(q.beach)){
       if(a._npcAttached)C.npcLife?.detach?.(a,{state:"walk"});
-      a._navalMission=false;a._nv=null;a._navalOut=false;C.combatIQ?.drill?.(a,null);
-      if(!a.dead && a.group?.parent)C.cityDespawnPed?.(a);
+      a._nv=null;a._navalOut=false;C.combatIQ?.drill?.(a,null);if(a.char)a.char.poseWade=0;
     }
-    const t=q.tank;
-    if(t && !t.taken){
-      if(t.collider)C.colliderRemove?.(t.collider);
-      t.group.removeFromParent();
-      const i=C.cityMilitaryVehicles.indexOf(t);if(i>=0)C.cityMilitaryVehicles.splice(i,1);
-    }
-    for(const b of q.boats)if(!b.player && !b.dead && b.group?.parent) C.cityRetireNaval?.(b);
-    op=null;cooldown=4;
+    q.men=q.team.concat(q.beach);q.scrap=q.tank&&!q.tank.taken?q.tank:null;
+    op=null;cooldown=4;q.t=0;RETIRED.push(q);retire(0,now);
   }
   function update(q,dt){
     q.t+=dt;
@@ -647,25 +712,26 @@
       a._spawnHidden=false;a.group.visible=true;
       if(a._npcAttached)a._npcAttached.oldVisible=true;
     }
-    if(q.phase==="muster")return muster(q);
+    const coasting=q.guard?._navalRound;if(coasting)bring(q,q.guard,dt);
+    if(q.phase==="muster")return muster(q,dt);
     const l=q.lander;
     q.seaTime+=dt;
     if(!living(l) && !q.landed)return end(q,"shore");
-    steer(q,q.escort,-38,dt,(q.escort?._navalStation?.v??0)<-150?15.5:8);
-    steer(q,q.guard,-91,dt,7);
+    steer(q,q.escort,-38,dt,pace(q.escort,15.5,8));
+    if(!coasting)steer(q,q.guard,-91,dt,7);
     const foe=q.defend && living(q.player)?q.player:q.guard;
     returnFire(q,q.escort,foe,dt);
     returnFire(q,l,q.guard,dt);
     returnFire(q,q.guard,living(l)?l:q.escort,dt);
     if(q.phase==="crossing"){
-      steer(q,l,GROUND,dt,l._navalStation.v<-150?16:9);
+      steer(q,l,GROUND,dt,pace(l,16,9));
       if(Math.abs(l._navalStation.v-GROUND)<.08 && Math.abs(l.v)<.5){
         l.v=l.vx=l.vz=0;
         q.phase="ramp";q.t=0;
         C.landingCraft.ready(l);
         C.landingCraft.ramp(l,true,footing);
       }
-      if(q.t>(q.war?130:48))return end(q,"shore");
+      if(q.t>(q.war?130:48)+q.sail)return end(q,"shore");
     }else if(q.phase==="ramp"){
       men(q,dt);
       if(C.landingCraft.storm(l,{bed:footing,to:5.5-GROUND,off:a=>{
@@ -688,7 +754,7 @@
   function step(dt) {
     if(g.state!=="playing" || g.mode!=="city"){
       trigger=false;queued=0;
-      if(g.mode!=="city" || g.state==="menu"){shots.length=0;clear(op);}
+      if(g.mode!=="city" || g.state==="menu"){shots.length=0;if(op)clear(op,true);else if(RETIRED.length)retire(0,true);}
       return;
     }
     const b=playerBoat();
