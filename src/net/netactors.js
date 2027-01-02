@@ -158,7 +158,7 @@
     }
     unseatRemote(R);
     const place = CBZ.carSeatPlacement(car, slot);
-    if (!place || place.anchor.carSeat !== slot || car.seatOcc?.[slot]) return;
+    if (!place || place.anchor.carSeat !== slot || CBZ.carSeats.occupant(car, slot)) return;
     if (!R.group) buildRig(R);
     if (!CBZ.carSeats.claim(car, slot, CBZ.carSeats.remoteOccupant(R.id, R))) return;
     if (!CBZ.npcLife.attach(R, place.parent, place.anchor)) {
