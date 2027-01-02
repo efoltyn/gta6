@@ -1106,6 +1106,18 @@
       K.box(M.satin, cx - sx * 0.002, 0.05, cz - sz * 0.002, 0.63, 0.1, 0.63, C.base);
       solid(cx, CEIL / 2, cz, 0.62, CEIL, 0.62);
     }
+    // THE FIRE STAIR'S TWO WALLS (city/elevators.js) in the office's plaster, skirted like the rest, its doorway framed
+    const sp = b.stairPlan || (colSh && colSh.stairPlan), SC = CBZ.STAIR_CORE;
+    if (sp && sp.rect2 && SC) {
+      const s = sp.side, t = SC.t, h = SC.doorHalf, e = t + 0.02;
+      const put = function (d0, d1, l0, l1, y0, y1, mat, c) { const r = sp.rect2(d0, d1, l0, l1); K.box(mat, (r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0, y1 - y0, r.z1 - r.z0, c); };
+      const near = [sp.L0 - s * e, sp.latMid - s * h], far = [sp.latMid + s * h, sp.L1];
+      put(sp.D0 - t, sp.D1, sp.L0 - s * e, sp.L0 - s * t, 0, CEIL, M.paint, C.plaster); put(sp.D0 - t, sp.D1, sp.L0 - s * (e + 0.01), sp.L0 - s * e, 0, 0.1, M.satin, C.base);
+      for (const l of [near, far]) { put(sp.D0 - e, sp.D0 - t, l[0], l[1], 0, CEIL, M.paint, C.plaster); put(sp.D0 - e - 0.01, sp.D0 - e, l[0], l[1], 0, 0.1, M.satin, C.base); }
+      put(sp.D0 - e, sp.D0 - t, near[1], far[0], SC.doorH, CEIL, M.paint, C.plaster);
+      for (const k of [-1, 1]) put(sp.D0 - e - 0.02, sp.D0 + t, sp.latMid + k * (h - 0.02), sp.latMid + k * (h + 0.05), 0, SC.doorH + 0.05, M.satin, C.gunmetal);
+      put(sp.D0 - e - 0.02, sp.D0 + t, sp.latMid - h, sp.latMid + h, SC.doorH - 0.02, SC.doorH + 0.05, M.satin, C.gunmetal);
+    }
     // MULLION CAPS: one slim anodised cap inside every curtain-wall pane
     // joint, read straight off this storey's pane records so they line up.
     if (b.windows) {

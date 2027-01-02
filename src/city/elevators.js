@@ -305,7 +305,7 @@
   const BTN_LIT = () => cmat(0xffc14a, { emissive: 0xff9d1f, ei: 1.0 });
   const LAMP_IDLE = () => (LC ? cmat(0x2b2118) : cmat(0x3a3f46, { emissive: 0x10131a, ei: 0.3 }));
   const LAMP_LIT = () => cmat(0xffd9a0, { emissive: 0xffb347, ei: 0.9 });
-  const STEEL = 0x39414c, LEAF = 0x8a93a0, SHAFT = 0x161b22, RAILC = 0x2c333d, LAND = 0x434b56;
+  const STEEL = 0x39414c, LEAF = 0x8a93a0, SHAFT = 0xd6d1c6, RAILC = 0x2c333d, LAND = 0x434b56;
   const CABWALL = 0x4a525c, CABFLOOR = 0x59616c;
   // the roof end's ELEVATOR PENTHOUSE: rendered masonry, metal coping, a
   // painted steel door frame, dark louvre plenum, galvanised ladder
@@ -2234,9 +2234,11 @@
   const CORE_LD = 1.3;         // landing depth at each end of a flight
   const CORE_SEAM = 0.02;      // the rail's slot between the lanes
   const CORE_DOORHALF = 0.9, CORE_DOORH = 2.15;
+  // (for whoever finishes the room round a core: half its wall, its doorway. Left bare it is plain plaster)
+  CBZ.STAIR_CORE = { t: 0.09, doorHalf: CORE_DOORHALF, doorH: CORE_DOORH };
   const CORE_BULK_H = 2.7;     // stair bulkhead: clear height over the roof
   const ROOF_DOORHALF = 0.5;   // the roof door: one 1.0 m leaf
-  const COREC = { tread: 0x8b929b, riser: 0x5d646d, soffit: 0x7a818a, land: 0xb9bec6, rail: RAILC, lamp: 0xeef2ff };
+  const COREC = { tread: 0x8b929b, riser: 0x5d646d, soffit: 0x7a818a, land: 0xb8b5ad, rail: RAILC, lamp: 0xeef2ff };
 
   function coreOf(b) {
     if (!b) return null;
@@ -2683,6 +2685,11 @@
       // the foundation, every other one in the carved hole)
       addPlat(D0 - 0.05, dA0 + 0.02, L0, L1, tops[k]);
       if (k > 0) dbox(COREC.land, (D0 + dA0) / 2, latMid, tops[k] - 0.1, dA0 - D0, Math.abs(L1 - L0), 0.2);
+      // the doorway's steel frame, 2 cm proud of the wall (a room that cases its doors does it over this)
+      if (k < nFloors) {
+        for (const e of [-1, 1]) dbox(COREC.rail, D0, latMid + e * (CORE_DOORHALF + 0.02), tops[k] + CORE_DOORH / 2, 0.22, 0.08, CORE_DOORH);
+        dbox(COREC.rail, D0, latMid, tops[k] + CORE_DOORH + 0.02, 0.22, 2 * CORE_DOORHALF + 0.12, 0.08);
+      }
     }
     for (let k = 0; k < kTop; k++) {
       const y0 = tops[k], y2 = tops[k + 1], y1 = (y0 + y2) / 2;

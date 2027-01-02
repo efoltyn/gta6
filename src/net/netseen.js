@@ -328,18 +328,27 @@
      later has his own houses take the same blows and finds the same holes. */
   const BLOWS = [], MAX_BLOWS = 260;
   let restoring = null, atHouses = false, blowArena = null, blowWorld = null;
-  // A new run may keep the same arena. (Not by its ledger: a guest is handed another whenever
-  // the host's politics move, net/netnation.js, and lost every hole he had seen.)
+  /* THE RECORD OF THIS TOWN: its holes, and what is down, out, taken and emptied (below). It is the
+     town's, not the line's: kept from the first step in it, alone or not, and kept on when the host
+     goes and the town is mine, so that whoever comes later, he too, finds the same. It ends with the
+     town. A new run may keep the same arena. (Not by its ledger: a guest is handed another whenever
+     the host's politics move, net/netnation.js, and lost every hole he had seen.) */
+  const fresh = [];                      // what else is forgotten with the town
+  const mine = Math.random().toString(36).slice(2, 8) + "/"; let own = 0;       // (every blow and every taking has its own name: none is done twice to who comes back)
   function bindBlows() {
     const arena = CBZ.city?.arena;
     if ((blowArena && blowArena !== arena) || (blowWorld && blowWorld !== g.townRun)) {
       BLOWS.length = 0;
       clearRounds();
       clearCuts();
+      for (const f of fresh) f();
     }
     blowArena = arena;
     blowWorld = g.townRun;
   }
+  const inTown = () => g.mode === "city" && (g.state === "playing" || g.state === "paused");
+  // (into somebody else's town: his record is on its way)
+  const asGuest = (f) => net.on("welcome", () => { if (!net.isHost()) f(); });
   function cutRow(b, p, r, e, d, o) {
     const s = {};
     for (const k in o || {}) {
@@ -366,6 +375,7 @@
           if (net.isHost()) occupants(shot,b);
           else shot.site = [b.ox,b.gy||0,b.oz,b.w,b.h||((b.storeys||1)*(b.FH||3.2)),b.d,b.frameYaw||0];
         }
+        if (!row[9]) row[9] = mine + ++own;
         BLOWS.push(row); if (BLOWS.length > MAX_BLOWS) BLOWS.shift();
       }
       return q;
@@ -768,7 +778,7 @@
           // what it has broken so far (crashphys.js breakParts): lamps, wheels, the bonnet, the glass
           if (car._parts) word.q = { p: car._parts, h: car.engineHp == null ? 100 : Math.round(car.engineHp), f: car._flats | 0 };
           if (id.nid && energy > 4) { const L = car._dents || (car._dents = []); L.push(word); if (L.length > 8) L.shift(); }      // (for whoever sees this car later)
-          net.sendEv(Object.assign({ e: "dent" }, id, word));
+          const d = Object.assign({ e: "dent" }, id, word); if (id.nid && net.isHost()) net.toSeers(id.nid, d); else net.sendEv(d);
         }
       }
       return f.apply(this, arguments);
@@ -802,23 +812,74 @@
      Whoever hears it lets the same thing fall the same way; a tree of the wild is found by where it stands. */
   function saysFell() {
     const T = CBZ.standing; if (!T || T.tell) return;
-    T.tell = function (x, z, dx, dz, v, own, hole) { if (hearing || !live() || !(own || net.isHost())) return; if (!hole) lies(DOWN, [r2(x), r2(z), r2(dx), r2(dz)]); if (net.players.size) net.sendEv({ e: "fell", p: [r2(x), r2(z)], d: [r2(dx), r2(dz)], v: r2(v), h: hole ? hole.map(r2) : undefined }); };
+    T.tell = function (x, z, dx, dz, v, own, hole) {
+      if (hearing || !inTown() || net.active && !(own || net.isHost())) return;
+      bindBlows(); lies(DOWN, [x, z, dx, dz].concat(hole ? [v].concat(hole) : []).map(r2));
+      if (live() && net.players.size) net.sendEv({ e: "fell", p: [r2(x), r2(z)], d: [r2(dx), r2(dz)], v: r2(v), h: hole ? hole.map(r2) : undefined });
+    };
   }
+  if (CBZ.onAlways) CBZ.onAlways(0.41, saysFell);
   /* What is down stays down for whoever comes later: the host's list goes to him who joins, and what lies in a street that is not
-     built here yet falls when it is (nobody is looking: he is just coming to it). */
-  const DOWN = [], LATE = []; let lateT = 0;
-  function lies(L, a) { if (L.some(function (b) { return Math.abs(b[0] - a[0]) < 0.3 && Math.abs(b[1] - a[1]) < 0.3; })) return; L.push(a); if (L.length > 300) L.shift(); }
-  net.on("join", function (m) { if (net.isHost() && live() && DOWN.length && m.id !== net.id) net.sendEv({ e: "fell", to: m.id, all: DOWN }); });
-  for (const w of ["welcome", "_offline"]) net.on(w, function () { DOWN.length = LATE.length = 0; });
+     built here yet falls when it is (nobody is looking: he is just coming to it).
+       a row: x z, the way it went, and for the front of a house his pace and his hole (y w h kg) */
+  const DOWN = [], LATE = [], tries = new WeakMap(); let lateT = 0;
+  function lies(L, a) { if (L.some(function (b) { return b.length === a.length && Math.abs(b[0] - a[0]) < 0.3 && Math.abs(b[1] - a[1]) < 0.3; })) return; L.push(a); if (L.length > 300) L.shift(); }
+  net.on("join", function (m) { bindBlows(); if (net.isHost() && inTown() && DOWN.length && m.id !== net.id) net.sendEv({ e: "fell", to: m.id, all: DOWN }); });
+  fresh.push(function () { DOWN.length = LATE.length = 0; }); asGuest(function () { DOWN.length = LATE.length = 0; });
+  // (a house is cut when it stands)
+  const frontAt = function (x, z) { const S = CBZ.structure, l = S && S.lotAt && S.lotAt(x, z, 3); return !!l && (!S.hasShell || S.hasShell(l)) && !(S.raising && S.raising(l)); };
   if (CBZ.onAlways) CBZ.onAlways(46.37, function (dt) {
     if (!LATE.length || (lateT -= dt || 0.016) > 0 || !live() || !CBZ.standing) return; lateT = 0.5; const p = CBZ.player.pos;
-    for (let i = LATE.length - 1; i >= 0; i--) { const a = LATE[i], d = Math.hypot(a[0] - p.x, a[1] - p.z); if (d > 420) continue; let ok = false; hearing++; try { ok = CBZ.standing.fell(a[0], a[1], a[2], a[3], 0.5, null); } finally { hearing--; } if (ok || d < 60 && (a[4] = (a[4] || 0) + 1) > 20) LATE.splice(i, 1); }
+    for (let i = LATE.length - 1; i >= 0; i--) {
+      const a = LATE[i], d = Math.hypot(a[0] - p.x, a[1] - p.z), hole = a.length > 8; if (d > 420) continue; let ok = false;
+      if (!hole || frontAt(a[0], a[1])) { hearing++; try { ok = CBZ.standing.fell(a[0], a[1], a[2], a[3], hole ? a[4] : 0.5, hole ? a.slice(5, 9) : null); } finally { hearing--; } }
+      if (ok || d < 60 && (tries.set(a, (tries.get(a) || 0) + 1), tries.get(a) > 20)) LATE.splice(i, 1);
+    }
   });
   net.onEv("fell", function (m) {
     if (!live() || !CBZ.standing || m.to != null && m.to !== net.id) return;
-    if (Array.isArray(m.all)) { if (m.id === net.hostId) for (const a of m.all.slice(0, 300)) if (Array.isArray(a) && a.length >= 4 && a.every(isFinite)) { lies(LATE, a.slice(0, 4).map(Number)); lies(DOWN, a.slice(0, 4).map(Number)); } return; }
-    if (!Array.isArray(m.p) || !Array.isArray(m.d)) return; const row = [+m.p[0], +m.p[1], +m.d[0], +m.d[1]]; if (!row.every(isFinite)) return; if (!m.h) lies(DOWN, row.slice());
-    hearing++; try { const ok = CBZ.standing.fell(+m.p[0], +m.p[1], +m.d[0], +m.d[1], Math.min(60, Math.abs(+m.v) || 0), Array.isArray(m.h) && m.h.length === 4 ? m.h.map(Number) : null); if (!ok && !m.h) lies(LATE, row); } finally { hearing--; }
+    bindBlows();
+    if (Array.isArray(m.all)) { if (m.id === net.hostId) for (const a of m.all.slice(0, 300)) if (Array.isArray(a) && (a.length === 4 || a.length === 9) && a.every(isFinite)) { lies(LATE, a.map(Number)); lies(DOWN, a.map(Number)); } return; }
+    if (!Array.isArray(m.p) || !Array.isArray(m.d)) return; const row = [+m.p[0], +m.p[1], +m.d[0], +m.d[1]]; if (!row.every(isFinite)) return;
+    const v = Math.min(60, Math.abs(+m.v) || 0), hole = Array.isArray(m.h) && m.h.length === 4 && m.h.every(isFinite) ? m.h.map(Number) : null; if (hole) row.push(v, ...hole);
+    lies(DOWN, row.slice());
+    if (hole && !frontAt(row[0], row[1])) { lies(LATE, row); return; }
+    hearing++; try { if (!CBZ.standing.fell(row[0], row[1], row[2], row[3], v, hole)) lies(LATE, row); } finally { hearing--; }
+  });
+
+  /* HIS AEROPLANE INTO A HOUSE. The bang is said like any other ("boom"); the hole in the outline of the machine, the floors
+     that burn, and whether the tower stands (city/structural.js airHit) were on his page alone. What is not built here takes it
+     as a record at once, and the hole when it is. Kept with the town for whoever comes later.
+       a row: x z of the lot, { the strike } */
+  const PLANES = [], HOLES = []; let holeT = 0;
+  const STRIKE = ["x", "y", "z", "dx", "dz", "v", "mass", "span", "fus", "tail", "roll", "fuel"];
+  const lotOf = function (q) { return lotsHere().find(function (l) { return Math.abs(l.cx - q[0]) < 0.6 && Math.abs(l.cz - q[1]) < 0.6; }); };
+  function saysPlane() {
+    const S = CBZ.structure; if (!S || !S.airHit || S.onStrike) return;
+    S.onStrike = function (lot, o) {
+      if (hearing || !inTown()) return; bindBlows(); const w = { cls: o.cls }; for (const k of STRIKE) if (Number.isFinite(o[k])) w[k] = r2(o[k]);
+      const row = [r2(lot.cx), r2(lot.cz), w]; PLANES.push(row); if (PLANES.length > 24) PLANES.shift(); say({ e: "airin", l: [row] });
+    };
+  }
+  if (CBZ.onAlways) CBZ.onAlways(0.43, saysPlane);
+  function strike(q, old) {
+    const S = CBZ.structure, l = S && S.airHit && lotOf(q); if (!l || l.demolished) return !!l; if (S.raising && S.raising(l)) return false;
+    hearing++; try { S.airHit(l, Object.assign({}, q[2], { told: true, old: old })); } finally { hearing--; } return !S.hasShell || S.hasShell(l);
+  }
+  net.onEv("airin", function (m) {
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l)) return; bindBlows();
+    for (const q of m.l.slice(0, 24)) {
+      if (!Array.isArray(q) || !Number.isFinite(q[0]) || !Number.isFinite(q[1]) || !q[2] || typeof q[2].cls !== "string" || !STRIKE.slice(0, 5).every(function (k) { return Number.isFinite(q[2][k]); })) continue;
+      const w = { cls: q[2].cls }; for (const k of STRIKE) if (Number.isFinite(q[2][k])) w[k] = q[2][k];
+      const row = [q[0], q[1], w]; if (m.to != null && PLANES.some(function (p) { return p[0] === row[0] && p[1] === row[1] && p[2].y === w.y && p[2].v === w.v; })) continue;
+      PLANES.push(row); if (PLANES.length > 24) PLANES.shift(); if (!strike(row, m.to != null)) HOLES.push(row);
+    }
+  });
+  net.on("join", function (m) { bindBlows(); if (net.isHost() && inTown() && PLANES.length && m.id !== net.id) net.sendEv({ e: "airin", to: m.id, l: PLANES }); });
+  const noPlanes = function () { PLANES.length = HOLES.length = 0; }; fresh.push(noPlanes); asGuest(noPlanes);
+  if (CBZ.onAlways) CBZ.onAlways(46.375, function (dt) {
+    if (!HOLES.length || (holeT -= dt || 0.016) > 0 || !live()) return; holeT = 0.7;
+    for (let i = HOLES.length - 1; i >= 0; i--) if (strike(HOLES[i], true)) HOLES.splice(i, 1);
   });
 
   /* A PANE THAT IS OUT IS OUT FOR EVERYBODY, also for him who was a mile off when it went and
@@ -828,14 +889,14 @@
   const paneKey = function (x, y, z) { return Math.round(x * 100) + "," + Math.round(y * 100) + "," + Math.round(z * 100); };
   function paneOut(k) { PANES.delete(k); PANES.add(k); if (PANES.size > 1200) PANES.delete(PANES.values().next().value); }
   CBZ.cityGlassTell = function (gp) {
-    if (g.mode !== "city" || g.state !== "playing") return;
+    if (g.mode !== "city" || g.state !== "playing") return; bindBlows();
     const k = paneKey(gp.x, gp.y, gp.z), known = PANES.has(k); paneOut(k);
     if (!known && !hearing && live() && net.players.size) outNow.push(k);
   };
-  net.on("join", function (m) { if (net.isHost() && live() && PANES.size && m.id !== net.id) net.sendEv({ e: "glass", to: m.id, l: [...PANES] }); });
-  for (const w of ["welcome", "_offline"]) net.on(w, function () { PANES.clear(); OUT.clear(); outNow.length = 0; });
+  net.on("join", function (m) { bindBlows(); if (net.isHost() && inTown() && PANES.size && m.id !== net.id) net.sendEv({ e: "glass", to: m.id, l: [...PANES] }); });
+  const whole = function () { PANES.clear(); OUT.clear(); outNow.length = 0; }; fresh.push(whole); asGuest(whole);
   net.onEv("glass", function (m) {
-    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l)) return;
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l)) return; bindBlows();
     for (const k of m.l.slice(0, 1200)) if (typeof k === "string" && /^-?\d+,-?\d+,-?\d+$/.test(k)) { paneOut(k); OUT.set(k, k.split(",").map(function (v) { return v / 100; })); }
     outT = 0;
   });
@@ -862,24 +923,25 @@
        net.goods.back(name, key)   I have put it back */
   const KINDS = CBZ.goodsKinds = CBZ.goodsKinds || {}, HELD = new Map(), WAITS = new Map(); let waitT = 0;
   const idOf = function (n, k) { return n + "|" + k; }, before = function (a, b) { return a === net.hostId || b !== net.hostId && a < b; };
+  const ME = 0, say = function (m) { if (inRoom() && net.players.size) net.sendEv(m); };        // (my number in the room changes with the room)
   net.goods = {
     reach: function (n, k) {
-      if (!inRoom()) return true; const i = idOf(n, k), h = HELD.get(i);
-      if (h && h.by !== net.id && performance.now() - h.t < 1500) return false;
-      HELD.delete(i); HELD.set(i, { by: net.id, t: performance.now() }); if (HELD.size > 600) HELD.delete(HELD.keys().next().value);
-      if (net.players.size) net.sendEv({ e: "goods", n: n, k: k, on: 1 }); return true;
+      if (!inTown()) return true; bindBlows(); const i = idOf(n, k), h = HELD.get(i);
+      if (h && h.by !== ME && performance.now() - h.t < 1500) return false;
+      HELD.delete(i); HELD.set(i, { by: ME, t: performance.now() }); if (HELD.size > 600) HELD.delete(HELD.keys().next().value);
+      say({ e: "goods", n: n, k: k, on: 1 }); return true;
     },
-    got: function (n, k) { const h = inRoom() && HELD.get(idOf(n, k)); return !h || h.by === net.id; },
-    back: function (n, k) { const i = idOf(n, k), h = HELD.get(i); if (!inRoom() || !h || h.by !== net.id) return; HELD.delete(i); if (net.players.size) net.sendEv({ e: "goods", n: n, k: k, on: 0 }); },
+    got: function (n, k) { const h = inTown() && HELD.get(idOf(n, k)); return !h || h.by === ME; },
+    back: function (n, k) { const i = idOf(n, k), h = HELD.get(i); if (!inTown() || !h || h.by !== ME) return; HELD.delete(i); say({ e: "goods", n: n, k: k, on: 0 }); },
   };
   function goods(n, k, on, by) {
     if (typeof n !== "string" || typeof k !== "string" || k.length > 60 || !Object.hasOwn(KINDS, n)) return; const i = idOf(n, k), h = HELD.get(i);
-    if (on && h && h.by === net.id && performance.now() - h.t < 1500 && before(net.id, by)) return;
+    if (on && h && h.by === ME && performance.now() - h.t < 1500 && before(net.id, by)) return;
     if (on) HELD.set(i, { by: by, t: performance.now() }); else if (h && h.by === by) HELD.delete(i);
     if (KINDS[n](k, !!on)) WAITS.delete(i); else { WAITS.set(i, [n, k, !!on]); if (WAITS.size > 600) WAITS.delete(WAITS.keys().next().value); }
   }
   net.onEv("goods", function (m) {
-    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id) return;
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id) return; bindBlows();
     if (Array.isArray(m.l)) { if (m.id === net.hostId) for (const q of m.l.slice(0, 600)) if (Array.isArray(q)) goods(q[0], q[1], 1, m.id); return; }
     goods(m.n, m.k, m.on, m.id);
   });
@@ -897,25 +959,30 @@
     if (k[0] === "l") return lotsHere().find(function (l) { return near(l.cx, l.cz); }) || null;
     const q = (CBZ.cityRegisters ? CBZ.cityRegisters.list() : []).find(function (r) { return r.bankDrawer && near(r.x, r.z); }); return q ? q.bankDrawer : null;
   }
+  const TOOK = new Set();
+  const takes = function (row) { TILLS.push(row); if (TILLS.length > 80) TILLS.shift(); if (row[4]) { TOOK.add(row[4]); if (TOOK.size > 400) TOOK.delete(TOOK.values().next().value); } };
   CBZ.netTill = function (src, n, point, o) {
-    if (!inRoom() || o.by !== "player" && !net.isHost()) return; const k = tillKey(src); if (!k) return;
-    const row = [k, n, point, (o.rob ? 1 : 0) | (o.hit ? 2 : 0) | (o.hand === 1 ? 4 : 0)]; TILLS.push(row); if (TILLS.length > 80) TILLS.shift();
-    if (net.players.size) net.sendEv({ e: "till", l: [row] });
+    if (!inTown() || net.active && o.by !== "player" && !net.isHost()) return; const k = tillKey(src); if (!k) return; bindBlows();
+    const row = [k, n, point, (o.rob ? 1 : 0) | (o.hit ? 2 : 0) | (o.hand === 1 ? 4 : 0), mine + ++own]; takes(row);
+    say({ e: "till", l: [row] });
   };
   net.onEv("till", function (m) {
-    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l) || !CBZ.cityTill) return;
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l) || !CBZ.cityTill) return; bindBlows();
     for (const q of m.l.slice(0, 80)) {
       if (!Array.isArray(q) || !Array.isArray(q[0]) || !(q[1] > 0) || !Number.isFinite(q[1]) || typeof q[2] !== "string") continue;
+      if (TOOK.has(q[4])) { if (!TILLS.some(function (t) { return t[4] === q[4]; })) TILLS.push(q); continue; }
       const src = tillAt(q[0]); if (src) CBZ.cityTill.take(src, { point: q[2], max: q[1], by: "net", rob: !!(q[3] & 1), hit: !!(q[3] & 2), hand: q[3] & 4 ? 1 : 0 });
-      TILLS.push(q); if (TILLS.length > 80) TILLS.shift();
+      takes(q);
     }
   });
   net.on("join", function (m) {
-    if (!net.isHost() || !live() || m.id === net.id) return;
+    bindBlows(); if (!net.isHost() || !inTown() || m.id === net.id) return;
     if (HELD.size) net.sendEv({ e: "goods", to: m.id, l: [...HELD.keys()].map(function (i) { const c = i.indexOf("|"); return [i.slice(0, c), i.slice(c + 1)]; }) });
     if (TILLS.length) net.sendEv({ e: "till", to: m.id, l: TILLS });
   });
-  for (const w of ["welcome", "_offline"]) net.on(w, function () { HELD.clear(); WAITS.clear(); TILLS.length = 0; });
+  fresh.push(function () { HELD.clear(); WAITS.clear(); TILLS.length = 0; TOOK.clear(); });
+  // (what was taken from the shops of my own town stands in his, unless his list says otherwise)
+  asGuest(function () { WAITS.clear(); HELD.forEach(function (h, i) { const c = i.indexOf("|"); WAITS.set(i, [i.slice(0, c), i.slice(c + 1), false]); }); HELD.clear(); TILLS.length = 0; });
 
   // the glass, the lamps and the dirt of two cars that met (city/crashburst.js)
   const paint = function (c) { return c ? net.carPaint(c) : undefined; };
@@ -954,7 +1021,7 @@
       if (!hearing && live() && net.isHost() && net.players.size && a && a.nid && (a.dead || a.ko > 0 || o && o.dead)) {
         const q = {}; for (const k of FALL) { const v = o && o[k], t = typeof v; if (t === "number" ? isFinite(v) : t === "string" || v === true) q[k] = t === "number" ? r2(v) : v; }
         const gr = a.group, p = gr ? gr.position : a.pos, r = f.apply(this, arguments);
-        if (r) net.sendEv({ e: "down", nid: a.nid, o: q, sd: a._deathSeed, h: gr ? r2(gr.rotation.y) : 0, p: [r2(p.x), r2(p.y), r2(p.z)] });
+        if (r) net.toSeers(a.nid, { e: "down", nid: a.nid, o: q, sd: a._deathSeed, h: gr ? r2(gr.rotation.y) : 0, p: [r2(p.x), r2(p.y), r2(p.z)] });
         return r;
       }
       return f.apply(this, arguments);

@@ -5,14 +5,18 @@
    agent for a colleague and looked on.)
 
    HE KNOWS WHO YOU ARE. Whoever works for you (CBZ.ownBoss, city/ownhouse.js)
-   never answers a blow of yours with a gun, and none of the others takes it
+   never answers a fist of yours with a gun, and none of the others takes it
    for an attack. What they do depends on how far you go, and who they are:
      once        he staggers, steps back out of your reach with his palms up
                  and asks what that was for; one of the others asks you
      again       two of them step between; he goes behind them
      and again   everybody keeps his distance: no hands on the President, but
                  nobody stands where you can reach him either
-     a gun, a blade   they get away from it and call for you to put it down
+     a blade     they get away from it
+     a gun       he is nobody of yours from that round on: whoever is hit, and
+                 whoever of your guards stands there and has one, shoots back.
+                 One stray round while somebody else is attacking you is a
+                 stray round
      too often   EVERY MAN HAS HIS OWN PATIENCE (his nature, and what his
                  service thinks of you). Past it he hands in his badge and goes
                  home, and the papers have it. One in a few, where you are not
@@ -34,7 +38,7 @@
   "use strict";
   const CBZ = window.CBZ; if (!CBZ || CBZ.ownBlow || !CBZ.onUpdate) return;
   const g = CBZ.game || {}, QUIET = 45, HELD = [0, 3.2, 9, 15], BACK = [0, 2.2, 4.4, 6.5];
-  const B = { n: 0, t: -1e9, lvl: 0, gunT: -1e9, gunSay: 0, asked: 0, news: -1e9, other: 0, otherT: -1e9, otherWho: null };
+  const B = { n: 0, t: -1e9, lvl: 0, strayT: -1e9, asked: 0, news: -1e9, other: 0, otherT: -1e9, otherWho: null };
   const LINES = [], GOING = [], ON = new Set(); let clock = 0;
   const P = () => CBZ.player, safe = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
   const h01 = (q, salt) => CBZ.hash01 ? CBZ.hash01((q._roleSeedX != null ? q._roleSeedX : (q._roleSeedX = q.pos.x)), (q._roleSeedZ != null ? q._roleSeedZ : (q._roleSeedZ = q.pos.z)), salt) : 0.5;
@@ -48,9 +52,9 @@
   const pick = (q, L) => L[Math.min(L.length - 1, Math.floor(h01(q, 0x0b1 + B.n * 7) * L.length))];
 
   // his people near you who can move, the shift leader first, then the nearest
-  function mates(r, not) {
+  function mates(r, not, sent) {
     const out = [], L = CBZ.cityPeds || [], y = P().pos.y || 0;
-    for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && q._protUnit && q !== not && !q.dead && !(q.ko > 0) && !q.restraint && !q._order && !q.inCar && !q._cbzSeat && !q.rage && q.pos && Math.abs((q.pos.y || 0) - y) < 2 && gap(q) < r && CBZ.ownBoss(q)) out.push(q); }
+    for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && q._protUnit && q !== not && !q.dead && !(q.ko > 0) && !q.restraint && (sent || !q._order) && !q.inCar && !q._cbzSeat && !q.rage && q.pos && Math.abs((q.pos.y || 0) - y) < 2 && gap(q) < r && CBZ.ownBoss(q)) out.push(q); }
     return out.sort((a, b) => (b._protRole === "shift-leader") - (a._protRole === "shift-leader") || gap(a) - gap(b));
   }
   function loyal(q, kind) {
@@ -75,14 +79,14 @@
 
   function blow(q, how) {
     const kind = CBZ.ownBoss ? CBZ.ownBoss(q) : ""; if (!q || !kind) { stranger(q); return false; }
-    how = how || {}; const hard = !!(how.gun || how.blade), was = B.n;
+    how = how || {}; if (how.gun) return shot(q, kind);
+    const hard = !!how.blade;
     if (clock - B.t > QUIET) B.n = 0;
-    // (a magazine is one thing you did, not thirty)
-    if (!(how.gun && clock - B.t < 0.5 && was)) { B.n++; q._obN = (clock - (q._obT || -1e9) > 300 ? 0 : q._obN || 0) + (hard ? 2 : 1); cost(q, kind, hard ? 5 : B.n > 1 ? 1.6 : 1); }
-    q._obT = B.t = clock; if (how.gun) B.gunT = clock;
+    B.n++; q._obN = (clock - (q._obT || -1e9) > 300 ? 0 : q._obN || 0) + (hard ? 2 : 1); cost(q, kind, hard ? 5 : B.n > 1 ? 1.6 : 1);
+    q._obT = B.t = clock;
     forget(q); q.fear = Math.min(6, (q.fear || 0) + 1);
-    if (kind === "staff") { if (how.gun || q.dead) return false; later(0.4, q, pick(q, ["What are you doing?", "Please! Stop!", "Have you lost your mind?"])); gather(q, B.lvl = Math.min(3, Math.max(hard ? 3 : 1, B.n)), hard); return false; }      // (he runs from you, like anybody: peds.js)
-    if (q._protUnit && !how.gun) q._guardHitAt = CBZ.now;
+    if (kind === "staff") { if (q.dead) return false; later(0.4, q, pick(q, ["What are you doing?", "Please! Stop!", "Have you lost your mind?"])); gather(q, B.lvl = Math.min(3, Math.max(hard ? 3 : 1, B.n))); return false; }      // (he runs from you, like anybody: peds.js)
+    if (q._protUnit) q._guardHitAt = CBZ.now;
     const lvl = B.lvl = hard || B.n >= 5 ? 3 : B.n >= 2 ? 2 : 1, s = sir(kind), l = loyal(q, kind);
     if (!how.down && !(q.ko > 0) && !q.dead) {
       if (q._protUnit) part(q, "back", lvl);
@@ -90,13 +94,29 @@
       later(0.35, q, pick(q, hard ? ["Jesus! It's me!", "Stop! Stop!"] : lvl === 1 ? [s + "?!", "What was that for, " + s + "?", "Ow. " + s + ", it's me.", "Did I do something, " + s + "?"]
         : ["Stop it, " + s + ".", "I work for you!", "That's enough. Please.", "I'm not going to hit you back, " + s + "."]));
     }
-    gather(q, lvl, how.gun);
+    gather(q, lvl);
     return true;
   }
+  /* YOU SHOT HIM. (page, 2027-01-01: the agents stepped back and asked for the gun, please, while you were firing it at them.)
+     False: he is not yours any more, and answers like anybody who was shot (peds.js cityShotBack). */
+  function shot(q, kind) {
+    const you = CBZ.city.playerActor, stray = clock - B.strayT > QUIET && (CBZ.cityPeds || []).some(o => o !== q && o.rage === you && !o._turned && !o.dead && !(o.ko > 0) && o.pos && gap(o) < 45);
+    if (stray) { B.strayT = clock; if (q.hp > 0) say(q, "Watch your fire!"); return true; }
+    if (clock - B.strayT < 0.5) return true;                  // (the same burst)
+    const L = mates(26, q, true); cost(q, kind, 5); turn(q);
+    for (const m of L) { turn(m); CBZ.cityShotBack(m, you); }
+    if (L[0]) say(L[0], "He's shooting at us!".replace("He", P().gender === "f" ? "She" : "He"));
+    return false;
+  }
+  // he works for you no longer, and is his own man
+  function turn(q) {
+    const Pr = CBZ.protection; done(q); if (q._order && CBZ.cityOrders2) CBZ.cityOrders2.clear(q); q._order = null;
+    if (q._protUnit && Pr && Pr.relieve) Pr.relieve(q, false);
+    q.companion = q.recruited = false; if (q.faction === "player") q.faction = null; q._turned = true; q.controlled = false; q.staffPost = null; q.aggr = Math.max(q.aggr || 0, 0.9); q.fear = 0;
+  }
   // what the others do about it
-  function gather(q, lvl, gun) {
-    const L = mates(gun ? 26 : 14, q), s = sir("state"), a = L[0]; if (!a) return;
-    if (gun) { for (const m of L) part(m, "back", 3); if (clock > B.gunSay) { B.gunSay = clock + 3.5; say(a, "Gun down, " + s + "! Put the gun down!"); } return; }
+  function gather(q, lvl) {
+    const L = mates(14, q), s = sir("state"), a = L[0]; if (!a) return;
     if (lvl === 1) { later(1.5, a, pick(a, ["Everything all right, " + s + "?", s + "? What happened?", "Do we have a problem, " + s + "?"])); return; }
     if (lvl === 2) { part(a, "between", 2, q); if (L[1]) part(L[1], "between", 2, q); later(0.9, a, pick(a, ["That's enough, " + s + ".", "Easy, " + s + ". Look at me.", "Walk with me, " + s + "."])); return; }
     for (const m of L) part(m, "back", 3);
@@ -115,8 +135,8 @@
     const q = o.q, Pr = CBZ.protection; if (q.dead || q.ko > 0 || q.restraint || !CBZ.ownBoss(q)) return; done(q);
     if (o.swings) {
       say(q, pick(q, ["Enough!", "You want to fight? Fight!", "Try that again!"])); q._holster = null; q.armed = false; q.weapon = null; q.ammo = 0; if (CBZ.syncActorWeapon) safe(() => CBZ.syncActorWeapon(q));      // (his gun stays out of it)
-      if (q._protUnit && Pr && Pr.relieve) Pr.relieve(q, false); q.companion = q.recruited = false; q._turned = true; q.controlled = false; q.staffPost = null;
-      q.rage = CBZ.city.playerActor; q.state = "fight"; q.fear = 0; q.aggr = Math.max(q.aggr || 0, 0.9); return news(o, "swings");
+      turn(q);
+      q.rage = CBZ.city.playerActor; q.state = "fight"; return news(o, "swings");
     }
     say(q, o.kind === "crew" ? "Find yourself another fool. I'm out." : pick(q, ["I'm done. Hit somebody else.", "You can have the badge back.", "I swore to protect you. Not this."]));
     if (q._protUnit && Pr && Pr.relieve) Pr.relieve(q, true); else if (CBZ.cityDismiss) safe(() => CBZ.cityDismiss(q, { nod: 0 })); news(o, "quits");
@@ -140,7 +160,7 @@
     } else if (d > r) { r = d; }                              // (far enough: he stands)
     const x = p.pos.x + dx / d * r, z = p.pos.z + dz / d * r, off = Math.hypot(x - q.pos.x, z - q.pos.z);
     q.path = null; q.pause = 0; q.state = off > 0.35 ? "walk" : "idle";
-    Pr.order(q, x, z, B.gunT > clock - 6 && off > 1.5 ? 4.2 : off > 1.2 ? 2.4 : 1.3, Math.atan2(p.pos.x - q.pos.x, p.pos.z - q.pos.z), true, 0, 0, 0.3);
+    Pr.order(q, x, z, off > 1.2 ? 2.4 : 1.3, Math.atan2(p.pos.x - q.pos.x, p.pos.z - q.pos.z), true, 0, 0, 0.3);
     const pose = gap(q) < 5 ? "backup" : null, ch = q.char;
     if (ch && pose !== o.pose && (!ch.pose || ch.pose === o.pose)) { ch.pose = pose; o.pose = pose; }
     return true;
@@ -151,9 +171,7 @@
     for (let i = LINES.length - 1; i >= 0; i--) if (clock >= LINES[i].t) { const l = LINES.splice(i, 1)[0]; if (!l.q.rage && gap(l.q) < 30) say(l.q, l.text); }
     for (let i = GOING.length - 1; i >= 0; i--) if (clock >= GOING[i].t) leaves(GOING.splice(i, 1)[0]);
     for (const q of ON) if (q.dead || q.ko > 0 || !q._ob || clock > q._ob.till + 0.5) done(q);
-    // he still has it in his hand: nobody comes back until it is away
-    if (clock - B.gunT < 25 && CBZ.cityHasGun && CBZ.cityHasGun()) { if (ON.size) { for (const q of ON) if (q._ob) q._ob.till = Math.max(q._ob.till, clock + 2); if (clock > B.gunSay) { const a = mates(26)[0]; B.gunSay = clock + 5; if (a) say(a, "Please, " + sir("state") + ". The gun."); } } }
-    else if (B.lvl >= 2 && clock - B.t > 11 && !ON.size) { B.lvl = 0; const a = safe(() => CBZ.protection.posture("president"), "normal") === "normal" ? mates(20)[0] : null; if (a) say(a, "Are we good, " + sir("state") + "?"); }
+    if (B.lvl >= 2 && clock - B.t > 11 && !ON.size) { B.lvl = 0; const a = safe(() => CBZ.protection.posture("president"), "normal") === "normal" ? mates(20)[0] : null; if (a) say(a, "Are we good, " + sir("state") + "?"); }
     else if (clock - B.t > QUIET) B.lvl = 0;
   });
   CBZ.ownBlow = blow; blow.busy = busy; blow.drives = drives;

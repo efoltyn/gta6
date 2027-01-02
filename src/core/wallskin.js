@@ -91,7 +91,7 @@
   }
   const TEX = { value: null };
 
-  // vWkA: the wall's own direction (x and z of T), how far along it the post stands, and the kind (16 more: it lies flat)
+  // vWkA: the wall's own direction (x and z of T), how far along it the post stands, and the kind (16 more: it lies flat, along x; then y is how far up z the post stands)
   const V_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying vec4 vWkA;\nuniform float wkFix;\nuniform vec3 wkAt;\n";
   const V_BODY =
     "\n{\n#ifdef USE_INSTANCING\n  mat4 wkM = modelMatrix * instanceMatrix;\n#else\n  mat4 wkM = modelMatrix;\n#endif\n" +
@@ -101,7 +101,7 @@
     "  if ( wkFix < 0.0 ) { vec3 wkB = mod( floor( color.rgb * 255.0 + 0.5 ), vec3( 2.0, 2.0, 4.0 ) ); wkK = wkB.r + 2.0 * wkB.g + 4.0 * wkB.b; }\n#endif\n" +
     "  bool wkUp = abs( vWkN.y ) > 0.6;\n" +
     "  vec2 wkT = wkUp ? vec2( 1.0, 0.0 ) : floor( vec2( vWkN.z, - vWkN.x ) / max( length( vWkN.xz ), 1e-6 ) * 4096.0 + 0.5 ) / 4096.0;\n" +
-    "  vWkA = vec4( wkT, dot( wkAt.xz, wkT ), wkK + ( wkUp ? 16.0 : 0.0 ) );\n}\n";
+    "  vWkA = wkUp ? vec4( 1.0, wkAt.z, wkAt.x, wkK + 16.0 ) : vec4( wkT, dot( wkAt.xz, wkT ), wkK );\n}\n";
 
   const F_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying vec4 vWkA;\n#ifdef WK_HOUSE\nflat varying vec3 vWkC;\n#endif\nuniform sampler2D wkTex;\n" + (LOW ? "#define WK_LOW\n" : "") +
     "uniform float wkNight;\nuniform float wkWet;\n" +
@@ -165,14 +165,16 @@
     "  int k = int( vWkA.w + 0.5 ); float dist = length( vViewPosition );\n" +
     "  bool flatOne = k > 15; if ( flatOne ) k -= 16;\n" +
     // floodlights: from below, a pool each three metres
-    "#ifndef WK_HOUSE\n  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = dot( vWkP.xz, vWkA.xy ) + vWkA.z, pool = 0.5 + 0.5 * cos( s * 2.1 );\n" +
+    "#ifndef WK_HOUSE\n  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = ( flatOne ? vWkP.x : dot( vWkP.xz, vWkA.xy ) ) + vWkA.z, pool = 0.5 + 0.5 * cos( s * 2.1 );\n" +
     "    wkGlow = ( base * 0.72 + 0.03 ) * vec3( 1.0, 0.80, 0.54 ) * wkNight * ( 0.55 + 0.45 * pool ) * ( fn.y > 0.5 ? 0.12 : fn.y < -0.5 ? 1.2 : 1.0 ) * ( 1.0 - 0.8 * smoothstep( 250.0, 420.0, dist ) ); } }\n#endif\n" +
     "  if ( k == 0 ) return base;\n" +
     // (the tone a house has had from far off all along: its paint with the joints in it)
     "#ifdef WK_HOUSE\n  if ( k == 1 ) base = mix( base, vec3( 0.63, 0.60, 0.54 ), 0.088 ); else if ( k == 8 ) base = 0.90 * mix( base, base.bgr, 0.12 ) + vec3( 0.014, 0.013, 0.012 ) + 0.015 * base;\n#endif\n" +
     "  wkIs = true;\n" +
-    "  vec3 n = normalize( vWkN ), T = vec3( vWkA.x, 0.0, vWkA.y ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );\n" +
+    "  vec3 n = normalize( vWkN ), T = flatOne ? vec3( 1.0, 0.0, 0.0 ) : vec3( vWkA.x, 0.0, vWkA.y ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );\n" +
     "#ifdef WK_HOUSE\n  if ( ! flatOne ) B = cross( n, T );\n  vec2 p = vec2( dot( vWkP, T ), dot( vWkP, B ) + vWkC.x );\n#else\n  vec2 p = vec2( dot( vWkP, T ), dot( vWkP, B ) );\n#endif\n" +
+    // (slab: a floor of concrete, or the underside of one. It lies in a house: no rain, no soot, no dust)
+    "  vec2 from = vec2( vWkA.z, flatOne ? vWkA.y : 0.0 ); bool slab = k == 3 && flatOne, over = slab && n.y > 0.0;\n" +
     "  vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition ); wkT = mat3( viewMatrix ) * T; wkB = mat3( viewMatrix ) * B;\n" +
     "  vec2 gx = vec2( dot( dx, wkT ), dot( dx, wkB ) ), gy = vec2( dot( dy, wkT ), dot( dy, wkB ) ), fw = abs( gx ) + abs( gy );\n" +
     // A DRESSED STONE of a house (facades/house_parts.js, HP.DRESSED): its corners' normals lean to its upper and its lower edge, so a pixel knows how far it is to either
@@ -183,12 +185,12 @@
     "  wkRough = k == 6 ? 0.42 : k == 1 ? 0.93 : k == 3 ? 0.9 : 0.84; wkMetal = k == 6 ? 0.55 : 0.0;\n" +
     "  if ( shut <= 0.0 ) return base;\n" +
     "  float lum = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) ), near = 1.0 - smoothstep( 14.0, 40.0, dist );\n" +
-    "  vec4 blot = texture2D( wkTex, p * 0.037 + vec2( fract( vWkA.z * 0.037 ), 0.0 ) ); float cg = length( vec2( dFdx( blot.g ), dFdy( blot.g ) ) );\n" +
-    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ) + 0.5 * sin( ( p.x + vWkA.z ) * 0.083 ), p.y * 0.043 ) + 0.37 + vec2( 0.14 * ( blot.g - 0.5 ), 0.045 * ( blot.r - 0.5 ) ) ); float rain = streak.g;\n" +
+    "  vec4 blot = texture2D( wkTex, p * 0.037 + fract( from * 0.037 ) ); float cg = length( vec2( dFdx( blot.g ), dFdy( blot.g ) ) );\n" +
+    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ) + 0.5 * sin( ( p.x + vWkA.z ) * 0.083 ), p.y * 0.043 + fract( from.y * 0.043 ) ) + 0.37 + vec2( 0.14 * ( blot.g - 0.5 ), 0.045 * ( blot.r - 0.5 ) ) ); float rain = streak.g;\n" +
     // THE GRAIN: clay and sand are even, stone lies in beds, a board leaves its own long fibres. Far off a phone makes do with the two it has read.
     "#ifdef WK_LOW\n  vec4 grain = 0.5 + ( vec4( streak.r, blot.r, streak.b, blot.a ) - 0.5 ) * 0.34;\n#else\n  vec4 grain = vec4( 0.5 );\n#endif\n" +
     "  if ( near > 0.0 ) {\n" +
-    "    vec2 g = flatOne ? vec2( 1.7 ) : k == 8 ? vec2( 0.34, 0.58 ) : k == 2 ? vec2( 1.1, 2.3 ) : k == 3 ? vec2( 2.9, 0.43 ) : vec2( 1.7 ), at = p * g + vec2( fract( vWkA.z * g.x ), 0.0 );\n" +
+    "    vec2 g = slab ? vec2( 0.47 ) : flatOne ? vec2( 1.7 ) : k == 8 ? vec2( 0.34, 0.58 ) : k == 2 ? vec2( 1.1, 2.3 ) : k == 3 ? vec2( 2.9, 0.43 ) : vec2( 1.7 ), at = p * g + fract( from * g ); if ( slab ) { mat2 turn = mat2( 0.84, 0.54, - 0.54, 0.84 ) * 0.47; at = turn * p + fract( turn * from ) + 0.14 * blot.g; }\n" +
     // (its own level: a branch has no slopes to ask. Within arm's length once more, five times finer: the sand itself)
     "#ifdef WK_LOW\n    vec2 q = fw * g * 256.0; float l = log2( max( 0.35 * ( q.x + q.y ), 1e-3 ) ), fine = 1.0 - smoothstep( 1.0, 3.0, dist ); vec4 s = textureLod( wkTex, at, l ), m = vec4( 0.0 );\n" +
     "    if ( fine > 0.0 ) m = textureLod( wkTex, at.yx * 5.0 + 0.21, l + 2.3 ) - 0.5;\n" +
@@ -210,10 +212,12 @@
     "    else if ( k == 5 ) { per.x = 1.24; w.x = 0.0068; deep.x = 0.007; }\n" +                                                         // .. a band butted end to end
     "    else if ( k == 6 ) { per.y = 3.2; w.y = 0.0112; deep.y = 0.014; lift = 0.18; edge = 0.003; }\n#endif\n" +                               // SHEET METAL: a stack joint a storey
     "  }\n" +
-    "  float y = p.y / per.y + lift, row = floor( y );\n" +
+    "#ifndef WK_HOUSE\n  else if ( over ) { per = vec2( 4.2 ); w = vec2( 0.005 ); deep = vec2( 0.012 ); edge = 0.003; lip = 0.001; }\n" +            // A FLOOR, floated and sawn into bays so that it cracks there
+    "  else if ( slab ) { per = vec2( 2.4, 1.2 ); w = vec2( 0.005 ); deep = vec2( 0.002 ); edge = 0.004; }\n#endif\n" +                    // .. and from below as it left the sheets it was poured on
+    "  float bay = from.y / per.y, y = p.y / per.y + fract( bay ) + lift, row = floor( y ) + floor( bay );\n" +
     // (a house is laid in common bond, a course of headers every sixth; no two courses of stone are cut to one length)
     "#ifdef WK_HOUSE\n  if ( k == 1 && mod( row, 6.0 ) > 4.5 ) per.x = 0.1125; if ( k == 8 ) per.x = 0.34 + 0.22 * wkHash( vec2( row, 5.0 ) );\n#endif\n" +
-    "  float post = vWkA.z / per.x, x = p.x / per.x + fract( post ) + ( k == 3 || k == 8 ? wkHash( vec2( row, 8.0 ) ) : bond * mod( row, 2.0 ) );\n" +
+    "  float post = vWkA.z / per.x, x = p.x / per.x + fract( post ) + ( over ? 0.0 : k == 3 || k == 8 ? wkHash( vec2( row, 8.0 ) ) : bond * mod( row, 2.0 ) );\n" +
     "  vec2 id = vec2( w.x > 0.0 ? floor( x ) + floor( post ) : 0.0, w.y > 0.0 ? row : 0.0 );\n" +
     "  wkJf = max( fw * 1.3 / per, 1e-4 ); wkSee = 1.0 - smoothstep( 0.35, 0.85, max( wkJf.x, wkJf.y ) * 0.77 );\n" +
     "  float h = 0.5, h2 = 0.5; if ( wkSee > 0.0 ) { h = wkHash( id ); h2 = wkHash( id.yx + 7.3 ); }\n" +
@@ -288,6 +292,11 @@
     "    if ( dist < 9.0 ) { float s = vWkA.z / 0.11; vec2 u = p / 0.11 + vec2( fract( s ), 0.0 ), i = floor( u ) + vec2( floor( s ), 0.0 ); float a = wkHash( i + 3.7 ), b = wkHash( i.yx + 11.3 ), o = length( ( fract( u ) - 0.2 - 0.6 * vec2( a, b ) ) * 0.11 ), m = 0.0006 + 0.0032 * a * a;\n" +
     "      c *= 1.0 - 0.55 * ( 1.0 - smoothstep( m - wide, m + wide + 0.0004, o ) ) * min( 1.0, m / max( wide, 1e-4 ) ) * ( 1.0 - smoothstep( 4.0, 9.0, dist ) ); }\n" +
     "    wet = 0.34; rough = 0.6;\n" +
+    "  } else if ( slab ) {\n" +
+    "    c = base * ( 1.0 + wkSee * ( h - 0.5 ) * ( over ? 0.12 : 0.24 ) ) * ( 0.90 + 0.20 * grain.r ) * ( 1.0 + near * 0.28 * ( grain.g - 0.5 ) ) * ( 1.0 + 0.40 * ( blot.g - 0.5 ) ) * ( 1.0 - ( over ? 0.55 : 0.38 ) * max( open.x, open.y ) ); floorC = c; wet = 0.0; rough = over ? 0.20 : 0.34;\n" +
+    // what has dripped on it over the years, here and there
+    "    if ( over && dist < 60.0 ) { vec2 u = p / 1.7 + fract( from / 1.7 ), i = floor( u ) + floor( from / 1.7 ); float a = wkHash( i + 21.0 ), r = 0.06 + 2.4 * a;\n" +
+    "      if ( a < 0.15 ) c *= 1.0 - 0.34 * ( 1.0 - smoothstep( 20.0, 60.0, dist ) ) * ( 1.0 - smoothstep( 0.1 * r, r + wide, length( ( u - floor( u ) - 0.3 - 0.4 * vec2( wkHash( i.yx + 2.0 ), a * 6.0 ) ) * 1.7 ) + 2.0 * r * ( grain.g - 0.5 ) ) ); }\n" +
     "  } else if ( k == 4 || k == 5 ) {\n" +
     "    c = base * ( 1.0 + ( w.x + w.y > 0.0 ? wkSee : 0.0 ) * ( h - 0.5 ) * 0.09 ) * ( 0.95 + 0.10 * grain.r ); floorC = c * mix( 0.5, 0.76, wkDeep ); c = mix( c, floorC, bed + flank * ( 1.0 - wkDeep ) );\n" +
     "    wet = 0.24; rough = 0.3;\n" +
@@ -320,12 +329,12 @@
     "    wkRough = mix( 0.72, 0.94, thrown ); rough = mix( 0.34, 1.10, thrown ); wet = 0.32;\n" +
     "  }\n" +
     // what a plain coat shows with the years: hair cracks, and where it was made good or painted over, which takes the light otherwise
-    "  if ( ( k == 7 || k == 3 || k == 10 ) && ! flatOne && dist < 80.0 ) {\n" +
+    "  if ( ( k == 7 || k == 3 || k == 10 ) && ( slab || ! flatOne ) && dist < 80.0 ) {\n" +
     "    float crack = near * smoothstep( 0.60, 0.76, rain ) * ( 1.0 - smoothstep( 0.3, 1.3, abs( blot.g - 0.47 + 0.005 * ( grain.g - 0.5 ) ) / max( cg, 1e-5 ) ) ) * min( 1.0, 0.0045 / max( wide, 1e-4 ) );\n" +
     "    c *= 1.0 - 0.50 * crack;\n" +
-    "    vec2 q = vec2( p.x + vWkA.z, p.y ) * vec2( 0.2326, 0.3226 ), i = floor( q ); float a = wkHash( i + 1.7 );\n" +
+    "    if ( ! slab ) { vec2 q = vec2( p.x + vWkA.z, p.y ) * vec2( 0.2326, 0.3226 ), i = floor( q ); float a = wkHash( i + 1.7 );\n" +
     "    if ( a < ( i.y < 0.5 ? 0.36 : 0.15 ) ) { float b = wkHash( i.yx + 5.1 ); vec2 d = ( abs( q - i - 0.5 - 0.14 * vec2( b - 0.5, 0.5 - b ) ) - vec2( 0.16 + 0.62 * a, 0.12 + 0.20 * b ) ) * vec2( 4.3, 3.1 );\n" +
-    "      coat = ( 1.0 - smoothstep( 40.0, 80.0, dist ) ) * ( 1.0 - smoothstep( - 0.03 - wide, 0.03 + wide, max( d.x, d.y ) + 0.04 * ( grain.g - 0.5 ) ) ); c *= 1.0 + coat * ( b < 0.55 ? - 0.10 : 0.09 ); wkRough -= 0.20 * coat; rough *= 1.0 - 0.45 * coat; }\n" +
+    "      coat = ( 1.0 - smoothstep( 40.0, 80.0, dist ) ) * ( 1.0 - smoothstep( - 0.03 - wide, 0.03 + wide, max( d.x, d.y ) + 0.04 * ( grain.g - 0.5 ) ) ); c *= 1.0 + coat * ( b < 0.55 ? - 0.10 : 0.09 ); wkRough -= 0.20 * coat; rough *= 1.0 - 0.45 * coat; } }\n" +
     "  }\n" +
 
     // whose light it is: the floor's share of the tone, the sides' (a pixel with neither asks nothing more of its lamps)
@@ -338,7 +347,7 @@
     "  float run = ( smoothstep( 0.40, 0.95, rain ) - 0.24 ) * ( 0.70 + 0.60 * smoothstep( 0.25, 0.80, blot.g ) ) * ( k == 7 || k == 3 || k == 10 ? 0.55 : 1.0 );\n" +
     "  if ( flatOne ) run = 0.0; run *= ( 1.0 - 0.8 * coat ) * mix( 0.55, 0.95, smoothstep( 4.0, 22.0, dist ) );\n" +
     // Rain darkens porous walls in streaks. Downward faces stay sheltered. Water stands on the beds and runs down in the joints: a film that hides the sand
-    "  float damp = wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain), pool = damp * min( 1.0, j * 1.6 );\n" +
+    "  float damp = slab ? 0.0 : wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain), pool = damp * min( 1.0, j * 1.6 );\n" +
     "  wkRough = mix( clamp( wkRough + shut * ( k == 6 ? 0.06 : 0.17 ) * ( grain.g - 0.5 ), 0.20, 1.0 ), 0.30, 0.8 * shut * damp );\n" +
     "  wkRough = mix( wkRough, 0.24, pool * 0.85 );\n" +
     "  c *= 1.0 - wet * ( run * ( 0.7 + 0.6 * blot.r ) * vec3( 1.06, 1.0, 0.92 ) + 0.63 * damp ) - 0.22 * pool;\n  c *= 1.0 - ( k == 6 ? 0.0 : k == 1 || k == 3 ? 0.40 : 0.30 ) * damp * ( 1.0 - smoothstep( 40.0, 160.0, dist ) );\n" +
@@ -357,14 +366,14 @@
     "    c *= mix( vec3( 1.0 ), vec3( 0.66, 0.61, 0.54 ), sp * ( k == 6 ? 0.45 : 0.80 ) ) * ( 1.0 - 0.40 * exp( - y / 0.05 ) );\n" +
     "  }\n" +
     "#endif\n" +
-    "  if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );\n" +
+    "  if ( slab ) ; else if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );\n" +
     "  c = max( c, vec3( 0.0 ) );\n" +
 
     "  vec2 relief = ( ( grain.ba - 0.5 ) * rough * ( 1.0 - 0.6 * pool ) - slope ) * ( 1.0 - 0.55 * damp );\n" +
     "  wkBump = ( wkT * relief.x + wkB * relief.y ) * ( k == 6 ? 1.0 - smoothstep( 60.0, 140.0, dist ) : near );\n#ifndef WK_HOUSE\n  wkBump += lean;\n#endif\n" +
     // what a pixel cannot show of the worn edges it scatters: no edge sparkles
     "  wkRough = sqrt( sqrt( wkRough * wkRough * wkRough * wkRough + ( k == 6 ? 0.006 : w.x + w.y > 0.0 ? 0.045 : 0.01 ) * smoothstep( 0.001, 0.012, wide ) ) );\n" +
-    "  wkShine = k == 6 ? 1.0 - smoothstep( 80.0, 260.0, dist ) : mix( 0.55, 1.0, damp ) * ( 1.0 - smoothstep( 25.0, 85.0, dist ) );\n" +
+    "  wkShine = k == 6 ? 1.0 - smoothstep( 80.0, 260.0, dist ) : mix( slab ? 0.2 : 0.55, 1.0, damp ) * ( 1.0 - smoothstep( 25.0, 85.0, dist ) );\n" +
     "  c = mix( base, c, shut ); wkF0 = mix( vec3( k == 1 ? 0.020 : 0.034 ), c, wkMetal );\n" +
     "#ifdef LAMBERT\n  if ( k == 6 ) c *= 1.0 - 0.55 * wkMetal * wkShine;\n#endif\n" +
     "  return c;\n" +
@@ -397,7 +406,7 @@
   const COVER = {
     vars: "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying vec4 vWkA;\nflat varying vec3 vWkC;\nuniform vec3 wkAt;\n",
     vert: "  { bool up = abs( hN.y ) > 0.6; vec2 t = up ? vec2( 1.0, 0.0 ) : floor( normalize( hT.xz ) * 4096.0 + 0.5 ) / 4096.0;\n" +
-      "    vWkP = hA * transformed + ( hO - wkAt ); vWkN = hN; vWkA = vec4( t, dot( wkAt.xz, t ), hK + ( up && hK > 0.5 ? 16.0 : 0.0 ) ); vWkC = vec3( dot( wkAt.xz, hB.xz ) + hY, hW, hZ ); }\n",
+      "    vWkP = hA * transformed + ( hO - wkAt ); vWkN = hN; vWkA = vec4( t, dot( wkAt.xz, t ), hK ); if ( up ) { vWkA.y = wkAt.z; if ( hK > 0.5 ) vWkA.w += 16.0; } vWkC = vec3( dot( wkAt.xz, hB.xz ) + hY, hW, hZ ); }\n",
     none: "vWkP = vec3( 0.0 ); vWkN = vec3( 0.0, 1.0, 0.0 ); vWkA = vec4( 0.0 ); vWkC = vec3( 0.0 );\n",
     frag: function (sh, head, other) {
       feed(sh);
@@ -411,7 +420,7 @@
     const fix = kind == null ? -1 : kind;
     m._cbzWallSkin = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh, fix); };
-    m.customProgramCacheKey = function () { return key + "|wall8" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|wall9" + (LOW ? "l" : ""); };
     return m;
   }
 
@@ -426,6 +435,7 @@
     KIND: KIND,
     LIT: LIT,
     night: function (n) { NIGHT.value = n; },
+    noise: noise,                            // (the rooms' surfaces read the same sheet: city/fitout.js)
     stand: STAND,
     cover: COVER,
     wear: wear,

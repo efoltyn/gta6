@@ -62,13 +62,14 @@
   // Additive MeshBasicMaterial with the soft-beam mask patched in. It stays
   // a MeshBasicMaterial so anything that drives `material.opacity` (the
   // fixtures rig) keeps working; `opacity` is the beam's gain.
+  // (an unlit material is given no normalMatrix: tools/three/build.mjs skips it, so the beam works it out)
   function beamPatch(shader) {
     shader.uniforms.uBeamTime = BEAM_TIME;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>",
         "#include <common>\nvarying float vBT;\nvarying vec3 vBN;\nvarying vec3 vBV;\nvarying vec3 vBW;")
       .replace("#include <project_vertex>",
-        "#include <project_vertex>\n  vBT = position.y;\n  vBN = normalize(normalMatrix * normal);\n  vBV = -mvPosition.xyz;\n  vBW = (modelMatrix * vec4(position, 1.0)).xyz;");
+        "#include <project_vertex>\n  vBT = position.y;\n  vBN = normalize(transpose(inverse(mat3(modelViewMatrix))) * normal);\n  vBV = -mvPosition.xyz;\n  vBW = (modelMatrix * vec4(position, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>",
         "#include <common>\nuniform float uBeamTime;\nvarying float vBT;\nvarying vec3 vBN;\nvarying vec3 vBV;\nvarying vec3 vBW;")

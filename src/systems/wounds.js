@@ -6362,7 +6362,7 @@
          gore at the jaw already did, and in the sea a gush into the cloud
        • THE BODY GOES ON BLEEDING (goreBleed): a flow from the wound in
          litres a second, sized from the wound and the vessel under it. An
-         opened carotid or femoral pours ~1.3 L/min and spurts; an arm's
+         opened carotid or femoral pours ~1.3 L/min; an arm's
          artery less; torn muscle a few millilitres a second. Drips while it
          stands, a pool under it once it is down, a smear when it is dragged.
        • THE JAWS CARRY IT: blood drips from the attacker's mouth on land and

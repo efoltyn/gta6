@@ -1,7 +1,7 @@
 /* ============================================================
-   net/netcrowd.js: CROWDS, THE WAVE AND THE WEATHER, the same for everybody.
+   net/netcrowd.js: CROWDS, THE WAVE, THE STORM AND THE WEATHER, the same for everybody.
 
-   None of the three is sent as a picture of itself. Each comes out of a seed, a
+   None of the four is sent as a picture of itself. Each comes out of a seed, a
    time and a place, and every machine makes it from those:
 
      crowd     what it was called together with, its seed, and what has happened
@@ -9,6 +9,7 @@
                stands: its stage, its temper, the ground it won. Three thousand
                people on the Mall are some two hundred bytes a second.
      wave      where it was called, how high, how long ago (city/tsunami.js)
+     storm     where it stands and what it is, once a second (systems/tornado.js)
      weather   which stretch of the day's list, and how long it still lasts
                (systems/weather.js CBZ.weatherDay); a bolt when one falls
 
@@ -23,15 +24,16 @@
   const live = function () { return net.active && CBZ.game.mode === "city"; }, talk = function () { return live() && net.isHost() && net.players.size > 0; };
 
   // ---- the host tells ----
-  let words = [], wT = 0, sT = 0, waveOn = false, dayN = -1, dayT = 0;
+  let words = [], wT = 0, sT = 0, waveOn = false, stormN = 0, dayN = -1, dayT = 0;
   function crowdSay(w) { if (!talk() || net.isHearing() && w[0] !== "fell") return; if (w[0] === "form") { const f = NET.whole(w[1]); if (f) words.push(["whole", f]); } else words.push(w); }
+  const storm = function () { return CBZ.tornado && CBZ.tornado.word ? CBZ.tornado.word() : []; };
   const wave = function () { return CBZ.cityTsunamiSeed ? CBZ.cityTsunamiSeed() : null; };
   net.on("join", function (m) {
     if (!net.isHost()) return;
     const w = NET.list().map(function (id) { return ["whole", NET.whole(id)]; });
     for (const who in NET.pens || {}) w.unshift(["pen", who, true]);
     net.sendEv({ e: "crowd", to: m.id, w: w });
-    net.sendEv({ e: "sky", to: m.id, day: CBZ.weatherDay ? CBZ.weatherDay.now() : null, all: 1, wave: wave() });
+    net.sendEv({ e: "sky", to: m.id, day: CBZ.weatherDay ? CBZ.weatherDay.now() : null, all: 1, wave: wave(), storm: storm() });
   });
   net.on("welcome", function () { if (CBZ.weatherDay) CBZ.weatherDay.said = function (a) { if (talk()) net.sendEv({ e: "sky", bolt: a }); }; });
   if (CBZ.onAlways) CBZ.onAlways(60.6, function (dt) {
@@ -42,10 +44,12 @@
       wT = 0; let n = 0; for (const id of net.players.keys()) { const R = CBZ.netRemoteActor(id); if (R && !R.loading && R.at) { NET.near[n++] = R.at; } } NET.near.length = n;
       if (words.length) { net.sendEv({ e: "crowd", w: words }); words = []; }
       const s = wave(); if (!!s !== waveOn) { waveOn = !!s; net.sendEv({ e: "sky", wave: s || 0 }); }
+      const c = CBZ.tornado && CBZ.tornado.count ? CBZ.tornado.count() : 0; if (c !== stormN) { stormN = c; net.sendEv({ e: "sky", storm: storm() }); }
     }
     if ((sT += wdt) > 1) {
       sT = 0; const L = NET.list(); if (L.length || net._crowdsWere) { net._crowdsWere = L.length; net.sendEv({ e: "crowds", l: L.map(function (id) { return [id, NET.now(id)]; }) }); }
       const s = wave(); if (s) net.sendEv({ e: "sky", at: s.at });
+      if (stormN) net.sendEv({ e: "sky", storm: storm() });
       const D = CBZ.weatherDay && CBZ.weatherDay.now(); if (D && ((dayT += 1) > 20 || D[0] !== dayN)) { dayT = 0; dayN = D[0]; net.sendEv({ e: "sky", day: D }); }
     }
   });
@@ -81,6 +85,7 @@
     if (!guest(m)) return; const D = CBZ.weatherDay;
     if (m.day && D) D.set(m.day, !!m.all);
     if (m.bolt && D) D.strike(m.bolt);
+    if (Array.isArray(m.storm) && CBZ.tornado && CBZ.tornado.hear) CBZ.tornado.hear(m.storm);
     if (m.wave && CBZ.cityTsunami && !wave()) CBZ.cityTsunami(Object.assign({ told: true }, m.wave));
     else if (m.wave === 0 && CBZ.cityTsunamiState && CBZ.cityTsunamiState() && CBZ.cityTsunamiState().stage !== "calm") CBZ.cityTsunamiAt(1e4);
     if (m.at != null && CBZ.cityTsunamiAt) CBZ.cityTsunamiAt(m.at);

@@ -68,6 +68,19 @@ function torsoPen(THREE, a, b) {
   return worst;
 }
 
+/* THE ARMS STAY ON THE BODY. A shoulder leads a reach by 8 cm at the most, all told, from the joint it is built on; nothing
+   may ever move it sideways or up. (OWNER: "When grabbing someone, my arms fully detach from my body.") */
+const TOL_LEAD = 0.085;
+function shoulderOut(ch) {
+  let out = 0;
+  for (const k of ["la", "ra"]) {
+    const j = ch.parts[k], b = ch._joint0 || (ch._joint0 = {}), at = b[k] || (b[k] = j.position.clone());
+    const back = ch.cuffed || j.userData._armRestZ < 0 || ch._vcuff > 0;      // (cuffed, they sit further back and in: cuffArms)
+    out = Math.max(out, j.position.z - at.z, back ? 0 : Math.max(at.z - j.position.z, Math.abs(j.position.x - at.x), Math.abs(j.position.y - at.y)));
+  }
+  return out * ((ch.group.userData && ch.group.userData.humanScale) || 0.7);
+}
+
 /* ---- one verb, frame by frame ---- */
 function runVerb(v, spec, bodies) {
   const { CBZ, THREE } = v;
@@ -76,6 +89,7 @@ function runVerb(v, spec, bodies) {
   v.world(spec.world || {});
   const a = v.actor(Object.assign({ x: 0, z: 0, yaw: 0, bot: true, name: "A", physique: bodies ? bodies[0] : "average" }, spec.a || {}));
   const t = v.actor(Object.assign({ x: 0, z: 0.9, yaw: Math.PI, bot: true, name: "T", build: (bodies && bodies[2]) || "f", physique: bodies ? bodies[1] : "average" }, spec.t || {}));
+  shoulderOut(a.char); shoulderOut(t.char);                // (as built)
   for (let i = 0; i < 6; i++) v.frame(DT);                 // settle both rigs into their idle
   if (spec.pre) spec.pre(v, a, t);
   const S = V[spec.verb](a, t, spec.opts || {});
@@ -87,6 +101,7 @@ function runVerb(v, spec, bodies) {
   const maxFrames = spec.frames || 600;
   while (frames < maxFrames) {
     v.frame(DT); frames++;
+    { const o = Math.max(shoulderOut(a.char), shoulderOut(t.char)); if (o > (row.lead || 0)) { row.lead = o; row.leadAt = S.phase + "@" + S.k.toFixed(2) + (shoulderOut(a.char) >= o ? " grabber" : " target"); } }
     if (!S.done) {
       if (row.phases[row.phases.length - 1] !== S.phase) row.phases.push(S.phase);
       if (spec.releaseAt && S.phase === "hold" && S.pt > spec.releaseAt && !S.how) V.release(S, spec.releaseHow || "set");
@@ -133,6 +148,7 @@ function runVerb(v, spec, bodies) {
   for (const need of spec.need || ["contact", "release"]) if (!row.phases.includes(need)) { row.ok = false; row.notes.push("no " + need); }
   if (row.maxA > TOL_HAND) { row.ok = false; row.notes.push(`grabber hand ${row.maxA.toFixed(3)} m off`); }
   if (row.maxT > TOL_HAND) { row.ok = false; row.notes.push(`target hand ${row.maxT.toFixed(3)} m off`); }
+  if (row.lead > TOL_LEAD) { row.ok = false; row.notes.push(`a shoulder ${(row.lead * 100).toFixed(1)} cm out of its socket (${row.leadAt})`); }
   if (row.pen > TOL_PEN) { row.ok = false; row.notes.push(`torsos overlap ${(row.pen * 100).toFixed(1)} cm (${row.penAt})`); }
   if (spec.expect && row.outcome !== spec.expect) { row.ok = false; row.notes.push(`outcome ${row.outcome || "-"} != ${spec.expect}`); }
   if (spec.after) { const msg = spec.after(v, S, a, t, row); if (msg) { row.ok = false; row.notes.push(msg); } }
@@ -189,6 +205,9 @@ function landedAfter(kind) {
 /* ---- the table of verbs ---- */
 const specs = [];
 specs.push({ name: "grab", verb: "grab", need: ["contact", "drive", "hold", "release"], releaseAt: 1.0 });
+// (a man who leans and wrenches away from it all the time, as the ones in the street do: the hands stay on him and the arms on you)
+specs.push({ name: "grab+fight", verb: "grab", need: ["contact", "drive", "hold", "release"], releaseAt: 3.0, frames: 900,
+  onFrame(v, S) { if (S.phase === "drive" || S.phase === "hold") { S.writhe = 1; S.strain = 1; } } });
 specs.push({ name: "mug", verb: "mug", need: ["contact", "drive", "outcome", "release"], expect: "took" });
 specs.push({ name: "carry", verb: "carry", need: ["contact", "drive", "hold", "release"], releaseAt: 1.2, frames: 900 });
 specs.push({ name: "carry+walk", verb: "carry", need: ["contact", "drive", "hold", "release"], releaseAt: 2.0, frames: 900,
@@ -266,7 +285,8 @@ for (const c of ctxRows) if (c.want !== c.got) { fails++; console.log(`FAIL cont
    each body's own shape, so the verbs run on every physique, same-type pairs
    and the two broad types against each other (the widest chest meets the
    deepest belly). */
-const PAIRS = [["average", "average"], ["slim", "slim"], ["heavy", "heavy"], ["muscular", "muscular"], ["heavy", "muscular"], ["muscular", "heavy"], ["slim", "heavy"], ["heavy", "heavy", "m"], ["muscular", "heavy", "m"]];
+const PAIRS = [["average", "average"], ["slim", "slim"], ["heavy", "heavy"], ["muscular", "muscular"], ["heavy", "muscular"], ["muscular", "heavy"], ["slim", "heavy"], ["heavy", "heavy", "m"], ["muscular", "heavy", "m"]]
+  .filter((b, i) => { const m = /--part=(\d+)\/(\d+)/.exec(process.argv.join(" ")); return !m || i % m[2] === m[1] - 1; });   // (--part=1/4: a quarter of the pairs, so four can run side by side)
 for (const bodies of PAIRS) for (const s of specs) { const r = runVerb(vS, s, bodies); r.mode = "surv"; results.push(r); }
 // ---- the survival PLAYER's keys (systems/grapple.js), through the player adapter
 function playerRun(v, name, act, check) {

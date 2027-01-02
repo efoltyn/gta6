@@ -1236,7 +1236,7 @@
     // ledger) and takes the same cut a frame or two later.
     let carved = 0; const S1 = CBZ.structure;
     // the house's own side of it (city/structural.js airHit): the slot in the aeroplane's outline, the floors, the far side, their fire and glass
-    let house = null; if (lot && S1 && S1.airHit) { try { house = S1.airHit(lot, { x: x, y: y, z: z, dx: dx, dz: dz, v: v, mass: mass, span: d.span, fus: d.fuselage, tail: d.height * 0.62, roll: s.obj && s.obj.roll || 0, fuel: mass * (FUEL_FRAC[cls] || 0.2), cls: s.heli ? "heli" : cls, byPlayer: s.byPlayer }); } catch (e) { console.warn("[aircraft] airHit", e); } A.last.house = house; if (s.tell) s.tell.house = house; }
+    let house = null; if (lot && S1 && S1.airHit) { try { house = S1.airHit(lot, { x: x, y: y, z: z, dx: dx, dz: dz, v: v, mass: mass, span: d.span, fus: d.fuselage, tail: d.height * 0.62, roll: s.obj && s.obj.roll || 0, fuel: mass * (FUEL_FRAC[cls] || 0.2), cls: s.heli ? "heli" : cls, byPlayer: s.byPlayer, own: s.own }); } catch (e) { console.warn("[aircraft] airHit", e); } A.last.house = house; if (s.tell) s.tell.house = house; }
     if (house) carved = 1; else if (lot) carved = carveAndBurn(lot, s, x, y, z, dx, dz, E, depth);
     else if (hit && hit.rec && hit.rec.src === "metro" && CBZ.metroPromote && CBZ.metroPromote.request) {
       CBZ.metroPromote.request(hit.rec, function (plot) { if (plot) { try { carveAndBurn(plot, s, x, y, z, dx, dz, E, depth); } catch (e) {} } });
@@ -1505,7 +1505,8 @@
      what it hit; nothing here re-detects.
        obj   the airframe's record (registry key for once-only)
        hit   { x, y, z, nx?, nz?, rec?, collider?, lot?, building? }
-       info  { group, cls, dims, vx, vy, vz, speed, byPlayer, heli, entryDrawn } */
+       info  { group, cls, dims, vx, vy, vz, speed, byPlayer, heli, entryDrawn,
+               own: he was flying it, so no other player's page has this crash } */
   CBZ.cityAircraftStrike = A.strike = function (obj, hit, info) {
     if (!obj || !hit || isDone(obj)) return null;
     info = info || {};
@@ -1517,7 +1518,7 @@
       obj: obj, group: grp, dims: dims, cls: cls, heli: !!info.heli,
       x: hit.x, y: hit.y, z: hit.z, vx: vx, vy: vy, vz: vz,
       speed: info.speed != null ? +info.speed : Math.hypot(vx, vy, vz),
-      heading: info.heading || 0, byPlayer: !!info.byPlayer,
+      heading: info.heading || 0, byPlayer: !!info.byPlayer, own: !!info.own,
       handled: false, idle: 0, stale: 0, seen: 1, hit: hit,
     };
     const tA = performance.now();

@@ -68,7 +68,7 @@
   const BP_LIMIT = 64 * 1024;        // bytes queued-but-unsent before we shed snapshots
   net._bpDropped = 0;
   function bpShedable(obj) {
-    if (obj.t === "world" || obj.t === "state" || obj.t === "voice") return true;            // a raw snapshot, or a word already old
+    if (obj.t === "world" || obj.t === "state" || obj.t === "voice" || obj.e === "beasts") return true;            // a raw snapshot, or a word already old
     return obj.t === "ev" && obj.e === "to" && obj.d &&                 // a per-guest "to"-wrapped snapshot
       (obj.d.t === "world" || obj.d.t === "state");
   }
@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=duel1231+truth2";
+      s.src = SELFDIR + "rooms.js?v=duel1231+truth3";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -217,11 +217,11 @@
       net.serverWorld = null;
       net.players.clear();
       net.joining = null;
-      emit(net._handlers, "_offline", { was: was });
-      if (!was || net.leaving) return;
-      const gone = sock.room && sock.gone;
       // (his page was loaded again: his people are with us in a moment. Otherwise the town is mine from here)
-      if (guest && gone !== "new") ownTown();
+      const gone = sock.room && sock.gone, mine = was && !net.leaving && guest && gone !== "new";
+      emit(net._handlers, "_offline", { was: was, mine: mine });
+      if (!was || net.leaving) return;
+      if (mine) ownTown();
       last.was = sock.seat || null;
       if (gone) comeBack(sock.code, gone, others.filter(function (id) { return id !== hosted && id < me; }).length);
       else if (CBZ.city && CBZ.city.note) CBZ.city.note("You are on your own now", 4);
@@ -301,6 +301,18 @@
   // (from here on nobody brings him back: he goes himself, or was put out)
   net.disconnect = function () { net.leaving = true; if (net.ws) try { net.ws.close(); } catch (e) {} };
 
+  /* WHO IS STILL RAISING HIS TOWN hears of it when it stands. The line is laid while the world is
+     built (net/netui.js go), half a minute on a phone: what was open, broken, emptied or down when
+     he came, and what became of the town meanwhile, was said to a page without a street, and lost.
+     It is kept in order and heard behind the loading card, before his first picture. */
+  const ABOUT = new Set(["fell", "glass", "goods", "till", "door", "doors", "frx", "airin"]), UNHEARD = [];
+  const raised = () => g.mode === "city" && (g.state === "playing" || g.state === "paused");
+  net.on("welcome", () => { UNHEARD.length = 0; });
+  net.on("_offline", () => { UNHEARD.length = 0; });
+  if (CBZ.onAlways) CBZ.onAlways(0.42, function () {
+    if (UNHEARD.length && raised()) for (const m of UNHEARD.splice(0)) emit(net._evHandlers, m.e, m);
+  });
+
   const lastN = new Map();
   function handle(m, opts) {
     switch (m.t) {
@@ -359,14 +371,16 @@
       }
       case "chat": emit(net._handlers, "chat", m); break;
       case "sys": emit(net._handlers, "sys", m); break;
-      case "ev": emit(net._evHandlers, m.e, m); break;
+      case "ev":
+        if (ABOUT.has(m.e) && !raised()) { if (UNHEARD.push(m) > 2000) UNHEARD.shift(); break; }
+        emit(net._evHandlers, m.e, m); break;
       // anything newer (persistence loads etc.) reaches net.on(type, fn) directly
       default: emit(net._handlers, m.t, m); break;
     }
   }
 
-  // Promoted to sim-host mid-session (the old host left): the world reboots
-  // around the players — fresh population, everyone keeps their position.
+  // Promoted to sim-host mid-session (the old host left): the town goes on round
+  // whoever holds it now, everyone keeps their position.
   function becomeHost() {
     if (g.mode !== "city" || g.state === "title") return;
     ownTown();
@@ -378,12 +392,13 @@
     if (c) c._persist = true;
     try { f(); } catch (e) { console.error("[net] town", e); } finally { if (c) c._persist = was; }
   }
-  // the people and the cars are mine: the ones I was shown go, and my own town fills
+  // the people and the cars are mine: the ones in my sight as they are (networld.js takeStreet), the others my own
   function ownTown() {
     if (g.mode !== "city" || g.state === "title") return;
-    emit(net._handlers, "_clearPuppets", {});
+    emit(net._handlers, "_clearPuppets", { mine: true });
     const c = CBZ.player && CBZ.player._vehicle; if (c) c._netOwned = false;
-    keepSeat(function () { if (CBZ.cityPopulate) CBZ.cityPopulate(); });
+    keepSeat(function () { if (CBZ.cityPopulate) CBZ.cityPopulate(net.streetKept && net.streetKept()); });
+    if (net.takeStreet) net.takeStreet();
   }
   // and the other way: another's people walk here now
   function leaveTown() {
@@ -563,6 +578,7 @@
     if (P.dead) m.dead = 1;
     if (P.crouch) m.cr = 1;
     const sb = P._snowboard && CBZ.snowboardNet && CBZ.snowboardNet.said(); if (sb) { m.sb = sb; m.h = r100(CBZ.snowboardNet.facing()); }      // (tilted with the hill, his rig has no heading of its own to read)
+    const on = CBZ.cityMountSaid && CBZ.cityMountSaid(); if (on) m.h = r100(Math.PI / 2 - on.h);      // (in the saddle he looks where it goes; his own rig leans with it)
     const sh = CBZ.shieldNet && CBZ.shieldNet.said(); if (sh) m.sh = sh;      // (his riot shield, systems/shieldhand.js)
     if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
@@ -816,6 +832,13 @@
     const b = Array.isArray(m.by) ? m.by : null, name = b ? net.cleanName(b[0], 40) : "";
     let by = shot?.by || (b && b[2] > 0 && CBZ.netPuppetByNid ? CBZ.netPuppetByNid(b[2]) : null);
     if (by && by.pos && !shot && Math.hypot(by.pos.x - CBZ.player.pos.x, by.pos.z - CBZ.player.pos.z) > 60) by = null;
+    // A ROUND STOPS AT MY WALLS. A phone that is host has no houses round a guest who is far off (core/citystream.js), and its police
+    // shot through them; and who has just stepped behind a corner here still stands before it there. (A wall he leans on counts as his: city/los.js.)
+    const P = CBZ.player, B = by && by.pos && !by.driving ? by.pos : null;
+    if (B && P && P.pos && !P.driving && !P.dead && /gunned|shot|street/.test(m.reason || "gunned") && CBZ.clearLineOfFire && Math.hypot(B.x - P.pos.x, B.z - P.pos.z) > 3) {
+      const y = (B.y || 0) + 1.4, mine = P.pos.y || 0;
+      if (!CBZ.clearLineOfFire(B.x, y, B.z, P.pos.x, mine + 1.55, P.pos.z) && !CBZ.clearLineOfFire(B.x, y, B.z, P.pos.x, mine + 1, P.pos.z)) return;
+    }
     if (by && by.pos) { net.hitBy = by; net.hitT = CBZ.now || 0; }      // (somebody to put your hands up to: city/wayout.js)
     if (by && name) { by._whoName = name; by._whoWhat = b[1] ? net.cleanName(b[1], 40) : ""; }
     if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, by || name || null, !!m.nl, shot?.hit);

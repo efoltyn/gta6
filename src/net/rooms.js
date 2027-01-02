@@ -119,7 +119,7 @@
     let bpDropped = 0;
 
     function bpShedable(msg) {
-      if (msg.t === "world" || msg.t === "state" || msg.t === "voice") return true;
+      if (msg.t === "world" || msg.t === "state" || msg.t === "voice" || msg.e === "beasts") return true;
       return msg.t === "ev" && msg.e === "to" && msg.d &&
         (msg.d.t === "world" || msg.d.t === "state");
     }
@@ -129,7 +129,7 @@
     function send(p, msg) {
       if (bpShedable(msg) && buffered(p) > BP_LIMIT) { bpDropped++; return; }
       try {
-        if (msg.t === "world" && p.conn.sendWorld) p.conn.sendWorld(msg);
+        if (msg.t === "world" && p.conn.sendWorld) { if (p.conn.sendWorld(msg) === false) bpDropped++; }      // (networld.js says it again)
         else if (p.conn.sendObj) p.conn.sendObj(msg);
         else p.conn.send(JSON.stringify(msg));
       } catch (e) {}
@@ -787,6 +787,7 @@
     const c = s.charCodeAt(6);
     return (c === 115 && s.startsWith('{"t":"state"')) ||
            (c === 119 && s.startsWith('{"t":"world"')) ||
+           (c === 101 && s.startsWith('{"t":"ev","e":"beasts"')) ||
            (c === 118 && s.startsWith('{"t":"voice"'));
   };
   // The single player tracer can overtake other reliable messages. Keep
@@ -802,7 +803,7 @@
     // What is seen once and hangs on nothing said before it. One word lost on
     // the ordered line holds up all behind it, so these get a second copy on
     // the quick one, 18 ms on: said at once it is lost in the same packet.
-    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown|carhit)"/.test(s) ? 4 : 0;
+    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown|carhit|ran)"/.test(s) ? 4 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
   // for loss, so repeated JSON keys cost bandwidth three times. Preserve
@@ -2084,7 +2085,7 @@
       if (queuedWorld) flushState();
       if (P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false &&
           G.CBZ.net?.tune?.worldBytes !== false && G.CBZ.net?.tune?.worldRows !== false) {
-        if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return;
+        if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return false;
         const data = packRows(msg, G.CBZ.net?.tune?.rowHistory === false ? null : history, false, c.metadata.worldFine === 1);
         if (data) {
           if (poses && pending.length && !queuedWorld && data.length <= 740 &&
@@ -2186,7 +2187,7 @@
        "-"               one there was that nobody needs any more
        "$new"            I do not know you (the page there was loaded again): come in anew
      Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
-  const GONE_MS = 12000;                    // a host not heard of for so long, whom the broker does not know either
+  const GONE_MS = 6000;                    // a host not heard of for so long, whom the broker does not know either
   const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
   /* NOT ALL AT ONCE. The two channels share one line, and it takes only so much before the other end
      has answered: 24 KB on the sure one (thirty countries, a street of new faces) kept every step and
@@ -2194,7 +2195,7 @@
      pieces ("$+" there is more of it, "$=" the last): a second for those 24 KB, and nobody waits. What
      is more than that would carry in a second goes quicker: a town for one who is only coming in. */
   const PIECE = 1000, STEADY = 24, AT_ONCE = 2000;
-  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airhit|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
+  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airhit|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet|ran)"/;
   const passing = function (s) {
     if (s.charCodeAt(0) === 33) return !/"e":"(?:boom|blast)"/.test(s);          // "!": an action, packed or not
     return PASSING.test(s) || /"e":"carReq"/.test(s) && !/"have":1/.test(s);
@@ -2291,7 +2292,7 @@
         if (no && P.named) P.named(no);
         if (again) { synced = false; raw("$a" + got); }
         else for (const k of ["stateBytes", "eventBytes", "duelBytes", "rideBytes", "stateGroup"]) if (P[k]) port[k] = P[k];
-        if (P.sendWorld) port.sendWorld = function (m) { if (!away()) P.sendWorld(m); };
+        if (P.sendWorld) port.sendWorld = function (m) { return away() ? false : P.sendWorld(m); };
       },
       // (his number in the room: what the hand says of him bears it)
       named: function (id) { no = id; if (P && P.named) P.named(id); },

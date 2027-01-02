@@ -6701,7 +6701,7 @@
       else if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
-      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc, o.skin) : CBZ.cmat(gc)); }
+      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc, o.skin) : o.skin && CBZ.wallSkin ? CBZ.wallSkin.mat(gc, o.skin) : CBZ.cmat(gc)); }
       const bgeo = pic ? CBZ.screens.box(pic) : unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2);
       const m = CBZ.Piece && !pic ? new CBZ.Piece(bgeo, mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(bgeo, mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
@@ -6743,7 +6743,10 @@
     // (world.js draws a grass plane at y≈0.10 on every lot) or you'd see grass
     // through the ground floor. Top at 0.14 (a tiny doorway step the forgiving
     // auto-climb absorbs) covers the lawn so the interior reads as a real floor.
-    lbox(0, -0.21, 0, w - WT, 0.7, d - WT, 0x5c626b, { plat: true, fixed: true });
+    // Every floor of a shell is CONCRETE, poured and floated, and its underside is what the sheets left (core/wallskin.js):
+    // what a garage has for good, and any house until its rooms are laid.
+    const SLAB = CBZ.wallSkin ? CBZ.wallSkin.KIND.concrete : 0;
+    lbox(0, -0.21, 0, w - WT, 0.7, d - WT, opts.garageGround ? 0x98948b : 0x85827b, { plat: true, fixed: true, skin: SLAB });
 
     // doorSide: 0=-z (front), 1=+z, 2=-x, 3=+x. Door pierces the ground floor.
     const wallOpt = { solid: true, los: true };
@@ -8037,8 +8040,8 @@
     const roofMat = CBZ.roofDeckMaterial ? CBZ.roofDeckMaterial() : null;
     for (let L = 1; L <= storeys; L++) {
       const isRoof = L === storeys;
-      const sm = lbox(slabCx, L * FH - 0.1, slabCz, slabW, 0.2, slabD, isRoof ? 0x6f6c66 : 0xb9bec6,
-        { plat: true, los: true, cast: isRoof, mat: isRoof ? roofMat : null });
+      const sm = lbox(slabCx, L * FH - 0.1, slabCz, slabW, 0.2, slabD, isRoof ? 0x6f6c66 : 0xb8b5ad,
+        { plat: true, los: true, cast: isRoof, mat: isRoof ? roofMat : null, skin: SLAB });
       const rec = slabRecord(sm, plats[plats.length - 1], L * FH - 0.1, isRoof);
       if (isRoof) roofSlab = rec; else floorSlabs.push(rec);
     }

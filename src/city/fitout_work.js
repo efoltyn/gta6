@@ -1470,6 +1470,7 @@
         const skip = f[3] === "x" ? [{ x0: -999, x1: r.x0 - 0.001, z0: -999, z1: 999 }, { x0: r.x1 + 0.001, x1: 999, z0: -999, z1: 999 }] : [{ z0: -999, z1: r.z0 - 0.001, x0: -999, x1: 999 }, { z0: r.z1 + 0.001, z1: 999, x0: -999, x1: 999 }];
         B.lining(Object.assign({ sides: f[0], skip: skip }, fin));
       }
+      B.lining.core(Object.assign({ only: r }, fin));
     }
     // a partition's face belongs to the room a point just off it stands in
     for (const q of B.runs) for (const side of [1, -1]) {
