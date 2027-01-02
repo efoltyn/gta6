@@ -1177,7 +1177,7 @@
       if (T.ph !== "off") {
         place(dt);
         const eye = CBZ.camera ? hyp(CBZ.camera.position.x - T.x, CBZ.camera.position.z - T.z) : 0;
-        M.G.visible = eye < 420;
+        M.G.visible = eye < Math.max(420, CBZ.sight ? CBZ.sight().reach : 0);
         const work = T.ph !== "inn" && T.ph !== "out" || T.v < 6; M.beacon.material.emissiveIntensity = work && ((g.elapsed || 0) * 1.6) % 1 < 0.45 ? 1.4 : 0;
         drawBags(false, dt);
       }

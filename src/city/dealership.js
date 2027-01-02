@@ -248,7 +248,7 @@
     if (!g || g.mode !== "city" || g.state !== "playing") { if (LIVE) drop(); return; }
     wire();
     if (LIVE && isDealerDown(LIVE.lot, LIVE.lot && LIVE.lot.building)) drop();
-    if (LIVE) for (const rec of LIVE.cars) if (rec.soldT > 0) { rec.soldT -= dt; if (rec.soldT <= 0) { rec.soldT = 0; redraw(rec); } }
+    if (LIVE) for (const rec of LIVE.cars) if (rec.soldT > 0) { rec.soldT = Math.max(1e-4, rec.soldT - dt); if (rec.soldT <= 1e-4 && (!CBZ.unseenAge || CBZ.unseenAge(rec, { x: rec.x, y: rec.y, z: rec.z, r: 2.4, h: 1.5 }))) { rec.soldT = 0; redraw(rec); } }
     scanT -= dt;
     if (scanT > 0) return;
     scanT = 0.5;

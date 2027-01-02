@@ -268,7 +268,7 @@
 
     P.t += dt;
     scheduleTick();
-    g.group.visible = h2(player.pos.x, player.pos.z, g.group.position.x, g.group.position.z) < 160;
+    g.group.visible = h2(player.pos.x, player.pos.z, g.group.position.x, g.group.position.z) < 420;      // (up on his tower he stands against the sky)
 
     // SOMEONE ON HIS LADDER
     const cl = CBZ.climb && CBZ.climb.climbing(player);

@@ -800,6 +800,7 @@
     Q.bought.clear(); for (const it of Q.over) if (!it.held && it.own === "stall") G.remove(it); Q.over.length = 0; emptyTub(); for (const t of Q.tarps) cover(t);
   }
   let slow = 0;
+  const unwatched = function (q, r) { return !near(q.x, q.z, r) && (!CBZ.unseen || CBZ.unseen({ x: q.x, y: Q.stall.ty - 0.8, z: q.z, r: 4, h: 2.4 })); };
   CBZ.onUpdate(46.73, function (dt) {
     if (!Q || !L.arena() || L.arena() !== Q.A || g.state !== "playing") return;
     dt = Math.min(dt || 0, 0.1); Q.t += dt;
@@ -809,10 +810,10 @@
     if (gale()) L.state().blew = +L.days().toFixed(2);                       // (the morning after it is when somebody has not come home)
     if (Q.board && near(Q.board.position.x, Q.board.position.z, 40)) write(); jobsTick();
     // overnight, under the tarps or while you are away from it, the stall is stocked and cleared
-    const d = Math.floor(L.days()); if (marketDay !== d && (!near(Q.stall.x, Q.stall.z, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
+    const d = Math.floor(L.days()); if (marketDay !== d && (unwatched(Q.stall, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
     // nobody came to lift the tarp or draw it
-    const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && !near(Q.stall.x, Q.stall.z, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
-    if (Q.night && !Q.night.p.ped && !near(Q.jetty.x, Q.jetty.z, 60)) { Q.night.pile.clear(); Q.night = null; }
+    const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && unwatched(Q.stall, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
+    if (Q.night && !Q.night.p.ped && unwatched(Q.jetty, 60)) { Q.night.pile.clear(); Q.night = null; }
   });
   function gone() {
     if (!Q) return; if (Q.cols.length && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(Q.cols); for (const p of L.persons()) { p.held = p.in = p.raid = false; if (p.hm && p.hm.parent) p.hm.parent.remove(p.hm); p.hm = null; p.seatG = null; p.pt = null; }

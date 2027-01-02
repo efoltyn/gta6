@@ -1404,7 +1404,7 @@
           if (bi.parked) {
             // lying where it fell; after a while another crow is back in the flock
             bi.respawnT = (bi.respawnT || 40) - dt;
-            if (bi.respawnT <= 0 && bi.rec) {
+            if (bi.respawnT <= 0 && bi.rec && (!CBZ.unseenAge || CBZ.unseenAge(bi, { x: bi.x, y: bi.y, z: bi.z, r: 0.3, h: 0.3 }) && CBZ.unseen({ x: fl.homeX, y: fl.gy + fl.alt, z: fl.homeZ, r: 6, h: 4 }))) {
               bi.parked = false; bi.falling = false;
               bi.rec.dead = false; bi.rec.hp = bi.rec.maxHp; bi.rec.state = "fly";
               bi.x = fl.homeX + (Math.random() - 0.5) * 10;

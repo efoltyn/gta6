@@ -105,7 +105,7 @@
     clock+=dt;const tick=(slow-=dt)<=0;if(tick)slow=1.5;
     for(const Y of YARDS){
       const d=Math.abs(p.x-Y.x)+Math.abs(p.z-Y.z);
-      if(Y.fire&&Y.fire.visible!==d<170){Y.fire.visible=d<170;for(const q of Y.small||[])q.visible=d<170;}if(Y.fire&&d<120)Y.fire.children.forEach((q,k)=>{const s=1+.22*Math.sin(clock*(9+k*4.3)+k*2)+.13*Math.sin(clock*(23-k*5));q.scale.set(1.1-.12*s,s,1.1-.12*s);q.rotation.y=clock*(1.4+k);});
+      const lit=d<Math.max(170,C.sight?C.sight().reach:0);if(Y.fire&&Y.fire.visible!==lit){Y.fire.visible=lit;for(const q of Y.small||[])q.visible=lit;}if(Y.fire&&d<120)Y.fire.children.forEach((q,k)=>{const s=1+.22*Math.sin(clock*(9+k*4.3)+k*2)+.13*Math.sin(clock*(23-k*5));q.scale.set(1.1-.12*s,s,1.1-.12*s);q.rotation.y=clock*(1.4+k);});
       if(!tick||C.city?.arena!==Y.A)continue;
       const far=(C.sight?C.sight().far:190)+80,wide=Math.hypot(p.x-Y.x,p.z-Y.z);
       if(wide<far&&Y.A.kerbParked!=null&&C.cityAddParkedCar)for(const q of Y.cars)if((!q.car||q.car.dead&&d>120)&&C.unseen({x:q.x,z:q.z,r:3})){const car=C.cityAddParkedCar(q.x,q.z,q.face,{modelName:["Bison Hauler","Bison Stampede","Bison Vista","Bison Rampart"][H(q.x,q.z,0x9a4)*4|0]});q.car=car||q.car||{};}
