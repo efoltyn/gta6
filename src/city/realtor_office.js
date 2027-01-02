@@ -1199,6 +1199,7 @@
     // cloth, leather, leaves and turned wood are given as the eye sees them; this room's light takes linear ones and washed them out
     const eye = function (hex) { let q = 0; for (const n of [16, 8, 0]) { const c = ((hex >> n) & 255) / 255; q |= Math.round(255 * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))) << n; } return q; };
     const eyeBox = function (x, y, z, w, h, d, col, q) { return kbox(x, y, z, w, h, d, eye(col), q); };
+    eyeBox.meant = true;                     // (city/furniture.js: nothing of it is turned twice)
     if (kbox.faces) eyeBox.faces = function (list, hex, X, Y, Z) { return kbox.faces(list, eye(hex), X, Y, Z); };
     const SOFT = { sofa: 1, armchair: 1, planter: 1, coffee: 1 }, LOOSE = { chair: 1, taskChair: 1 };
     const piece = function (name, u, v, du, dv, o) {
