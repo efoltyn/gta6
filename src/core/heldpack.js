@@ -112,7 +112,8 @@
       for (;;) {
         const t = z[i++]; let L = t >> 4, b;
         if (L === 15) do { b = z[i++]; L += b; } while (b === 255);
-        if (L > 32) { d.set(z.subarray(i, i + L), w); w += L; i += L; } else for (let k = 0; k < L; k++) d[w++] = z[i++];
+        if (L > 32 && z.length > 4096) { d.set(z.subarray(i, i + L), w);   // (a small piece is never asked for a view of itself: own, below)
+         w += L; i += L; } else for (let k = 0; k < L; k++) d[w++] = z[i++];
         if (w >= stop) return;
         const D = z[i] | z[i + 1] << 8; i += 2;
         let M = t & 15; if (M === 15) do { b = z[i++]; M += b; } while (b === 255);
@@ -163,6 +164,11 @@
     return { piece: piece, words: words, whole: whole };
   }
   const PACKER = packer(CHUNK);
+  /* A SMALL PIECE HAS NO BUFFER OBJECT. Made over an ArrayBuffer of its own it is three things (view, buffer, the
+     buffer's room) where new Uint8Array(piece) is one and its bytes, for as long as nobody asks it for .buffer or a
+     subarray. Nobody here does (unpack copies it byte by byte, and what goes to the other thread is a copy, askOpen). */
+  const own = (p) => p.length <= 4096 ? new Uint8Array(p) : p;
+  const lent = (p) => p.length <= 4096 ? p.slice() : p;
   /* A NORMAL IS PACKED AS THREE BYTES. Of 72 MB of packed corners 20 were directions in floats, which hardly pack: 6.3 MB as
      bytes (Gang City, 31 Dec 2026). They lie on the card so too (tools/three/build.mjs, _cbzDir), at most 0.4 degrees off, and
      whoever reads `array` gets floats. Only what is a "normal" by name and of length one throughout; packed again it is the same. */
@@ -196,7 +202,7 @@
   const moved = (J) => J.h._cbzArr !== J.src || J.h.version !== J.v || (!J.f && J.h._cbzSeen !== J.seen);
   function step(J) {                   // false: more to do
     if (!J.put) J.put = bytesOf(J.h, J.src);
-    J.parts.push(PACKER.piece(J.put, J.st, J.o)); J.o += CHUNK;
+    J.parts.push(own(PACKER.piece(J.put, J.st, J.o))); J.o += CHUNK;
     return J.o >= J.put.byteLength;
   }
   // Only the compressed bytes are immutable. Different meshes may use the
@@ -244,7 +250,8 @@
       return;
     }
     for (let i = 0; i < J.parts.length; i++) J.parts[i] = intern(J.parts[i]);
-    h._cbzZ = { p: J.parts, T: src.constructor, K: J.K || J.put.constructor, n: src.length, st: (J.K || J.put).BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
+    h._cbzZ = { p: J.parts.slice(), T:          // (a list grown by push has room for more)
+      src.constructor, K: J.K || J.put.constructor, n: src.length, st: (J.K || J.put).BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
     h._cbzArr = null; if (h._cbzGO) h._cbzGone = false;
     S.packed++;
   }
@@ -523,7 +530,7 @@
     while (n < most) {
       if (!stack.length) { newTurn(); if (!stack.length) return; if (n) return; }
       // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
-      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; walked++; sum.n++; if (unseen0 === 2) sum.away++;
+      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layV === undefined || o.layV.mask & 1); n++; walked++; sum.n++; if (unseen0 === 2) sum.away++;
       // (a hidden box of a house: its numbers are enough, core/piece.js)
       const slim = o.isPiece === true && unseen && CBZ.thinPiece(o); if (slim) sum.n -= 0.8;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
@@ -533,7 +540,7 @@
         // Shared boxes get one GPU upload but each fixture needs its own
         // place in the draw packet. Prepare small, nearby building parts
         // through the existing bounded walk, including those behind the eye.
-        if (o._cbzSt === undefined && o.isMesh && !o.isInstancedMesh && o.parent?.userData?.bld &&
+        if (o._cbzSt === undefined && o.isMesh && !o.isInstancedMesh && o.parent?.udV?.bld &&
             o.visible && !slim && CBZ.deviceClass === "phone" && CBZ.drawPack?.soon && CBZ.camera &&
             g.attributes.position && g.attributes.position.count <= 256 && !g._cbzNoDraw) {
           const e = o.matrixWorld.elements, v = CBZ.camera.position, dx = e[12] - v.x, dz = e[14] - v.z;
@@ -541,7 +548,7 @@
         }
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a, unseen0 !== 2); }
         if (g.index) count(g.index, unseen0 !== 2);
-        if (slim || !(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
+        if (slim || !(o.udV && o.udV.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
         if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m) || m._cbzCalm) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
@@ -617,7 +624,7 @@
   }
   function askOpen() {
     if (!toOpen.length || !hand) return; const L = toOpen.splice(0), id = ++ship; asked.set(id, L);
-    hand.postMessage({ id: id, open: L.map(function (Z) { return { p: Z.p, B: Z.n * packedB(Z), b: packedB(Z), st: Z.st }; }) });
+    hand.postMessage({ id: id, open: L.map(function (Z) { return { p: Z.p.map(lent), B: Z.n * packedB(Z), b: packedB(Z), st: Z.st }; }) });
   }
   const letBe = (J) => { if (J.f) settled(J.h); else J.h._cbzAsk = false; };
   function nextJob() {
@@ -635,7 +642,7 @@
     for (const m of back) {
       if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= Z.ready.byteLength; readyBytes += Z.ready.byteLength; readies.add(Z); } continue; }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
-      for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i]; finish(J); } }
+      for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i].map(own); finish(J); } }
     }
     back.length = 0;
   }
@@ -713,7 +720,7 @@
       const away = st.pop(), o = st.pop(), g = o.geometry, dark = away || o.visible === false;
       if (o.isPiece === true && dark) CBZ.thinPiece(o, true);                     // (core/piece.js: the merge made all of them whole)
       if (g && g.attributes) { for (const k in g.attributes) if (g.attributes[k]) worn.add(g.attributes[k]); if (g.index) worn.add(g.index); if (o.instanceMatrix) worn.add(o.instanceMatrix); if (o.instanceColor) worn.add(o.instanceColor); }
-      if (g && g.attributes && !(o.isPiece !== true && o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
+      if (g && g.attributes && !(o.isPiece !== true && o.udV && o.udV.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
         const A = g.attributes;
         for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ || a._cbzQn) now(a._cbzQ || a._cbzQn, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
         if (g.index && plain(g.index)) now(g.index, "array", 1);
@@ -997,7 +1004,7 @@
     let n = 0;
     while (roots.length && ++n < 400 && !(n % 32 === 0 && performance.now() > until)) {
       const o = roots.pop(), g = o.geometry; if (CBZ.streamFreed && CBZ.streamFreed(o) || o.visible === false && !o._cbzFarcullHid && !o._cbzScopeHidden) continue;
-      if (g && g.attributes && g.attributes.position && !g._cbzAway && !g._cbzNoDraw && !o.isSkinnedMesh && !(o.userData && o.userData.dynamic) && !g.attributes.position._cbzOn) { g._cbzAway = g._cbzNew = true; g._cbzMetO = new WeakRef(o); behind.push(g); sorted = 0; }
+      if (g && g.attributes && g.attributes.position && !g._cbzAway && !g._cbzNoDraw && !o.isSkinnedMesh && !(o.udV && o.udV.dynamic) && !g.attributes.position._cbzOn) { g._cbzAway = g._cbzNew = true; g._cbzMetO = new WeakRef(o); behind.push(g); sorted = 0; }
       for (let i = 0; i < o.children.length; i++) roots.push(o.children[i]);
     }
   }

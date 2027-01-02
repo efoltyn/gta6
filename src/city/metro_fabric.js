@@ -4249,7 +4249,7 @@
         if (J.rng) {
           for (let r = sp[4]; r < sp[5]; r += 5) lr.push(J.rng[r], J.rng[r + 1] - sp[2], J.rng[r + 2] - sp[2], J.rng[r + 3], J.rng[r + 4]);
         }
-        chunkRngs.push(lr);
+        chunkRngs.push(Int32Array.from(lr));
         if (s === 0) {
           const old = mesh.geometry;
           mesh.geometry = w.g;
@@ -4279,8 +4279,10 @@
     // this build, so one building can be taken out of the merged mesh by draw
     // groups (city/metro_promote.js) without touching the GPU buffers, which a
     // far tile no longer has a CPU copy of
-    if (far) { tile.farRng = J.rng; tile.farChunkRngs = chunkRngs; }
-    else { tile.nearRng = J.rng; tile.nearChunkRngs = chunkRngs; tile.colsAll = COLS; }
+    // (whole numbers, read only from here: as a list grown by push they took four times the room)
+    const rng = J.rng && Int32Array.from(J.rng);
+    if (far) { tile.farRng = rng; tile.farChunkRngs = chunkRngs; }
+    else { tile.nearRng = rng; tile.nearChunkRngs = chunkRngs; tile.colsAll = COLS; }
     applyCut(J.P, tile, far);
     // the far tile's window lights replace this tile's last set (a GPU-lost
     // rebuild writes the same key)

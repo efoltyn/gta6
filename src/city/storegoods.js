@@ -295,7 +295,7 @@
   // its base on y 0, the middle of its footprint on the origin; near: the same thing as it is seen from an arm's length (nearer, below)
   function seated(geo, name, near) {
     geo.computeBoundingBox(); const bb = geo.boundingBox.clone(), id = shoeId(name), I = id && CBZ.shoepack && CBZ.shoepack.info(id);
-    for (const g of near ? [geo, near] : [geo]) { g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; }
+    for (const g of near ? [geo, near] : [geo]) { g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; if (CBZ.itemAssetShare) CBZ.itemAssetShare(g); }
     return { geo: geo, near: near || null, w: bb.max.x - bb.min.x, h: bb.max.y - bb.min.y, d: bb.max.z - bb.min.z, tone: I ? I.main : null,
       tris: ((geo.index ? geo.index.count : geo.attributes.position.count) / 3) | 0 };
   }

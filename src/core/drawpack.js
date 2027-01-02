@@ -291,7 +291,8 @@
     return (C.own = any ? L : NOBODY);
   }
   const away = (h) => { const g = h.group; return !!(g && g._cbzFarcullHid === true && !g.visible && CBZ.metroBuiltCovers && CBZ.metroBuiltCovers(g)); };
-  function Clusters(n) { this.own = null; this.box = null; this.f = false; this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
+  const uints = (most, n) => (most <= 65535 ? new Uint16Array(n) : new Uint32Array(n));
+  function Clusters(n, total) { this.own = null; this.box = null; this.f = false; this.n = n; this.b = new Float32Array(n * 5); this.at = uints(total, n + 1); this.on = new Uint8Array(n); }      // (total: what at counts up to)
   /* CELL NUMBERS TO CLUSTER NUMBERS, in flat arrays that are kept and used again:
      a new street divides a hundred pools and meshes, and a Map of lists for each
      was more garbage than work. A cell's number is 32 bits: 12 of x, 12 of z, 5 of
@@ -325,7 +326,7 @@
       pI[o] = AT[0]; pI[o + 1] = AT[1]; pI[o + 2] = AT[2]; pI[o + 3] = AT[3]; pC[i] = c;
       pS[u] += AT[0]; pS[u + 1] += AT[1]; pS[u + 2] += AT[2]; pS[u + 3]++; if (thick > pS[u + 4]) pS[u + 4] = thick;
     }
-    const m = PT.n, C = new Clusters(m), b = C.b, at = C.at;
+    const m = PT.n, C = new Clusters(m, n), b = C.b, at = C.at;
     for (let c = 0; c < m; c++) { const u = c * 5, k = pS[u + 3]; b[u] = pS[u] / k; b[u + 1] = pS[u + 1] / k; b[u + 2] = pS[u + 2] / k; b[u + 3] = 0; b[u + 4] = pS[u + 4]; at[c + 1] = at[c] + k; }
     const B = C.box = new Float32Array(m * 6); for (let c = 0; c < m * 6; c++) B[c] = c % 6 < 3 ? 1e9 : -1e9;
     for (let i = 0; i < n; i++) {
@@ -334,7 +335,7 @@
       if (r > b[u + 3]) b[u + 3] = r;
       const q = c * 6, e = pI[o + 3]; for (let j = 0; j < 3; j++) { const v = pI[o + j]; if (v - e < B[q + j]) B[q + j] = v - e; if (v + e > B[q + 3 + j]) B[q + 3 + j] = v + e; }
     }
-    C.own = NOBODY; rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n));      // (a pool's owner says himself how far his things are seen)
+    C.own = NOBODY; rec.C = C; rec.of = (m <= 32767 ? Int16Array : Int32Array).from(pC.subarray(0, n));      // (a pool's owner says himself how far his things are seen)
     rec.n = n; rec.k = -1; rec.epoch = -1;
     rec.W = plain ? null : copyM(rec.wBuf || (rec.wBuf = new Float64Array(16)), W.elements);
     return true;
@@ -391,7 +392,7 @@
     const o = J.o, g = J.g, X = J.X, m = MT.n, R = J.runs; if (m - (mS[7] ? 0 : 1) < 2) return false;
     // THE INDEX KEEPS ITS OWN ORDER. city/collapse.js takes a struck tower's pieces out of a merged mesh by their
     // place in it (core/batch.js idxWrite). So a cluster is a list of runs in it: a box is one, and neighbours join
-    const C = new Clusters(m), runs = new Uint32Array(R * 2), of = new Uint32Array(R);
+    const C = new Clusters(m, J.nI), runs = uints(J.nI, R * 2), of = uints(m, R);
     for (let i = 0; i < R; i++) { runs[i * 2] = rA[i]; runs[i * 2 + 1] = rN[i]; of[i] = rC[i]; }
     C.box = new Float32Array(m * 6); const E = o.matrixWorld.elements;
     for (let c = 0; c < m; c++) {
@@ -523,10 +524,11 @@
      that carries one number fits the empty array too, was written there and marked as new, and three threw at the size
      (Juniper airport, 24 Dec: a black picture). Only what is gathered again when its buffer has been taken off the card goes
      this way (onHand): the index of a mesh, the places and colours of a pool. */
-  const OWN_ARRAY = 1, ON_CARD = 2, NONE = new Map(), PADS = {}, none = (T) => { let a = NONE.get(T); if (!a) NONE.set(T, a = new T(1)); return a; };
+  const OWN_ARRAY = 1, ON_CARD = 2, NONE = new Map(), PADS = {}, PAD_AT = {}, none = (T) => { let a = NONE.get(T); if (!a) NONE.set(T, a = new T(1)); return a; };
   function taken() { if (this._cbzRoom === OWN_ARRAY) { this._cbzRoom = ON_CARD; this.array = none(this.array.constructor); } }
-  function pad(slot, T, n) { const k = slot + T.BYTES_PER_ELEMENT + T.name; let a = PADS[k]; if (!a || a.length < n) a = PADS[k] = new T(Math.max(4096, Math.ceil(n * 1.3))); return a; }
+  function pad(slot, T, n) { const k = slot + T.BYTES_PER_ELEMENT + T.name; PAD_AT[k] = V.frame; let a = PADS[k]; if (!a || a.length < n) a = PADS[k] = new T(Math.max(4096, Math.ceil(n * 1.3))); return a; }
   const onCardNow = (a) => { const K = cardList(), b = K && K.get(a); return !!b && !!b.buffer; };
+  const lost = (a) => !!a && a._cbzRoom === ON_CARD && !onCardNow(a);      // (its numbers were on the card alone, and are not there)
   // is what was gathered still on the card? (core/heldpack.js takes off what nobody drew; two or three looks in a list for each thing drawn)
   const HANDS = ["m", "c", "i", "s"];
   function onHand(rec) { for (let i = 0; i < 4; i++) { const a = rec[HANDS[i]]; if (a && a._cbzRoom === ON_CARD && !onCardNow(a)) { drop(rec); rec.k = -1; rec.pk = null; rec.epoch = -1; return; } } }
@@ -714,7 +716,7 @@
       let sig = P.parts.size, n = 0; P.parts.forEach((q) => { const c = q.o.castShadow && !q.old && Math.hypot(q.x - V.sx, q.z - V.sz) - q.rad < V.sr + CAST_M && stands(q.o); q.c = c; if (c) { n += q.X.length; sig = (sig * 31 + q.at) | 0; } });
       P.parts.forEach((q) => { if (q.c) { q.o.castShadow = false; parts.push(q.o); } });
       if (!n) continue;
-      if (P.csig !== sig || !P.s) { P.csig = sig; const out = room(P, "s", n, 1, PAGE_IDX, THREE.BufferAttribute); let w = 0; P.parts.forEach((q) => { if (q.c) { out.array.set(q.X, w); w += q.X.length; } }); sent(out, w); P.sk = w; }
+      if (P.csig !== sig || !P.s || lost(P.s)) { P.csig = sig; const out = room(P, "s", n, 1, PAGE_IDX, THREE.BufferAttribute, true); out._cbzSheet = true; let w = 0; P.parts.forEach((q) => { if (q.c) { out.array.set(q.X, w); w += q.X.length; } }); sent(out, w); P.sk = w; }
       was.push(P.g, P.g.index, P.g.drawRange.count); P.g.index = P.s; P.g.drawRange.count = P.sk; P.mesh.castShadow = true;
     }
     return parts;
@@ -1197,7 +1199,7 @@
     if (!V.on) return; anyway();
     for (const P of PG.all) {
       if (P.last !== V.frame) continue;
-      let re = P.dirty, need = 0; const fresh = P.epoch !== V.epoch; P.epoch = V.epoch;
+      let re = P.dirty || lost(P.i), need = 0; const fresh = P.epoch !== V.epoch; P.epoch = V.epoch;
       P.parts.forEach((q) => {
         if (q.seen === V.frame) { if (fresh || q.ep !== V.epoch) { q.ep = V.epoch; q.need = sides(q, false); } if (q.need & ~q.have) re = true; if (q.need) need += q.X.length; }
         // (not asked for: beside the lens, hidden, or it is somewhere else by now, and its old corners would still be here)
@@ -1213,15 +1215,17 @@
     let n = 0; P.dirty = false; P.fat = 0;
     P.parts.forEach((q) => { q.have = q.seen === V.frame || (ask5(q.x, q.y, q.z, q.rad, 1e6), seen(true, false)) && stands(q.o) && same(q, q.o, q.o.geometry) ? sides(q, true) : 0; if (q.have) n += q.X.length; });
     P.k = 0; if (!n) return;
-    const out = room(P, "i", n, 1, PAGE_IDX, THREE.BufferAttribute), d = out.array; let w = 0;
+    const out = room(P, "i", n, 1, PAGE_IDX, THREE.BufferAttribute, true), d = out.array; let w = 0; out._cbzSheet = true;      // (no array here once the card has it, so it stays there: core/heldpack.js)
     P.parts.forEach((q) => {
       if (!q.have) return; const W = SHOWS[q.have & 63], R = q.run;
       for (let k = 0; k <= ANY; k++) { if (!(W >> k & 1)) continue; const a = R[k]; while (k < ANY && W >> (k + 1) & 1) k++; const b = R[k + 1]; if (b > a) { if (b - a > 48) d.set(q.X.subarray(a, b), w); else for (let e = a, t = w; e < b; e++, t++) d[t] = q.X[e]; w += b - a; } }
     });
-    if (P.g.index !== out) P.g.index = out; P.k = w; if (w) sent(out, w);
+    if (P.g.index !== out) P.g.index = out; P.k = w; if (w) sent(out, w); else if (out._cbzRoom === ON_CARD) out.array = none(out.array.constructor);
   }
   // (whoever has left the scene, or was not seen for a minute and a half, gives his place back)
   function tidy() {
+    // (the tables a new shape or a new street is written out in grow to the largest ever and are idle once it stands)
+    for (const k in PADS) if (V.frame - PAD_AT[k] > 600) { delete PADS[k]; delete PAD_AT[k]; }
     for (let i = PG.all.length - 1; i >= 0; i--) {
       const P = PG.all[i]; P.parts.forEach((q) => { if (V.frame - q.seen > FORGET || !inScene(q.o)) leave(q, true); });
       if (P.parts.size) continue;
@@ -1760,11 +1764,11 @@
       return n;
     }
     mesh.userData = { terrain: true, underlay: true, packOnly: 1, packSelf: function () {
-      if (ep === V.epoch) return need ? rec : 0; ep = V.epoch; need = look(false); if (!need) return 0;
-      let ok = rec.i !== null; for (let b = 0; ok && b < nb; b++) if (st[b] & 4 && have[b] !== (st[b] & 3)) ok = false;
+      if (ep === V.epoch && !lost(rec.i)) return need ? rec : 0; ep = V.epoch; need = look(false); if (!need) return 0;
+      let ok = rec.i !== null && !lost(rec.i); for (let b = 0; ok && b < nb; b++) if (st[b] & 4 && have[b] !== (st[b] & 3)) ok = false;
       if (ok && rec.k > need * 2 + 3000) { if (++fat > 12) ok = false; } else fat = 0;
       if (ok) return rec;
-      fat = 0; const n = look(true), out = room(rec, "i", n, 1, P.count > 65535 ? Uint32Array : Uint16Array, THREE.BufferAttribute), d = out.array; let w = 0;
+      fat = 0; const n = look(true), out = room(rec, "i", n, 1, P.count > 65535 ? Uint32Array : Uint16Array, THREE.BufferAttribute, true), d = out.array; let w = 0; out._cbzSheet = true;      // (no array here once the card has it; most of it was never written)
       for (let J = 0, b = 0; J < N; J++) for (let I = 0; I < N; I++, b++) {
         const s = st[b]; have[b] = s & 4 ? s & 3 : 0; if (!(s & 4)) continue; const v0 = J * B * W + I * B;
         if ((s & 3) === 1) { for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const a = v0 + j * W + i, t = ((J * B + j) * SEG + I * B + i) * 2; if (whole[b] === 2 || kept[t >> 3] >> (t & 7) & 1) { d[w++] = a; d[w++] = a + W; d[w++] = a + 1; } if (whole[b] === 2 || kept[t + 1 >> 3] >> (t + 1 & 7) & 1) { d[w++] = a + W; d[w++] = a + W + 1; d[w++] = a + 1; } } continue; }

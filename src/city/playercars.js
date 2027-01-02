@@ -3899,6 +3899,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
         for (const k in full) if (k !== "paint" && k !== "fz" && k !== "rz" && k !== "lines") slim[k] = full[k];
         template.userData.partCtx = slim;
       }
+      if (CBZ.putAway) CBZ.putAway(template);      // (cut to the end: its shapes need not stand open, core/heldpack.js)
       procTemplates.set(style, template);
       procTemplateAt.set(style, performance.now());
       return template;

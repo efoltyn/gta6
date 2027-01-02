@@ -8231,6 +8231,14 @@
        charArmTo.armPen(ch, arm)    the deepest arm sample (elbow half of the
                                     upper arm, the whole forearm) inside it */
   const BV_X = 0.03, BV_Y = 0.025;
+  // (a column's six numbers are kept in two bytes each, steps of an eighth of a millimetre, 4 m each way; VOL_NONE: nothing there)
+  const BV_Q = 1 / 8192, VOL_NONE = -32768;
+  let volGrid = null;
+  function volPack(F, n) {
+    const D = new Int16Array(n);
+    for (let i = 0; i < n; i++) { const v = F[i]; D[i] = v !== v ? VOL_NONE : Math.max(-32767, Math.min(32767, Math.round(v * 8192))); }
+    return D;
+  }
   const _bvM = new THREE.Matrix4();
   function bodyVolSig(ch) {
     const kids = ch.body.children;
@@ -8275,7 +8283,9 @@
       const v = idx ? idx[t] : t, x = ix[v], y = iy[v], z = W[v * 3 + 2];
       if (x < xa) xa = x; if (x > xb) xb = x; if (y < ya) ya = y; if (y > yb) yb = y; if (z > zf) zf = z; if (z < zb) zb = z;
     }
-    const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Float32Array(nx * ny * 6).fill(NaN);
+    const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, len = nx * ny * 6;
+    if (!volGrid || volGrid.length < len) volGrid = new Float32Array(Math.max(16384, len));
+    const D = volGrid.fill(NaN, 0, len);
     const put = function (x, y, z, xi, yi) {
       xi = xi < 0 ? 0 : xi >= nx ? nx - 1 : xi; yi = yi < 0 ? 0 : yi >= ny ? ny - 1 : yi;
       const o = (yi * nx + xi) * 6, f = D[o];
@@ -8297,17 +8307,17 @@
       const m = Math.min(20, Math.ceil(Math.sqrt(L2) / 0.03));
       for (let i = 0; i <= m; i++) for (let k = 0; k <= m - i; k++) { const u = i / m, v = k / m, x = ax + bx * u + cx * v, y = ay + by * u + cy * v; put(x, y, az + bz * u + cz * v, Math.floor(x / BV_X) - xa, Math.floor(y / BV_Y) - ya); }
     }
-    R = { D: D, x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };      // (zf, zb: nothing of it is further forward or back)
+    R = { D: volPack(D, len), x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };      // (zf, zb: nothing of it is further forward or back)
     PIECE_VOLS.set(key, R); if (PIECE_VOLS.size > PIECES_KEPT) PIECE_VOLS.delete(PIECE_VOLS.keys().next().value);
     return R;
   }
   function volTogether(L) {
     let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity, zf = -Infinity, zb = Infinity;
     for (const q of L) if (q.nx) { xa = Math.min(xa, q.x0); xb = Math.max(xb, q.x0 + q.nx - 1); ya = Math.min(ya, q.y0); yb = Math.max(yb, q.y0 + q.ny - 1); zf = Math.max(zf, q.zf); zb = Math.min(zb, q.zb); }
-    const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Float32Array(Math.max(1, nx * ny * 6)).fill(NaN);
+    const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Int16Array(Math.max(1, nx * ny * 6)).fill(VOL_NONE);
     for (const q of L) for (let y = 0; y < q.ny; y++) for (let x = 0, a = y * q.nx * 6, o = ((y + q.y0 - ya) * nx + q.x0 - xa) * 6; x < q.nx; x++, a += 6, o += 6) {
-      const E = q.D; if (E[a] !== E[a]) continue;
-      if (D[o] !== D[o]) { for (let k = 0; k < 6; k++) D[o + k] = E[a + k]; continue; }
+      const E = q.D; if (E[a] === VOL_NONE) continue;
+      if (D[o] === VOL_NONE) { for (let k = 0; k < 6; k++) D[o + k] = E[a + k]; continue; }
       for (let k = 0; k < 6; k++) if (k === 0 || k === 3 || k === 5 ? E[a + k] > D[o + k] : E[a + k] < D[o + k]) D[o + k] = E[a + k];
     }
     return { D: D, x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };
@@ -8383,12 +8393,15 @@
     for (let yi = yi0; yi <= yi1; yi++) {
       for (let xi = xi0; xi <= xi1; xi++) {
         const o = (yi * nx + xi) * 6;
-        const f = D[o];
-        if (!(z - f < near)) continue;                             // too far in front of it (or an empty column)
-        const b = D[o + 1];
+        const qf = D[o];
+        if (qf === VOL_NONE) continue;                             // an empty column
+        const f = qf * BV_Q;
+        if (!(z - f < near)) continue;                             // too far in front of it
+        const b = D[o + 1] * BV_Q;
         if (b - z >= near) continue;
-        const dx = x < D[o + 2] ? D[o + 2] - x : x > D[o + 3] ? x - D[o + 3] : 0;
-        const dy = y < D[o + 4] ? D[o + 4] - y : y > D[o + 5] ? y - D[o + 5] : 0;
+        const x0 = D[o + 2] * BV_Q, x1 = D[o + 3] * BV_Q, y0 = D[o + 4] * BV_Q, y1 = D[o + 5] * BV_Q;
+        const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+        const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
         let d;
         if (z > f) d = Math.sqrt(dx * dx + dy * dy + (z - f) * (z - f));
         else if (z < b) d = Math.sqrt(dx * dx + dy * dy + (b - z) * (b - z));
@@ -8410,9 +8423,9 @@
     const yi0 = Math.max(0, Math.floor((y - 0.04) / BV_Y) - V.y0), yi1 = Math.min(V.ny - 1, Math.floor((y + 0.04) / BV_Y) - V.y0);
     for (let yi = yi0; yi <= yi1; yi++) for (let xi = xi0; xi <= xi1; xi++) {
       const c = V.D[(yi * V.nx + xi) * 6];
-      if (c === c && (f == null || c > f)) f = c;
+      if (c !== VOL_NONE && (f == null || c > f)) f = c;
     }
-    return f;
+    return f == null ? null : f * BV_Q;
   }
   // the limb radii an arm is tested with: its lofts' thinner half-extent at
   // mid-segment (the deltoid ball at the top of the upper arm is not the arm)
@@ -13776,7 +13789,6 @@
      crown (0.60), z forward; the neck frame is this times hk = headSize/0.60.
        sdf(x,u,z)   how far off the skin a point is (its ears are not in it)
        hit(o,d,out) where a ray from inside the head leaves it
-       nosePts      the nose's own corners [x,u,z,...]; earPts the +x ear's
        eye          {x, y, front, r} the balls; brow {y0, xi, xt, th}
        nose         the face's number: two people with one share a fit
      charHeadSurface(rig), or (form) for a form's own head. */
@@ -13786,9 +13798,8 @@
     const id = R && R.id != null ? R.id : formId(fk), hk = P && P.headSize > 0 ? P.headSize / 0.60 : 1;
     let S = _headSurf.get(id);
     if (!S) {
-      const K = FC.solve(id), U = K.U, nosePts = [], earPts = [], T = () => FC.solid(id).face;
-      for (let v = 0; v < FC.N; v++) { const x = K.P[v * 3], y = K.P[v * 3 + 1], z = K.P[v * 3 + 2], k = FC.KIND[v], q = [x / U[0], y / U[1], z / U[2]]; if (k === 3) earPts.push(q[0], q[1], q[2]); else if (!k && FC.M0[v * 3] < 21 && FC.M0[v * 3 + 1] > 70 && FC.M0[v * 3 + 1] < 138 && FC.M0[v * 3 + 2] > 92) { nosePts.push(q[0], q[1], q[2]); if (x) nosePts.push(-q[0], q[1], q[2]); } }
-      S = { form: K.form, nose: id, hk: 1, nosePts, earPts,
+      const K = FC.solve(id), U = K.U, T = () => FC.solid(id).face;
+      S = { form: K.form, nose: id, hk: 1,
         sdf: (x, u, z) => solidSdf(T(), x, u, z), hit: (o, d, out) => solidHit(T(), o, d, out || { p: [0, 0, 0], n: [0, 0, 0] }),
         eye: { x: K.eye[0] / U[0], y: K.eye[1] / U[1], r: K.eye[3] / U[1], front: (K.eye[2] + K.eye[3]) / U[2] },
         brow: { y0: 147 / U[1], xi: 8.5 / U[0], xt: 55.5 / U[0], th: 0.004, restY: 147 / U[1] } };

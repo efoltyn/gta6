@@ -4185,6 +4185,26 @@
     return out;
   }
   const BAKED = new Map();
+  /* ONE OF EACH. Many articles are one shape in one colour under different names, two bags differ in their canvas alone,
+     and a shop's copy of a model is that model moved: normals and colours to the bit. A kept bake is only read, so equal
+     attributes are worn as one (known by two sums over the words, not by reading the other one: it may lie packed).
+     For shapes that are kept for good, and after the last time they are moved or turned. */
+  const SAME = new Map();
+  CBZ.itemAssetShare = function (geo) {
+    for (const name in geo.attributes) {
+      const a = geo.attributes[name];
+      if (a.isInterleavedBufferAttribute || a.usage !== 35044) continue;
+      const v = a.array; if (!v) continue;
+      const w = v.byteOffset % 4 || v.byteLength % 4 ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : new Uint32Array(v.buffer, v.byteOffset, v.byteLength >>> 2);
+      let h = 0x811c9dc5, k = 0x9e3779b9;
+      for (let i = 0; i < w.length; i++) { h = Math.imul(h ^ w[i], 0x01000193); k = Math.imul(k + w[i], 0x85ebca6b); k = k << 13 | k >>> 19; }
+      const key = name + "|" + v.constructor.name + "|" + a.itemSize + "|" + (a.normalized ? 1 : 0) + "|" + v.length + "|" + (h >>> 0) + "|" + (k >>> 0);
+      const same = SAME.get(key);
+      if (!same) SAME.set(key, a); else if (same !== a) geo.setAttribute(name, same);
+    }
+    if (CBZ.putAway) CBZ.putAway(geo);
+    return geo;
+  };
   // how a body holds it (city/carryitems.js): what its builder said, else what its kind is known for, else its size
   function holdOf(grp, geo) { const h = grp.userData.hold; return h || (CBZ.itemHold ? CBZ.itemHold(grp.userData.itemAsset, geo.boundingBox) : null); }
   function bakeKey(name, opts) {
@@ -4203,6 +4223,7 @@
     const at = function (f) { const lod0 = LOD; LOD = lod; try { return f(); } finally { LOD = lod0; } };
     const grp = at(function () { return CBZ.itemAsset(name, null, opts); }); if (!grp) return; yield;
     const geo = BAKED.has(k) ? null : at(function () { return bakeGroup(grp); });
+    if (geo && !grp.userData.soon && !grp.userData.own) CBZ.itemAssetShare(geo);
     if (geo && !grp.userData.soon) BAKED.set(k, { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) });
   };
   CBZ.itemAssetBaked = function (key, name, row, opts) {
@@ -4216,7 +4237,7 @@
       if (!grp) return null;
       if (!geo) return null;
       e = { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName, hold: holdOf(grp, geo) };
-      if (!grp.userData.soon) BAKED.set(k, e);
+      if (!grp.userData.soon) { if (!grp.userData.own) CBZ.itemAssetShare(geo); BAKED.set(k, e); }
     }
     const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? e.geo.userData.paper() : vcMat());
     m.castShadow = true; m.receiveShadow = true;

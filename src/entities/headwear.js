@@ -114,11 +114,11 @@
      at its corners, clears the BODY map; hair comes in until it is under the
      SHELL map. One measure for both. */
   const SA = 256, SE = 128;                  // 1.4 degrees a cell
-  const SDIR = new Float32Array(SA * SE * 3);
-  for (let j = 0; j < SE; j++) for (let i = 0; i < SA; i++) {
-    const a = (i + 0.5) / SA * TAU - PI, e = (j + 0.5) / SE * PI - PI / 2, ce = Math.cos(e), k = (j * SA + i) * 3;
-    SDIR[k] = Math.sin(a) * ce; SDIR[k + 1] = Math.sin(e); SDIR[k + 2] = Math.cos(a) * ce;
-  }
+  // which way a cell looks: round and up apart (all of them together were 384 KB), put together to the same bits
+  const SINA = new Float64Array(SA), COSA = new Float64Array(SA), SINE = new Float64Array(SE), COSE = new Float64Array(SE);
+  for (let i = 0; i < SA; i++) { const a = (i + 0.5) / SA * TAU - PI; SINA[i] = Math.sin(a); COSA[i] = Math.cos(a); }
+  for (let j = 0; j < SE; j++) { const e = (j + 0.5) / SE * PI - PI / 2; SINE[j] = Math.sin(e); COSE[j] = Math.cos(e); }
+  const fr = Math.fround;
   // ray from HC along cell direction (dx,dy,dz) against triangle abc: t or -1
   function rayTri(dx, dy, dz, a, b, c) {
     const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
@@ -184,8 +184,8 @@
       const i0 = Math.floor(a0) - 1, i1 = Math.floor(a1) + 1;
       const j0 = Math.max(0, Math.floor(e0) - 1), j1 = Math.min(SE - 1, Math.floor(e1) + 1);
       for (let j = j0; j <= j1; j++) for (let ii = i0; ii <= i1; ii++) {
-        const i = ((ii % SA) + SA) % SA, k = j * SA + i, d = k * 3;
-        const t = rayTri(SDIR[d], SDIR[d + 1], SDIR[d + 2], A, B, C);
+        const i = ((ii % SA) + SA) % SA, k = j * SA + i;
+        const t = rayTri(fr(SINA[i] * COSE[j]), fr(SINE[j]), fr(COSA[i] * COSE[j]), A, B, C);
         if (t > 0) put(k, t);
       }
     }
@@ -245,7 +245,7 @@
       for (let i = 0; i < F.length; i++) pts.push(F[i]);
     }
     // (an open eye is a hole in the skin: there the head's own solid says where it would be)
-    const T = FC.solid(head).face; for (let k = 0; k < SA * SE; k++) if (!M[k]) M[k] = reach(T, SDIR[k * 3], SDIR[k * 3 + 1], SDIR[k * 3 + 2]);
+    const T = FC.solid(head).face; for (let k = 0; k < SA * SE; k++) if (!M[k]) { const i = k % SA, j = (k / SA) | 0; M[k] = reach(T, fr(SINA[i] * COSE[j]), fr(SINE[j]), fr(COSA[i] * COSE[j])); }
     yield; BODY_RAW.set(M, pts); BODY_PTS.set(M, yield* outerPts(M, pts));
     return (BODY[bkey] = M);
   }
@@ -566,7 +566,8 @@
       fx[w] = by(part.fx[f] || 0); fx[w + 2] = by(part.fx[f + 1] || 0); fx[w + 3] = 128 + Math.round(cl01(part.fx[f + 2] || 0) * 63);      // (128: it has the record; over it, how much it shines)
       for (let k = 0; k < 4; k++) { fab[w + k] = by(k === 3 ? 1 - (part.fab[w + 3] || 0) : part.fab[w + k] || 0); sm[w + k] = mm(part.sm[w + k] || 0); }
     }
-    g.setAttribute("bodyFx", new THREE.BufferAttribute(fx, 4, true)); g.setAttribute("hatFab", new THREE.BufferAttribute(fab, 4, true)); g.setAttribute("hatSm", new THREE.BufferAttribute(sm, 4));
+    g.setAttribute("bodyFx", new THREE.BufferAttribute(fx, 4, true)); g.setAttribute("hatFab", new THREE.BufferAttribute(fab, 4, true));
+    if (sm.some((v) => v !== 0)) g.setAttribute("hatSm", new THREE.BufferAttribute(sm, 4));      // (no seam on it: baked() leaves the noughts it starts with)
     g.userData.shade = sh;
     if (part.hang) { const H = g.userData.hang = new Float32Array(n * 4).fill(-1); part.hang.forEach((v, i) => { H[i] = v; }); }      // (faces.js carry)
     FC.bounds(g); g._shared = true;
@@ -581,6 +582,18 @@
      end, and what is round here is round when worn. */
   const UY = 0.6 / 232, PROP = { c: [0.80, 0.94] }, PROP0 = [0.74, 0.87], MID = 116;
   const SKULLS = Object.create(null);
+  /* NUMBERS REMEMBERED BY A NUMBER, in two lists of eight bytes a place (a Map took some 200 bytes each). get: undefined if not
+     known. set: only for one get did not know; past `most` all is forgotten. */
+  function memo(most) {
+    let K = null, W = null, n = 0, mask = 0;
+    const slot = (k) => { let i = Math.imul((k % 0x40000000) | 0, 0x9E3779B1) >>> 7 & mask; while (K[i] === K[i] && K[i] !== k) i = (i + 1) & mask; return i; };
+    const room = (cap) => { const k0 = K, w0 = W; K = new Float64Array(cap).fill(NaN); W = new Float64Array(cap); mask = cap - 1; if (k0) for (let i = 0; i < k0.length; i++) if (k0[i] === k0[i]) { const j = slot(k0[i]); K[j] = k0[i]; W[j] = w0[i]; } };
+    room(256);
+    return {
+      get(k) { const i = slot(k); return K[i] === k ? W[i] : undefined; },
+      set(k, v) { if (n > most) { K = null; n = 0; room(256); } if (++n > (mask + 1) * 0.7) room((mask + 1) * 2); const i = slot(k); K[i] = k; W[i] = v; },
+    };
+  }
   // own: the form's mean head, for what lies on a face; else its widest
   function skullOf(form, own) {
     form = formOf(form); const id = (own ? "" : "+") + form;
@@ -608,11 +621,11 @@
     }
     const top = MID + out(0, MID, 0, 0, 1, 0);
     // level with y, how far from the axis the skin is on the side a; past the crown, nothing
-    const ringOf = new Map();
+    const ringOf = memo(6000);
     function rho(a, y) {
       if (y >= top - 0.05) return 0;
       const k = Math.round(a * 1e4) * 1e5 + Math.round(y * 100); let r = ringOf.get(k);
-      if (r === undefined) { if (ringOf.size > 6000) ringOf.clear(); ringOf.set(k, r = L(0, y, 0) < 0 ? out(0, y, 0, Math.sin(a), 0, Math.cos(a)) : from(a, y)); }
+      if (r === undefined) ringOf.set(k, r = L(0, y, 0) < 0 ? out(0, y, 0, Math.sin(a), 0, Math.cos(a)) : from(a, y));
       return r;
     }
     // (under the mouth the axis runs through the throat, which is not in it: the chin is met from outside)
@@ -2353,6 +2366,8 @@
       const part = P(role);
       if (part.p.length) geos[role] = toGeometry(part);
     }
+    // (the lists it was cut in are all in the shapes now; the hat's own lines, kept in `cover`, would hold them for good)
+    for (const role in P.map) delete P.map[role];
     c = CACHE[key] = { kind: k, form: f, faced: faced, geos: geos, cover: out.cover, strap: strap, bare: faced === "*" ? out.P.bare : null };
     // the hair under it is pulled in under THIS geometry (lazily: a prop hat never needs it)
     // (tails: whether hanging tails show, i.e. over short hair; see fitHair)
@@ -2567,7 +2582,7 @@
       const deep = ink && DEPTH[r] ? DEPTH[r] : 1;
       if (d.how === "both") _fc.setHex(roleHex(E.kind, deep < 1 ? "main" : r, o)); else { const k = d.how === "own" && !ink ? DEPTH[r] : 1; _fc.setRGB(k, k, k); }
       p.set(A.position.array, at * 3); n.set(A.normal.array, at * 3); u.set(A.uv.array, at * 2); fx.set(A.bodyFx.array, at * 4);
-      if (weave) { fab.set(A.hatFab.array, at * 4); sm.set(A.hatSm.array, at * 4); }
+      if (weave) { fab.set(A.hatFab.array, at * 4); if (A.hatSm) sm.set(A.hatSm.array, at * 4); }
       for (let i = 0; i < N; i++) { let k = sh ? sh[i] : 1; const q = (at + i) * 3; if (ink) { fab[(at + i) * 4 + 1] = Math.min(255, Math.round(k * deep * 204)); k = 1; } c[q] = _fc.r * k; c[q + 1] = _fc.g * k; c[q + 2] = _fc.b * k; }
       parts[r] = [io, X.length];
       if (g.userData.hang) { hang = hang || new Float32Array(nv * 4).fill(-1); hang.set(g.userData.hang, at * 4); }
@@ -2612,7 +2627,7 @@
     }
     // (of cloth in layers the outer one covers it: a brow has to stay under that, and is free to go into a hem. The others stay as
     // far off as they were cut, a millimetre at the most. A peak or a brim further out is no cover)
-    const E = new Float64Array(nh * 8), row = []; let ne = 0;
+    const E = new Float32Array(nh * 8), row = []; let ne = 0;      // (whole numbers and shares of a triangle: four bytes hold them)
     for (let v = 0; v < L.nf; v++) {
       let m = 0; for (let h = first[v]; h >= 0; h = next[h]) row[m++] = h; if (!m) continue;
       // (from the innermost out; the chain is the last one first)
@@ -2629,7 +2644,7 @@
   // (its sheets, lent: it is asked for each face, and nothing in it stops halfway)
   const _off = {}, sheet_ = (k, T, n) => { let a = _off[k]; if (!a || a.length < n) a = _off[k] = new T(n); return a; };
   function keepOff(g, base, o, id, tier) {
-    const W = overSkin(g, base), K = FC.solve(id), S = FC.whole(K.P, FC.layout(0), K.off, sheet_("S", Float32Array, FC.layout(0).nf * 3)), P = o.attributes.position.array, n = P.length / 3, U = K.U, D = W.D, Q = sheet_("Q", Float32Array, n * 3), R = sheet_("R", Float32Array, n), H = sheet_("H", Float32Array, n).fill(0), brow = (tier | 0) === 1 ? 4.9 : 3.4, E = W.E, left = sheet_("left", Int32Array, E.length / 8), at = sheet_("at", Int32Array, GA * GE), put = sheet_("put", Float64Array, GA * GE * 3); let many = E.length / 8; for (let i = 0; i < many; i++) left[i] = i * 8;
+    const W = overSkin(g, base), K = FC.solve(id), S = FC.whole(K.P, FC.layout(0), K.off, sheet_("S", Float32Array, FC.layout(0).nf * 3)), P = o.attributes.position.array, n = P.length / 3, U = K.U, D = W.D, Q = sheet_("Q", Float32Array, n * 3), R = sheet_("R", Float32Array, n), H = sheet_("H", Float32Array, n).fill(0), brow = (tier | 0) === 1 ? 4.9 : 3.4, E = W.E, left = sheet_("left", Int32Array, E.length / 8), at = sheet_("at", Int32Array, GA * GE); let put = sheet_("put", Float64Array, 768), many = E.length / 8; for (let i = 0; i < many; i++) left[i] = i * 8;
     for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) Q[i * 3 + k] = P[i * 3 + k] * U[k] - MID_F[k]; R[i] = Math.hypot(Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2]); }
     let up = null, on = null;      // by direction: how far out, and how far off what covers the skin there is
     for (let pass = 0; pass < 5; pass++) {
@@ -2638,7 +2653,7 @@
         const e = left[l], v = E[e], a = E[e + 1], b = E[e + 2], c = E[e + 3], wa = E[e + 4], wb = E[e + 5], wc = E[e + 6], own = E[e + 7];
         const x = S[v * 3], y = S[v * 3 + 1], z = S[v * 3 + 2], A = wa * (1 + H[a] / R[a]), B = wb * (1 + H[b] / R[b]), C = wc * (1 + H[c] / R[c]), far = Math.hypot(A * Q[a * 3] + B * Q[b * 3] + C * Q[c * 3], A * Q[a * 3 + 1] + B * Q[b * 3 + 1] + C * Q[c * 3 + 1], A * Q[a * 3 + 2] + B * Q[b * 3 + 2] + C * Q[c * 3 + 2]);
         const need = Math.hypot(x, y - MID_F[1], z - MID_F[2]) + (own < 9 ? own : y > 132 && y < 168 && Math.abs(x) < 68 ? brow : 1.3) - far; if (need <= 0.02) continue;
-        const q = Math.min(GE - 1, elOf(x, y - MID_F[1], z - MID_F[2]) | 0) * GA + (azOf(x, z - MID_F[2]) | 0) % GA, w = at[q]; left[short++] = e; if (!w) { at[q] = np + 1; put[np] = q; put[np + 1] = need; put[np + 2] = far; np += 3; } else if (need > put[w]) { put[w] = need; put[w + 1] = far; }
+        const q = Math.min(GE - 1, elOf(x, y - MID_F[1], z - MID_F[2]) | 0) * GA + (azOf(x, z - MID_F[2]) | 0) % GA, w = at[q]; left[short++] = e; if (!w) { if (np + 3 > put.length) { const more = new Float64Array(put.length * 2); more.set(put); put = _off.put = more; } at[q] = np + 1; put[np] = q; put[np + 1] = need; put[np + 2] = far; np += 3; } else if (need > put[w]) { put[w] = need; put[w + 1] = far; }
       }
       if (!short) break; many = short;
       if (!up) { up = sheet_("up", Float32Array, GA * GE).fill(0); on = sheet_("on", Float32Array, GA * GE).fill(0); }
@@ -2787,11 +2802,10 @@
   }
   function* skySteps(E) { skinSpots(E.form); yield; if (!E.sky) yield* skyKeptSteps(E); yield; skyRound(E); }
   function skyKept(E) { return E.sky || toEnd(skyKeptSteps(E)); }
-  let _shut = null;      // (half a megabyte: the next hat has it again)
   function* skyKeptSteps(E) {
     if (E.sky) return E.sky;
     if (!_from) { _from = []; const q = (t) => (t < 2 ? [Math.abs(t - 1) - 1, t - 1] : [1 - Math.abs(t - 3), 3 - t]); for (let b = 0; b < ROUND; b++) for (const [e, w, l] of BANDS) { const a = b / ROUND * 4, [x, z] = q(a + 2 / ROUND), h = Math.hypot(x, z), u = q(a), v = q(a + 4 / ROUND), t = e * PI / 180, c = Math.cos(t); _from.push(c * x / h, Math.sin(t), c * z / h, c * w * l * Math.abs(wrapA(Math.atan2(u[0], u[1]) - Math.atan2(v[0], v[1])))); } }
-    const U = FC.D.unit[E.form], { of, S, F, N, tri } = skinSpots(E.form), H = [], had = new Set(), low = new Float32Array(ROUND * EL), edge = new Float32Array(ROUND), need = S.length * ROUND * EL, shut = _shut && _shut.length >= need ? _shut : new Float32Array(need); _shut = null;
+    const U = FC.D.unit[E.form], { of, S, F, N, tri } = skinSpots(E.form), H = [], had = new Set(), low = new Float32Array(ROUND * EL), edge = new Float32Array(ROUND), shut = new Float32Array(S.length * ROUND * EL);      // (half a megabyte, gone with this hat: kept for the next it was held for good)
     for (const r in E.geos) if (!LETS_BY[r]) { const p = E.geos[r].attributes.position.array; for (let i = 0; i < p.length; i += 3) { const x = p[i] * U[0], y = p[i + 1] * U[1], z = p[i + 2] * U[2]; if (y > 215) continue; const k = (Math.round(x / 17) + 50) * 10000 + (Math.round(y / 17) + 50) * 100 + Math.round(z / 17) + 50; if (!had.has(k)) { had.add(k); H.push(x, y, z); } } }
     for (let s = 0; s < S.length; s++) {
       if ((s & 7) === 7) yield;
@@ -2811,7 +2825,7 @@
     for (let k = 0; k < 2; k++) { const a = new Float32Array(sky.length), w = new Float32Array(sky.length); for (let t = 0; t < tri.length; t += 3) { const m = (sky[tri[t]] + sky[tri[t + 1]] + sky[tri[t + 2]]) / 3; for (let i = 0; i < 3; i++) { a[tri[t + i]] += m; w[tri[t + i]]++; } } for (let v = 0; v < a.length; v++) a[v] = w[v] ? a[v] / w[v] : sky[v]; sky = a; }      // (a shade has no corners)
     // (a face that is all in the shade, in a closed helmet, is looked at with other eyes: a third of it is seen)
     let t = 0, c = 0; for (let v = 0; v < sky.length; v++) if (F[v * 3 + 2] > 40 && F[v * 3 + 1] > 15 && F[v * 3 + 1] < 150) { t += sky[v]; c++; } const seen = 1 - 0.65 * sm01((t / (c || 1) - 0.3) / 0.45); for (let v = 0; v < sky.length; v++) sky[v] *= seen;
-    _shut = shut; return (E.sky = sky);
+    return (E.sky = sky);
   }
   // the same by bearing and height, for the hair beside the skin: [what is lost, 24 round, 16 high from 130 mm under the chin up]
   const RB = 24, RH = 16, RY = 22.5, R0 = -130;
