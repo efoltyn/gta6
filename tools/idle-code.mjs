@@ -40,6 +40,13 @@ import { parseAst } from "rollup/parseAst";
    (CBZ.loopHold goes), before play compiles its own, and once when the start is over. What asks is a frame that goes:
    Safari brings its next full collection forward then (WindowProxy.cpp, GCController::garbageCollectSoon), a tenth of the
    heap a time. */
+/* WHAT A SHOT NEEDS IS MADE BEFORE IT (tools/ready-code.json, made by ready-code-list.mjs). The first shot after a quiet
+   minute asked for four hundred texts in one frame, the round that landed for two hundred more: half of what a shot took. So
+   the game says each frame whether there is a gun in the hand (__cbzReady, systems/fpsmode.js). If so those texts are made
+   again at leisure, AHEAD letters a frame, and called once for nothing (__cbzDry: each returns at its first word), because
+   Safari writes the bytecode of a function at its first call, and that is more than half of the work. What is ready stays while
+   the gun is out, as long as it has no machine code; what has some goes at its turn like the rest, and is made ready again. */
+const AHEAD = 5000, DRY = "__cbzDry", GUARD = `if(${DRY})return;`;
 const TURN = 4, BUILDING = 3, AFTER = 15, EACH = 5, SELDOM = 24, YOUNG = 30, GROUP = 16, AGAIN = 5, MOST = 1 << 18;
 const LOOP = /\b(?:for|while)\b|\.(?:forEach|map|filter|some|every|find|findIndex|reduce|sort|traverse|from)\(/;
 const LIGHT = 200;                              // weight; what is lighter stays as it is
@@ -59,15 +66,18 @@ const EVAL = "__cbzEval";                       // (the minifier must not see an
    c says which: the arguments, those from the first with a default on (they do not count in .length), and this. */
 const STANDS = `function(c){for(var k=c>>1&31,d=k-(c>>6),a=[],p=[],i=0;i<k;i++)a.push("a"+i),p.push("a"+i+(i<d?"":"=void 0"));return"return function(i){return function("+p+"){n[i]++;return(now[i]||make(i))"+(c&1?".call("+["this"].concat(a):"("+a)+")}}"}`;
 const LIST = `function(s){for(var a=s.split(" "),o=[],i=0;i<a.length;i+=2)o.push(w.__cbzStand(+a[i],+a[i+1]));return o}`;
-const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `const __cbzGet=(function(w){var now=[],by=[],n=new Uint32Array(${MOST}),was=new Uint32Array(${MOST}),rest=new Uint8Array(${MOST}),came=new Uint8Array(${MOST}),play=0,L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
+const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `var ${DRY}=0;const __cbzGet=(function(w){var now=[],by=[],soon=[],ahead=[],at=0,armed=0,n=new Uint32Array(${MOST}),was=new Uint32Array(${MOST}),rest=new Uint8Array(${MOST}),came=new Uint8Array(${MOST}),play=0,L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
 function sweep(n){for(due+=n;due>=1;due--){if(++k>=L.length)k=0;L[k]&&L[k]()}}
 function collect(){last=performance.now();for(var b=document.body,i=b?0:12;i<12;i++){var f=document.createElement("iframe");f.style.display="none";b.appendChild(f);f.contentWindow&&f.contentWindow.name;f.remove()}}
 setInterval(function(){var t=performance.now(),C=w.CBZ||{},l=C.loadScreen,up=!!(l&&l.up&&l.up()),h=C.loopHold;if(!end||up)end=t+${AFTER}e3;play=C.game&&C.game.state==="playing"&&!up;
 if(held&&!h&&C.city&&C.city.built){sweep(2*L.length);collect();start=1}else if(up&&t-last>${EACH}e3)collect();held=h;
 if(start&&!up&&t>end){start=0;sweep(L.length);collect()}
 sweep(L.length/(t<end?${BUILDING * 2}:${TURN * 2}))},500);
-w.__cbzTexts=function(a,m,loops,text,run){var i=now.length,q=[text,run];for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
-L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(c)rest[i]=0;if(c?came[i]<3&&c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1":++rest[i]>>came[i])now[i]=null;was[i]=n[i]}})};
+w.__cbzTexts=function(a,m,loops,text,run,ready){var i=now.length,q=[text,run];for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
+if(ready)for(i=a;i<a+m;i++)if(+ready[i-a]){soon[i]=+ready[i-a];ahead.push(i)}
+L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(c)rest[i]=0;else if(armed&&soon[i]&&n[i]<(loops[i-a]==="1"?1:34))continue;if(c?came[i]<3&&c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1":++rest[i]>>came[i]){now[i]=null;if(soon[i])at=0}was[i]=n[i]}})};
+w.__cbzReady=function(on){if(!on){armed=at=0;return}if(!armed){armed=1;ahead.sort(function(a,b){return (soon[a]-1)%3-(soon[b]-1)%3||a-b})}for(var s=${AHEAD};at<ahead.length&&s>0;at++)if(!now[ahead[at]])s-=first(ahead[at])};
+function first(i){var q=by[i],s=""+q[0](i),f=now[i]=q[1]("(0?0\`\`:"+s+")()"),r;n[i]=was[i]=rest[i]=0;if(soon[i]<4){${DRY}=1;try{r=f();r&&r.next&&r.next()}catch(e){}${DRY}=0}return s.length}
 function make(i){var q=by[i];if(play&&n[i]>1&&came[i]<${AGAIN})came[i]++;n[i]=1;was[i]=rest[i]=0;return now[i]=q[1]("(0?0\`\`:"+q[0](i)+")()")}
 var S=[];w.__cbzStand=function(i,c){return(S[c]||(S[c]=Function("n","now","make",(${STANDS})(c))(n,now,make)))(i)};
 w.__cbzStands=${LIST};
@@ -450,7 +460,8 @@ function parts(code, out, all, made, told, least = 2 * STAND) {
    that the one put away leaves nothing behind. And not one that makes functions: what it made would keep the whole text it
    was copied to. Half a megabyte of airport hung on the one that says "paint me again later".) */
 const leaving = (n) => { let r = false; kids(n, function look(q, k) { if (r) return; const on = (x) => kids(x, (y, j) => { if (FN.test(y.type) && !(x.type === "CallExpression" && (j === "callee" || x.callee.type === "MemberExpression" && HERE.test(x.callee.property.name)))) r = true; on(y); }); if (FN.test(q.type)) r = true; on(q); }); return r; };
-export function putAway(code, names, base = 0, news, least) {
+// (ready: a file's three lists in ready-code.json. Every text says which it is on, 1 to 3, and 4 to 6 if it must not be called for nothing; 0: none)
+export function putAway(code, names, base = 0, news, least, ready) {
   putAway.next = base;
   if (!names?.size || /\bidle\$/.test(code)) return code;
   const { ast, out, mods, runs } = standing(code), made = new Set([...newsOf(ast), ...news || []]), told = toldOf(ast);
@@ -495,8 +506,11 @@ export function putAway(code, names, base = 0, news, least) {
   };
   /* Every text has a number of its own in the whole game (base: where this file's begin), and what stands for it says
      it: two functions that read differently must not come to read the same. */
-  const texts = [], of = mods.map(() => []);
-  const keep = (m, text) => { of[m].push(texts.length); return `__cbzGet(${base + texts.push(text) - 1})`; };
+  const texts = [], of = mods.map(() => []), wanted = [];
+  const want = (key) => 1 + (ready || []).findIndex((l) => l.includes(key));
+  // (what its arguments are given when there are none must do nothing)
+  const idles = (n) => { let ok = true; const look = (q) => { if (/^(?:Call|New|Assignment|Update|TaggedTemplate|Yield|Await)Expression$/.test(q.type)) ok = false; kids(q, look); }; n.params.forEach(look); return ok && n.body.type === "BlockStatement" && n.body.body[0]?.directive === undefined; };
+  const keep = (m, text, is = 0) => { wanted.push(is); of[m].push(texts.length); return `__cbzGet(${base + texts.push(text) - 1})`; };
   const splice = (from, to, edits) => { let o = "", p = from; for (const [a, b, t] of edits.sort((a, b) => a[0] - b[0])) { o += code.slice(p, a) + t; p = b; } return o + code.slice(p, to); };
   // the function that stands: as many arguments, and the same .length. One of its own only where it has more to hand over, or the place asks for it
   const named = mods.map(() => []);
@@ -511,16 +525,17 @@ export function putAway(code, names, base = 0, news, least) {
     const call = `${way === "steps" ? "yield* " : ""}${get}${self ? ".call(this" + (first.length + a.length ? "," : "") : "("}${[...first, ...a].join()})`;
     return [n.start, n.end, n.type === "FunctionDeclaration" ? `function ${n.id.name}(${takes}){return ${call}}` : way ? `(${takes}){return ${call}}` : n.type === "ArrowFunctionExpression" ? `((${takes})=>${call})` : `function(${takes}){return ${call}}`];
   };
-  const edit = ({ n, f, reads, writes, returns, kind, turns, stops, gives, way, self }) => {
+  const edit = ({ n, f, key, reads, writes, returns, kind, turns, stops, gives, way, self }) => {
+    const is = want(key), word = is ? GUARD : "";
     if (kind === "function") {
-      const given = [...reads, ...n.params.map((q) => code.slice(q.start, q.end))].join(), body = code.slice(n.body.start, n.body.end), a = n.async ? "async " : "";
-      return stand(n, way, keep(f.m, n.type !== "ArrowFunctionExpression" ? `${a}function${n.generator ? "*" : ""}(${given})${body}` : `${a}(${given})=>${n.body.type === "BlockStatement" ? body : `(${body})`}`), self, reads);
+      const dry = is && idles(n), given = [...reads, ...n.params.map((q) => code.slice(q.start, q.end))].join(), body = dry ? "{" + GUARD + code.slice(n.body.start + 1, n.body.end) : code.slice(n.body.start, n.body.end), a = n.async ? "async " : "";
+      return stand(n, way, keep(f.m, n.type !== "ArrowFunctionExpression" ? `${a}function${n.generator ? "*" : ""}(${given})${body}` : `${a}(${given})=>${n.body.type === "BlockStatement" ? body : `(${body})`}`, !is || dry ? is : is + 3), self, reads);
     }
-    const args = reads.join(), call = (body) => keep(f.m, self ? `function(${args}){${body}}` : `(${args})=>{${body}}`) + (self ? `.call(this${args && "," + args})` : `(${args})`);
+    const args = reads.join(), call = (body) => keep(f.m, self ? `function(${args}){${word}${body}}` : `(${args})=>{${word}${body}}`, is) + (self ? `.call(this${args && "," + args})` : `(${args})`);
     const back = writes.length > 1 ? `[${writes.join()}]` : writes[0], t = code.slice(n.start, n.end);
     if (kind === "value") {
       if (writes.length) return [n.start, n.end, `(${back}=${call(`(${t});return ${back}`)})`];
-      return [n.start, n.end, keep(f.m, self ? `function(${args}){return (${t})}` : `(${args})=>(${t})`) + (self ? `.call(this${args && "," + args})` : `(${args})`)];
+      return [n.start, n.end, keep(f.m, self ? `function(${args}){${word}return (${t})}` : is ? `(${args})=>{${word}return (${t})}` : `(${args})=>(${t})`, is) + (self ? `.call(this${args && "," + args})` : `(${args})`)];
     }
     if (kind === "rest") return [n.start, n.end, `return ${call(t)}`];
     // how it ended: by itself, or with the loop around it going on or over, or with the function
@@ -535,9 +550,9 @@ export function putAway(code, names, base = 0, news, least) {
     return [n.start, n.end, back ? `{${writes.length > 1 ? `(${back}=${made})` : `${back}=${made}`}}` : `{${made}}`];
   };
   const whole = (f) => {
-    const n = f.node, t = splice(n.start, n.end, gone.get(n).map(edit));
+    const n = f.node, is = want(f.key), dry = is && idles(n), t = splice(n.start, n.end, [...dry ? [[n.body.start + 1, n.body.start + 1, GUARD]] : [], ...gone.get(n).map(edit)]);
     const text = f.way ? (f.way === "steps" ? "function*" : "function") + t : t.replace(/^(async\s+)?function(\s*\*)?\s*[\w$]*/, "$1function$2"), own = helpers(n).map((h) => code.slice(h.start, h.end));
-    return stand(n, f.way, keep(f.m, own.length ? `(()=>{${own.join("\n")};return ${text}})()` : text), f.self, [], f);
+    return stand(n, f.way, keep(f.m, own.length ? `(()=>{${own.join("\n")};return ${text}})()` : text, !is || dry ? is : is + 3), f.self, [], f);
   };
   const edits = [];
   mods.forEach((mod, m) => {
@@ -559,7 +574,7 @@ export function putAway(code, names, base = 0, news, least) {
     /* (the texts stand in groups: what Safari makes ready for a function counts every function written in it, called or not) */
     const say = (l) => `{switch(i){${l.map((i) => `case ${base + i}:return ()=>${texts[i]};`).join("\n")}}}`, groups = [];
     for (let i = 0; i < of[m].length; i += GROUP) groups.push(of[m].slice(i, i + GROUP));
-    edits.push([at, at, pre + `var idle$not={},idle$next={},idle$stop={};__cbzTexts(${base + of[m][0]},${of[m].length},"${of[m].map((i) => LOOP.test(texts[i]) ? 1 : 0).join("")}",idle$text,idle$eval);` +
+    edits.push([at, at, pre + `var idle$not={},idle$next={},idle$stop={};__cbzTexts(${base + of[m][0]},${of[m].length},"${of[m].map((i) => LOOP.test(texts[i]) ? 1 : 0).join("")}",idle$text,idle$eval${of[m].some((i) => wanted[i]) ? `,"${of[m].map((i) => wanted[i]).join("")}"` : ""});` +
       `function idle$eval(s){return ${EVAL}(s)}` + (groups.length === 1 ? `function idle$text(i)${say(groups[0])}`
         : groups.map((l, k) => `function idle$text${k}(i)${say(l)}`).join("") + `function idle$text(i){switch((i-${base + of[m][0]})/${GROUP}|0){${groups.map((l, k) => `case ${k}:return idle$text${k}(i);`).join("")}}}`)]);
   });

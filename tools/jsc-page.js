@@ -2,7 +2,7 @@
    engine on the command line. Nothing is drawn. tools/idle-code-list.mjs runs it.
 
    jsc tools/jsc-page.js -- PACKAGE PAGE FRAMES SCENE OUT
-   plays SCENE (gate, walk, drive, fight) for so many frames and writes to OUT how often each function and branch of a
+   plays SCENE (gate, walk, drive, fight; shots: tools/ready-code-list.mjs) for so many frames and writes to OUT how often each function and branch of a
    counting package ran: {frames, wins: windows of 40 frames, o: {key: [runs before play, runs in play, most frames of one
    window it ran in, most calls in one window, windows it would have been put away in, all its calls (runs: with the
    turns of its loops)]}}.
@@ -129,6 +129,31 @@ if(SCENE==="gate"){settle(40);run(T/3);at(800,-706);settle(150);run(T*2/3)}
 else if(SCENE==="fight"){at(800,-706);settle(150);try{C.cityEquip&&C.cityEquip("Pistol")}catch(e){fail("equip",e)}for(let i=0;i<T/20;i++){mouse(1);run(10);mouse(0);if(i%4===0){key("KeyR",1);key("KeyR",0)}if(i%3===0)try{C.cityAirstrikeExplosion(P.pos.x+14+i,P.pos.z+10,{})}catch(e){fail("blast",e)}run(10)}}
 else if(SCENE==="walk"){settle(40);key("KeyW",1);run(T/3);key("ShiftLeft",1);run(T/3);key("Space",1);run(10);key("Space",0);run(T/3);key("KeyW",0)}
 else if(SCENE==="drive"){const x=P.pos.x,z=P.pos.z,c=C.citySpawnOwnedCar(x+5,z,"Bison Stampede");C.cityEnterVehicle(c,{instant:true});settle(60);key("KeyW",1);run(T/2);key("KeyA",1);run(T/2);key("KeyA",0);key("KeyW",0)}
+/* shots: what runs in the very step of a shot (the trigger, the round, the blood), and what only in the three frames after one.
+   People of every kind hit in every place, cars, glass, walls, the ground, with four guns. */
+else if(SCENE==="shots"){
+ const snap=new Uint32Array(N),inStep=new Uint16Array(HALF),after=new Uint16Array(HALF),calm=new Uint8Array(HALF),mark=new Uint8Array(HALF);let open=0,shots=0;
+ const ran=(f)=>{for(let i=0;i<N;i+=2)if(__cbzRuns[i]!==snap[i]||__cbzRuns[i+1]!==snap[i+1])f(i/2)};
+ const step=(f)=>{if(!open)return f();snap.set(__cbzRuns);try{return f()}finally{ran(j=>{mark[j]|=1})}};
+ for(const e of C.always)if(e.order===52||e.order===54||e.order===8){const f=e.fn;e.fn=function(a,b){return step(()=>f.call(this,a,b))}}
+ const S={x:800,z:-706,yaw:0};C.game.invuln=1e9;C.onAlways(1,()=>{P.pos.set(S.x,(C.floorAt(S.x,S.z)||0)+.03,S.z);P.vy=0;P.grounded=true;if(C.cam){C.cam.yaw=S.yaw}});
+ const aim=(x,y,z)=>{const e=C.camera.matrixWorld.elements,dx=x-e[12],dz=z-e[14];S.yaw=Math.atan2(-dx,-dz);C.fpsPitch(Math.atan2(y-e[13],Math.hypot(dx,dz)))};
+ const near=(L,r)=>(L||[]).filter(q=>q&&q.pos&&!q.dead&&Math.hypot(q.pos.x-S.x,q.pos.z-S.z)<r).sort((a,b)=>Math.hypot(a.pos.x-S.x,a.pos.z-S.z)-Math.hypot(b.pos.x-S.x,b.pos.z-S.z));
+ const fire=(at)=>{if(at)aim(...at());turn();if(at)aim(...at());turn();mark.fill(0);open=1;const b=__cbzRuns.slice();step(()=>C.fpsFire(true));for(let i=0;i<4;i++){if(i===2)C.fpsFire(false);turn()}open=0;
+  for(let j=0;j<HALF;j++){if(mark[j])inStep[j]++;else if(__cbzRuns[2*j]!==b[2*j]||__cbzRuns[2*j+1]!==b[2*j+1])after[j]++}shots++;runFor(6)};
+ const spots=()=>{S.x=P.pos.x;S.z=P.pos.z};
+ if(P.pos.y<60&&PAGE!=="gang-city.html"){S.x=775;S.z=-775}else spots();
+ runFor(200);for(let k=0;k<3;k++){snap.set(__cbzRuns);runFor(60);ran(j=>{calm[j]=1})}
+ const body=(t,y)=>()=>[t.pos.x,(t.pos.y||0)+y,t.pos.z];
+ for(const gun of ["Rifle","Pistol","Shotgun","SMG"]){
+  try{C.cityGiveWeapon(gun)}catch(e){fail("gun",e)}C.game.cityHolstered=false;C.playerHolster(false);C.fpsSetActive(true);C.fpsAddAmmo(600);runFor(40);
+  const cops=near(C.cityCops,60),men=near(C.cityPeds,50),cars=near(C.cityCars,60),hs=[1.25,1.62,.5,1,.25,1.62,1.25];
+  for(let k=0;k<7;k++){const t=k%3===0&&cops.length?cops[k%cops.length]:men[k%Math.max(1,men.length)];if(!t)continue;fire(body(t,hs[k]));C.fpsAddAmmo(60);if(t.dead)fire(body(t,.15))}
+  for(let k=0;k<3&&cars[k];k++)fire(body(cars[k],[.7,1.25,.3][k]));
+  for(let k=0;k<5;k++){S.yaw+=1.25;C.fpsPitch([.03,-.05,-.7,.25,.02][k]);runFor(12);fire(null)}
+ }
+ say("shots",shots);writeFile(arguments[4],JSON.stringify({shots,inStep:[...inStep.entries()].filter(e=>e[1]),after:[...after.entries()].filter(e=>e[1]&&!calm[e[0]])}));showErrs(8);quit();
+}
 close();say(SCENE,"at",P.pos.x|0,P.pos.y|0,P.pos.z|0,"peds",C.cityPeds.length,"hp",P.hp|0,C.game.state,"driving",!!P.driving);showErrs(8);
 const o={};let n=0;for(let i=0;i<N;i+=2){const v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(most[i],most[i+1]),high[i],away[i/2],__cbzRuns[i]];n++}}
 writeFile(arguments[4],JSON.stringify({frames:T,wins,o}));say("ran",n,((preciseTime()-T0)).toFixed(0)+"s");quit();

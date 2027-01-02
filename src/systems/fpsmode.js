@@ -6663,6 +6663,8 @@
   // style and measured milliseconds across a session (perf pass)
   CBZ.onAlways(52, function (dt) {
     checkReset();
+    // (the release puts away code that rests: with a gun out, that of a shot is kept ready, tools/idle-code.mjs)
+    if (window.__cbzReady) window.__cbzReady(CBZ.game.state === "playing" && !CBZ.cardUp && armed());
     const chutePresentation = !!((CBZ.cityChuteState && CBZ.cityChuteState()) ||
       (CBZ.playerChar && CBZ.playerChar.skydiving));
     // bailout.js owns a dedicated two-hand/riser viewmodel. Hide the generic
