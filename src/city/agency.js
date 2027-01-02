@@ -475,15 +475,21 @@
   /* HE STANDS THERE ALREADY, OR HE WALKS UP: nobody is put down where somebody sees it (config.js npcMintSafe).
      -> the man, or null: every way he could come is in sight just now, ask again */
   function arrive(name, x, z, opts) {
+    const at = comesFrom(x, z); if (!at) return null;
+    if (at.here) return spawn(name, x, z, opts);
+    const p = spawn(name, at.x, at.z, Object.assign({}, opts, { post: false }));
+    if (p) { walkTo(p, x, z); p._agencyTo = { x: x, z: z, face: opts.face || 0, t: 0 }; }
+    return p;
+  }
+  // the place itself if nobody sees it (here), else the nearest that nobody sees, or null
+  function comesFrom(x, z) {
     const ok = function (a, b) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(a, b); };
-    if (ok(x, z)) return spawn(name, x, z, opts);
+    if (ok(x, z)) return { x: x, z: z, here: true };
     const N = CBZ.cityNav;
     for (let i = 0; i < 16; i++) {
       const a = i * Math.PI / 4 + 0.3, r = i < 8 ? 26 : 42, sx = x + Math.sin(a) * r, sz = z + Math.cos(a) * r;
       if (!ok(sx, sz) || (N && N.indoorLotAt && N.indoorLotAt(sx, sz)) || Math.abs(floorY(sx, sz) - floorY(x, z)) > 2.5) continue;
-      const p = spawn(name, sx, sz, Object.assign({}, opts, { post: false }));
-      if (p) { walkTo(p, x, z); p._agencyTo = { x: x, z: z, face: opts.face || 0, t: 0 }; }
-      return p;
+      return { x: sx, z: sz, here: false };
     }
     return null;
   }
@@ -748,7 +754,7 @@
     const V = opVenues(def); if (!V) return null;
     const op = {
       id: id, def: def, V: V, legs: [], leg: 0, phase: "walk", t: 0, stuckT: 0, lastD: Infinity,
-      ped: null, sentries: [], props: [], car: null, charge: false, poisoned: false,
+      ped: null, sentries: [], posts: [], props: [], car: null, charge: false, poisoned: false,
       identified: false, idT: 0, alarm: 0, everAlarm: false,
       kills: { civ: 0, guard: 0 }, accident: null, dead: false, killPt: null,
       book: null, bookTaken: false,
@@ -779,7 +785,6 @@
   function stageOp(op) {
     if (op.staged) return;
     op.staged = true;
-    const def = op.def;
     for (let i = 0; i < op.legs.length; i++) {
       const L = op.legs[i];
       if (L.def.prop === "cafe") { const cx = L.x + Math.sin(L.face) * 0.6, cz = L.z + Math.cos(L.face) * 0.6; op.cafe = later(buildCafe(cx, cz, L.face)); op.cafePt = { x: cx, z: cz }; op.props.push(op.cafe); }
@@ -787,26 +792,38 @@
         op.props.push(later(buildCheckpoint(op.checkPt.x, op.checkPt.z, op.checkPt.face)));
         for (let s = -1; s <= 1; s += 2) {
           const sx = op.checkPt.x + Math.cos(op.checkPt.face) * s * 5.4, sz = op.checkPt.z - Math.sin(op.checkPt.face) * s * 5.4;
-          const q = spawn("Sentry", sx, sz, { job: "soldier", armed: true, weapon: "Rifle", aggr: 0.9, post: true, face: L.face, gender: "m" });
-          if (q) { q._agencyOp = op.id; q._agencyGuard = true; op.sentries.push(q); }
+          op.posts.push({ x: sx, z: sz, face: L.face });
         }
       }
     }
     // his car is there once nobody is looking at its bay (every use of op.car asks for it first)
     if (op.carPt) op.carJob = parkUnseen(op.carPt.x, op.carPt.z, op.carPt.face + Math.PI / 2, 0x0e1013, function (c) { op.car = c; c._agencyOp = op.id; });
-    // he starts where the clock says he is
+  }
+  // the man himself, where the clock says he is or on his way there, and his sentries: one at a time
+  function castOp(op) {
+    if (!askNow(op, "askT") || castMark(op)) return;
+    for (const S of op.posts) if (!S.ped) {
+      const q = S.ped = arrive("Sentry", S.x, S.z, { job: "soldier", armed: true, weapon: "Rifle", aggr: 0.9, post: true, face: S.face, gender: "m" });
+      if (q) { q._agencyOp = op.id; q._agencyGuard = true; op.sentries.push(q); if (op.alarm > 0) hostile(q); return; }
+    }
+  }
+  function castMark(op) {
+    if (op.ped || op.dead) return false;
+    const def = op.def;
     op.leg = legNow(op);
-    const first = op.legs[op.leg] || op.legs[0];
-    const p = spawn(def.name, first.x, first.z, { job: def.job, gender: def.gender, archetype: "official", wealth: 0.9, named: true, face: first.face });
-    if (!p) return;
+    const first = op.legs[op.leg] || op.legs[0], at = comesFrom(first.x, first.z); if (!at) return false;
+    const p = spawn(def.name, at.x, at.z, { job: def.job, gender: def.gender, archetype: "official", wealth: 0.9, named: true, face: first.face });
+    if (!p) return false;
     op.ped = p; p._agencyOp = op.id; p._agencyMark = true;
     p.controlled = true;
     if (CBZ.powerPrincipal) {
       try { CBZ.powerPrincipal(p, { tier: def.tier, org: "detail:" + op.id, lawful: false, role: def.role.split(".")[0] }); } catch (e) {}
     }
-    holdAt(p, first.face);
-    op.phase = "dwell"; op.t = 0;
+    op.t = 0; op.stuckT = 0; op.lastD = Infinity;
+    if (at.here) { holdAt(p, first.face); op.phase = "dwell"; } else { walkTo(p, first.x, first.z); op.phase = "walk"; }
     photograph(op.id, p);
+    boardDirty();
+    return true;
   }
   function photograph(key, p) {
     if (RT.photos[key] || RT.photos[key + ":order"] || !p) return RT.photos[key] || "";
@@ -831,7 +848,7 @@
       else op.ped._agency = false;
     }
     for (let i = 0; i < op.sentries.length; i++) if (op.sentries[i] && !op.sentries[i].dead) despawn(op.sentries[i]);
-    op.sentries.length = 0;
+    op.sentries.length = op.posts.length = 0;
   }
   function guardsOf(op) {
     let G = [];
@@ -2627,7 +2644,6 @@
     if (RT.op) { teardownOp(RT.op); RT.op = null; }
     const op = buildOp(id); if (!op) return null;
     stageOp(op);
-    if (!op.ped) { teardownOp(op); return null; }
     RT.op = op;
     boardDirty();
     return op;
@@ -2642,6 +2658,8 @@
       // a mark the world swept away alive is re-staged at the top of his loop
       if (op.ped && !op.ped.dead && !op.dead && (!op.ped.group || !op.ped.group.parent || (CBZ.cityPeds || []).indexOf(op.ped) < 0)) { teardownOp(op); RT.op = null; return; }
       if (op.ped && op.ped.dead && !op.dead) { onMarkDead(op); return; }
+      castOp(op);
+      for (const q of op.sentries) arrived(q, dt);
       tickAlarm(op, dt); tickRoutine(op, dt); tickIntel(op, dt); tickDisguise(op);
       const L0 = op.legs[0];
       pin(L0.x, L0.z, op.def.name, "mark");
