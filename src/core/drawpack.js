@@ -429,8 +429,9 @@
     if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
     X._cbzPkPos = P;
     // (it is only read when the lens has turned: between times it is held packed, core/heldpack.js, by the same door)
-    if (CBZ.arrayDoor && CBZ.held && !X._cbzPkIndex) { X._cbzHeld = true; Object.defineProperty(X, "_cbzPkArr", CBZ.arrayDoor); }
-    X._cbzPkArr = arr;
+    const door = CBZ.arrayDoor && CBZ.held;
+    if (door && !X._cbzPkIndex) { X._cbzHeld = true; Object.defineProperty(X, "_cbzPkArr", CBZ.arrayDoor); }
+    if (!door || !X._cbzArr && !X._cbzZ) X._cbzPkArr = arr;      // (the door finds it where it is, open or packed; put there anew, what is packed would be thrown away and packed again)
     if (!X._cbzPkIndex) { X._cbzPkIndex = true; Object.defineProperty(X, "array", INDEX); }
   }
 
@@ -1032,8 +1033,8 @@
       // through the first turn on a slow phone. Still check the matrix on
       // every use, including after packing, so moving parts draw normally.
       const calmFrames = o.parent.userData?.bld && CBZ.deviceClass === "phone" ? 3 : CALM;
-      const A = g.attributes, lazy = asleep(A.position) || asleep(A.normal) || asleep(g.index) || o.material.vertexColors && asleep(A.color), R = { o: o, g: g, cut: g._cbzCut, lazy: lazy, tries: 0, p: lazy ? null : held(A.position), n: lazy ? null : held(A.normal), c: !lazy && o.material.vertexColors && A.color ? held(A.color) : null, x: !lazy && g.index ? held(g.index) : null, wait: true, calm: o.matrixAutoUpdate ? V.frame + calmFrames : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
-      if (!lazy && (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c)) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
+      // (who waits in a line holds none of his arrays: they may be packed until his turn)
+      const R = { o: o, g: g, cut: g._cbzCut, tries: 0, p: null, n: null, c: null, x: null, wait: true, calm: o.matrixAutoUpdate ? V.frame + calmFrames : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
       o._cbzSt = R; PG.wait.push(R); return false;
     }
     if (q.page) { if (same(q, o, g)) { const P = q.page; if (P.no === V.frame || !linked(P.mesh)) { q.ok = false; return false; } q.seen = P.want = V.frame; q.ok = !q.old && o.matrixAutoUpdate === false && o.matrixWorldNeedsUpdate === false; return true; } leave(q); return false; }
@@ -1169,20 +1170,19 @@
   function takeOn() {
     if (SOON.length) takeSoon(performance.now() + 1.5);
     if (!PG.wait.length || !cardList()) return; const t0 = performance.now(), until = t0 + (PG.wait.length > 60 ? 3 : 1.2);
-    let i = 0; const later = []; while (i < PG.wait.length && performance.now() < until) {
+    let i = 0; const later = [], first = []; while (i < PG.wait.length && first.length < 200 && performance.now() < until) {
       const R = PG.wait[i++], o = R.o; if (o._cbzSt !== R) continue;
       if (R.cut !== R.g._cbzCut) { o._cbzSt = undefined; continue; }      // (a hole was cut into it since)
       if (R.W) { if (!sameM(R.W, o.matrixWorld.elements)) { o._cbzSt = null; continue; } if (V.frame < R.calm && o.parent) { later.push(R); continue; } }      // (he may be going to move)
       if (!o.parent || o.geometry !== R.g || !mayStand(o, R.g)) { o._cbzSt = o.parent ? null : undefined; continue; }
-      if (R.lazy) {
-        const A = R.g.attributes, C = o.material.vertexColors ? A.color : null, all = [A.position, A.normal, C, R.g.index]; let here = true; for (const a of all) if (!want(a)) here = false;
-        if (!here && ++R.tries < 90) { later.push(R); continue; }
-        R.p = forShape(A.position,0); R.n = forShape(A.normal,1); R.c = forShape(C,3); R.x = forShape(R.g.index,2);
-        if (!R.p || !R.n || R.g.index && !R.x || C && !R.c) { o._cbzSt = { again: V.frame + 1800 }; continue; }
-      }
-      try { take(R); } catch (e) { o._cbzSt = null; odd(o, "not on the sheet, " + (e && e.message)); }
+      const A = R.g.attributes, C = o.material.vertexColors ? A.color : null, all = [A.position, A.normal, C, R.g.index]; let here = true; for (const a of all) if (!want(a)) here = false;
+      if (!here && ++R.tries < 90) { first.push(R); continue; }      // (asked for: the first again in the next picture)
+      R.p = forShape(A.position, 0); R.n = forShape(A.normal, 1); R.c = forShape(C, 3); R.x = forShape(R.g.index, 2);
+      if (!R.p || !R.n || R.g.index && !R.x || C && !R.c) o._cbzSt = { again: V.frame + 1800 };      // (the card alone has it: later, perhaps)
+      else try { take(R); } catch (e) { o._cbzSt = null; odd(o, "not on the sheet, " + (e && e.message)); }
+      giveBack(R.p); giveBack(R.n); giveBack(R.c); giveBack(R.x);
     }
-    PG.wait.splice(0, i); for (const R of later) PG.wait.push(R); S.buildMs += performance.now() - t0;
+    PG.wait.splice(0, i, ...first); for (const R of later) PG.wait.push(R); S.buildMs += performance.now() - t0;
   }
   // (seen() goes by the distance and the fog of whoever was asked last: a number on a door has seventy metres. A sheet, a list
   // and the ground have neither)
@@ -1387,6 +1387,7 @@
   function forShape(a, slot) {
     return asleep(a) && !a._cbzCuts && CBZ.held?.borrow ? CBZ.held.borrow(a, slot) : held(a);
   }
+  const giveBack = (a) => { if (a && CBZ.held && CBZ.held.back) CBZ.held.back(a); };      // (nothing, unless it was opened for him who borrowed it alone)
   const asleep = (a) => !!(a && a._cbzZ && !(a._cbzPkIndex && !a._cbzHeld));
   const want = (a) => !a || !asleep(a) || !CBZ.held || !CBZ.held.want || CBZ.held.want(a);
   // The crowd list fetches a transform, a vertex and clothing data for every
@@ -1543,6 +1544,7 @@
     if (ped && m.side === THREE.FrontSide && nt >= LET * 2 && facesOn()) s.faces = facePackets(tri, pos, nt);
     d.fill(0, 0, vs * Z); d.fill(0, o, s.c * LCELL * 4); for (let i = 0, e = s.k * LV; i < e; i++) d[i >> 1] |= (i < nc ? tri[i] : vs) << (i & 1) * 16;      // (the rest of the last packet: triangles of no size)
     writeShape(s.at, s.c, d); if (ped && CBZ.putAway) CBZ.putAway(g);      // (the card has all of it in the table: its arrays need not stand open)
+    giveBack(p); giveBack(n); giveBack(x); giveBack(c); giveBack(u); giveBack(f);
     LT.ms += performance.now() - t0; return s.wide && drawn ? null : s;
   }
   const LET_PARS = "attribute float aV;\nattribute vec2 aLet;\nuniform highp usampler2D uShapes;\nuniform highp sampler2D uRows;\n";
@@ -1795,42 +1797,62 @@
      load's own warm-up frame, a CCTV feed, or a frame that had no time left to
      divide it. Without them it can never be divided. (In the page that was
      450,000 triangles of downtown; a stand-in renderer that uploads nothing
-     never showed it.) So they are held from here, before that upload, until
-     its turn comes: a little of them a frame, what the picture has asked for
-     first, drawn or not. */
-  const soon = [], waiting = [];
+     never showed it.) So they were held from here, before that upload, until
+     its turn came: a little of them a frame, what the picture has asked for
+     first, drawn or not. Since they are packed when the card has them
+     (core/heldpack.js) they can be had again, and holding them is what kept a
+     whole town's street open beside its packed copy, 18 MB at Port Dawn. WHO
+     WAITS HOLDS NOTHING: the next few are fetched, by the other thread if they
+     lie packed, and whichever is there first is divided. */
+  const soon = [], waiting = [], next = [], NEXT = 12, LENT = 4 * 1048576;
   let job = null, jobAt = 0;
   function hold(o, g, now) {
     if (g._cbzPackNo || g._cbzPk) return;
     let R = g._cbzPkRaw;
     if (!R) {
-      const X = g.index, P = g.attributes.position, lazy = asleep(X) || asleep(P), x = lazy ? null : held(X), p = lazy ? null : held(P); if (!lazy && (!x || !p)) return;
-      if (!lazy && !g.boundingBox) g.computeBoundingBox();
-      R = g._cbzPkRaw = { x: x, p: p, o: o, now: false }; if (!now) waiting.push(g);
+      const X = g.index, P = g.attributes.position; if (!(asleep(X) || held(X)) || !(asleep(P) || held(P))) return;
+      if (!asleep(P) && !g.boundingBox) g.computeBoundingBox();
+      R = g._cbzPkRaw = { o: o, now: false, next: false, p: null, x: null, P: null, X: null, v: 0, at: 0, tries: 0 }; if (!now) waiting.push(g);
     }
     if (now && !R.now) { R.now = true; soon.push(g); }
   }
+  const there = (g, R) => !!R.o.parent && R.o.geometry === g && !!g.index && !!g.attributes.position;
+  // true: its turn can come (or it has gone meanwhile). The corners are lent; the index comes after them and becomes the
+  // mesh's own again, for it is gathered from at once
+  function fetched(g, R) {
+    if (!there(g, R)) return true;
+    const P = g.attributes.position; if (R.at !== V.frame) { R.at = V.frame; R.tries++; } const late = R.tries > 90;
+    if (R.p && (R.P !== P || R.v !== P.version)) { giveBack(R.p); R.p = null; }
+    if (!R.p) { if (!want(P) && !late) return false; R.P = P; R.v = P.version; R.p = g.boundingBox ? forShape(P) : held(P); if (!R.p) return true; }
+    if (R.X !== g.index) { R.X = g.index; R.x = null; }
+    if (!R.x && (want(R.X) || late)) R.x = held(R.X);
+    return !!R.x || late;
+  }
   function takeTurns() {
-    const t0 = performance.now(), until = t0 + TUNE.meshMs; let t = t0, passed = 0;
-    while ((job || soon.length || waiting.length) && t < until) {
+    const t0 = performance.now(), until = t0 + TUNE.meshMs; let t = t0;
+    for (const g of next) fetched(g, g._cbzPkRaw);      // (also while another has its turn: what was opened for him lies ready for two pictures only)
+    for (; (job || next.length || soon.length || waiting.length) && t < until; t = performance.now()) {
       if (!job) {
-        const g = soon.length ? soon.shift() : waiting.shift(), R = g._cbzPkRaw; if (!R) continue;      // (had its turn already)
-        if (!R.o.parent || R.o.geometry !== g || !g.index) { g._cbzPkRaw = null; continue; }            // (gone meanwhile)
-        if (!R.x) { const X = g.index, P = g.attributes.position, here = want(X) & want(P); if (!here && (R.tries = (R.tries || 0) + 1) < 90) { (R.now ? soon : waiting).push(g); if (++passed > 12) break; continue; } R.x = held(X); R.p = held(P); }
-        job = startMesh(R.o, R.x, R.p); if (!job) { g._cbzPkRaw = null; g._cbzPackNo = true; continue; }
+        let lent = 0; for (const g of next) if (g._cbzPkRaw.p) lent += g._cbzPkRaw.p.byteLength;
+        while (next.length < NEXT && lent < LENT && (soon.length || waiting.length)) { const g = soon.length ? soon.shift() : waiting.shift(), R = g._cbzPkRaw; if (R && !R.next) { R.next = true; next.push(g); } }      // (else it had its turn already)
+        let i = 0; while (i < next.length && !fetched(next[i], next[i]._cbzPkRaw)) i++;
+        if (i === next.length) break;
+        const g = next.splice(i, 1)[0], R = g._cbzPkRaw, x = R.p && there(g, R) ? held(g.index) : null; g._cbzPkRaw = null;
+        if (!x) { giveBack(R.p); continue; }            // (gone meanwhile, or put away: it asks again when it is drawn)
+        job = startMesh(R.o, x, R.p); if (!job) { giveBack(R.p); g._cbzPackNo = true; continue; }
+        g._cbzPkRaw = R;
       }
       const J = job, g = J.g;
       jobAt = V.frame;
       if (scanMesh(J, until)) {
-        job = null; g._cbzPkRaw = null;
+        job = null; g._cbzPkRaw = null; giveBack(J.pa);
         if (g.index === J.X && g.attributes.position === J.P && J.o.geometry === g) {      // (else it was made again under us: it asks again)
           const rec = { o: J.o, C: null, k: -1, fat: 0, want: 0, epoch: -1, lim: 0, flim: 0, need: 0 };
           if (endMesh(J, rec)) { g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; } else g._cbzPackNo = true;
         }
       }
-      t = performance.now();
     }
-    S.buildMs += t - t0; S.waiting = soon.length + waiting.length + (job ? 1 : 0);
+    S.buildMs += t - t0; S.waiting = soon.length + waiting.length + next.length + (job ? 1 : 0);
   }
   const phone = () => {
     const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK;

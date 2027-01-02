@@ -2141,6 +2141,20 @@
     };
     return run;
   };
+  /* A PART THAT HAS RUN TO ITS END HOLDS NOTHING. A generator keeps every list it worked with for as long as anybody has it, done or
+     not, and whoever said `yield* part()` has the finished part in his hand until he pauses inside another one: a town was merged, and its
+     lists of corners stood on behind it (tried in Safari's own engine, 2 Jan 2027: 20 MB stay, and go with this). So whoever runs
+     through a generator, by yield* or a for, holds it by this handle, and the handle lets go of it at its end. No builder has to
+     empty his lists for that; what the outermost one is done with between two pauses he must still set to null himself. */
+  const through = function (how) {
+    return function (v) {
+      const it = this.it; if (!it) { if (how === "throw") throw v; return { value: how === "return" ? v : undefined, done: true }; }
+      let r = null; try { r = it[how](v); } finally { if (!r || r.done) this.it = null; } return r;
+    };
+  };
+  const Handle = function (it) { this.it = it; };
+  Handle.prototype = { next: through("next"), return: through("return"), throw: through("throw"), [Symbol.iterator]: function () { return this; } };
+  Object.defineProperty(Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())), Symbol.iterator, { configurable: true, writable: true, value: function () { return new Handle(this); } });
   // when a long loop should yield: true after five milliseconds, or ms; pacer(true) when it goes on
   CBZ.pacer = function (ms) { ms = ms || 5; let due = performance.now() + ms; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + ms; return true; }; };
   CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
