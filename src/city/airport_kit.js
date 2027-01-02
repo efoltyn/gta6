@@ -226,7 +226,7 @@
             const q = Math.round(srcN[qi] * 127);
             qn[qi] = q < -127 ? -127 : (q > 127 ? 127 : q);
           }
-          g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+          g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true)); CBZ.giveBack(srcN);      // (the merge's own, written a moment ago)
         }
         if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "uv"]);
       }
