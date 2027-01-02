@@ -272,7 +272,7 @@
       if (t.mount && !t.mount.dead) { t.rounds = t.mount.rounds; t.shield = t.mount.shield > 0; CBZ.gunMount.off(t.mount); } t.mount = null;
       t.crew.forEach(function (p) { if (!p.dead) letGo(t, p); });
       t.crew.length = 0;
-      if (!c.player && !c._yours) { if (c.group && c.group.parent) c.group.parent.remove(c.group); const i = CBZ.cityCars ? CBZ.cityCars.indexOf(c) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); c.dead = true; c.ai = false; c.npcDriver = null; }
+      if (!c.player && !c._yours) { c.ai = false; c.npcDriver = null; if (CBZ.cityScrapCar) CBZ.cityScrapCar(c); }
       t.car = null;
     });
     dropProps(g);

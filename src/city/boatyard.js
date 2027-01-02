@@ -453,9 +453,8 @@
     const live = liveHull(rec);
     if (live) {
       if (CBZ.player && CBZ.player._vehicle === live && CBZ.cityExitVehicle) CBZ.cityExitVehicle();
-      if (live.group && live.group.parent) live.group.parent.remove(live.group);
-      if (CBZ.cityCars) { const i = CBZ.cityCars.indexOf(live); if (i >= 0) CBZ.cityCars.splice(i, 1); }
       live._boatRec = null;                       // so reconcile() can't resurrect it
+      if (CBZ.cityScrapCar) CBZ.cityScrapCar(live);      // (she lies there until you look away)
     }
     const b = B(); if (b && rec.berthId && b.byId(rec.berthId)?.claim === rec.key) b.release(rec.berthId);
     const gi = garage().indexOf(rec); if (gi >= 0) garage().splice(gi, 1);

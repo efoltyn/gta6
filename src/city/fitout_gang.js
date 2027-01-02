@@ -4017,11 +4017,7 @@
   }
 
   // ---- and home again
-  function dropCar(car) {
-    const i = CBZ.cityCars ? CBZ.cityCars.indexOf(car) : -1;
-    if (i >= 0) CBZ.cityCars.splice(i, 1);
-    if (car.group && car.group.parent) car.group.parent.remove(car.group);
-  }
+  function dropCar(car) { if (CBZ.cityScrapCar) CBZ.cityScrapCar(car); }
   function leaveCar(car) { car._persist = car._crewIn = false; car.abandoned = true; car.ai = false; }      // (traffic.js has it back once nobody looks)
   function walksOff(c) { c._beatMan = null; c._call = null; c.giveUp = true; }
   // the step of a man on his way to his door (police.js _beatMan: his legs are H's); far from it he comes by the streets

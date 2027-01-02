@@ -208,8 +208,9 @@
   function later(b, remove) {
     const G = CBZ.game, p = posOf(b);
     if (!b || b.dead || b._mayGo || !p || !b.group || CBZ.cardUp || !G || G.state !== "playing") return false;
-    if (b._born != null && b._born === CBZ._matrixOwnStamp || !drawn(b.group) || unseen(p)) return false;
-    if (!rec(b)) { b.rage = null; go(b, { tag: "gone", remove: remove, drive: !(b._npcAttached || b._propSeat || b._propBed || b.restraint) }); }
+    const in_ = b._npcAttached, far = in_ && in_.carPose ? 70 : 0;      // (who sits in a car is made out through its glass so far)
+    if (b._born != null && b._born === CBZ._matrixOwnStamp || !drawn(b.group) || unseen(p, { far: far })) return false;
+    if (!rec(b)) { b.rage = null; go(b, { tag: "gone", remove: remove, far: far, drive: !(in_ || b._propSeat || b._propBed || b.restraint) }); }
     return true;
   }
   function rec(b) { return b && b._leaving && LIVE.indexOf(b._leaving) >= 0 ? b._leaving : null; }

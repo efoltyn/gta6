@@ -445,11 +445,14 @@
   function removeCar(c) {
     if (!c) return;
     if (c.player || (CBZ.player && CBZ.player._vehicle === c)) return;
-    const L = CBZ.cityCars;
-    if (Array.isArray(L)) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
-    if (c.group && c.group.parent) c.group.parent.remove(c.group);
-    if (CBZ.bulletproofCar) CBZ.bulletproofCar(c, false);
     c._motorcade = null;
+    const out = function () {
+      const L = CBZ.cityCars;
+      if (Array.isArray(L)) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+      if (c.group && c.group.parent) c.group.parent.remove(c.group);
+      if (CBZ.bulletproofCar) CBZ.bulletproofCar(c, false);
+    };
+    if (CBZ.cityCarGone) CBZ.cityCarGone(c, out); else out();      // (one he sees stands there until he does not)
   }
 
   const pedOpts = function (kind, opts) {

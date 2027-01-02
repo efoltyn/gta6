@@ -1484,22 +1484,11 @@
     }
   }
 
-  // pull a car we own back out of the world (same shape as giglife's return and
-  // the chop-shop sale): scene, geometry, and the cityCars ledger.
+  // pull a car we own back out of the world (once nobody sees it, city/vehicles.js)
   function dbRemoveCar(car) {
     if (!car) return;
-    if (car.group && car.group.parent) car.group.parent.remove(car.group);
-    if (car.group) car.group.traverse(function (o) {
-      if (o.isSprite) return;
-      if (o.geometry && !o.geometry._shared && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) {} }
-      if (o.material) {
-        const m = o.material;
-        if (Array.isArray(m)) m.forEach((x) => { if (x && !x._shared && x.dispose) x.dispose(); });
-        else if (!m._shared && m.dispose) { try { m.dispose(); } catch (e) {} }
-      }
-    });
-    const cars = CBZ.cityCars; if (cars) { const k = cars.indexOf(car); if (k >= 0) cars.splice(k, 1); }
-    car.dead = true; car.ai = false; car.npcDriver = null;
+    car.ai = false; car.npcDriver = null;
+    if (CBZ.cityScrapCar) CBZ.cityScrapCar(car);
   }
 
   // ONE crew body. It is not a drive-by actor: it is a gang member, cast by the
@@ -1736,7 +1725,7 @@
               const cdx = x - cam.x, cdz = z - cam.z;
               if (cdx * cdx + cdz * cdz < camMin2) continue;
             }
-            if (pass === 0 && CBZ.roadInView && CBZ.roadInView(x, z)) continue;
+            if (CBZ.roadInView && CBZ.roadInView(x, z) && (pass === 0 || !CBZ.unseen({ x: x, z: z, r: 2.5 }))) continue;
             if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) continue;
             if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) continue;
             if (CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(x, z, 1.5)) continue;

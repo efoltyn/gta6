@@ -72,7 +72,7 @@
   function drop() {
     const c = L.car, p = L.man; if (L.rides) letGo(); L.car = L.man = null; L.state = "none"; L.rides = false;
     if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); });
-    if (c && !c.player) { const i = CBZ.cityCars ? CBZ.cityCars.indexOf(c) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); if (c.group && c.group.parent) c.group.parent.remove(c.group); }
+    if (c && !c.player && CBZ.cityScrapCar) CBZ.cityScrapCar(c);
   }
 
   /* THE LINE MOVES WHILE THEY DRIVE. The stop is on the war's road, and that is the road they are on: further along it,
