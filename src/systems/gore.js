@@ -7314,6 +7314,14 @@
     const R = ldRand(seed * 31 + 7), p = []; for (let i = 0; i < 6; i++) p.push(R() * TAU);
     return (a) => 0.20 * Math.sin(2 * a + p[0]) + 0.15 * Math.sin(3 * a + p[1]) + 0.10 * Math.sin(5 * a + p[2]) + 0.07 * Math.sin(9 * a + p[3]) + 0.045 * Math.sin(16 * a + p[4]) + 0.03 * Math.sin(27 * a + p[5]);
   }
+  // an attribute's numbers, plain, in one row: asked corner by corner each of them opened its row again, and a head has thousands
+  function plain(a) {
+    if (a.isInterleavedBufferAttribute) { const o = new Float64Array(a.count * 3); for (let i = 0; i < a.count; i++) { o[i * 3] = a.getX(i); o[i * 3 + 1] = a.getY(i); o[i * 3 + 2] = a.getZ(i); } return o; }
+    const A = a.array; if (!a.normalized || A instanceof Float32Array) return A;
+    const q = A instanceof Int8Array ? 127 : A instanceof Int16Array ? 32767 : A instanceof Uint8Array ? 255 : 65535, o = new Float64Array(A.length);
+    for (let i = 0; i < o.length; i++) o[i] = Math.max(A[i] / q, -1);
+    return o;
+  }
   // a face as it is drawn now (its expression is a morph), in a geometry of its own
   function bakeGeo(o) {
     const g = o.geometry, W = o.morphTargetInfluences, MA = g.morphAttributes;
@@ -7325,11 +7333,11 @@
     if (!on) return b;
     for (const k of ["position", "normal"]) {
       const A = g.attributes[k], M = MA[k]; if (!A || !A.array || !M) continue;
-      const out = new Float32Array(A.count * 3);
-      for (let i = 0; i < A.count; i++) { out[i * 3] = A.getX(i); out[i * 3 + 1] = A.getY(i); out[i * 3 + 2] = A.getZ(i); }
+      const P = plain(A), n = A.count * 3, out = new Float32Array(n), rel = g.morphTargetsRelative;
+      for (let i = 0; i < n; i++) out[i] = P[i];
       for (let m = 0; m < M.length; m++) {
-        const w = W[m] || 0; if (Math.abs(w) < 0.002) continue; const D = M[m], rel = g.morphTargetsRelative;
-        for (let i = 0; i < A.count; i++) { out[i * 3] += w * (D.getX(i) - (rel ? 0 : A.getX(i))); out[i * 3 + 1] += w * (D.getY(i) - (rel ? 0 : A.getY(i))); out[i * 3 + 2] += w * (D.getZ(i) - (rel ? 0 : A.getZ(i))); }
+        const w = W[m] || 0; if (Math.abs(w) < 0.002) continue; const D = plain(M[m]);
+        if (rel) for (let i = 0; i < n; i++) out[i] += w * D[i]; else for (let i = 0; i < n; i++) out[i] += w * (D[i] - P[i]);
       }
       b.setAttribute(k, new THREE.BufferAttribute(out, 3));
     }
@@ -7352,21 +7360,22 @@
     // (a hand, a shoe: all of it well past the line)
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     { const B = geo.boundingSphere, d = at(B.center.x, B.center.y, B.center.z), r = B.radius * M.getMaxScaleOnAxis() * 1.2 + 0.05; if (d > r) return CUT2; if (d < -r) { CUT2[0] = null; CUT2[1] = geo; return CUT2; } }
-    const n = pa.count, D = new Float32Array(n); let inN = 0;
-    for (let i = 0; i < n; i++) if ((D[i] = at(pa.getX(i), pa.getY(i), pa.getZ(i))) >= 0) inN++;
+    const n = pa.count, D = new Float32Array(n), Q = plain(pa); let inN = 0;
+    for (let i = 0; i < n; i++) if ((D[i] = at(Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2])) >= 0) inN++;
     if (inN === n) return CUT2;
     if (!inN) { CUT2[0] = null; CUT2[1] = geo; return CUT2; }
     const names = Object.keys(A).filter(function (k) { const a = A[k]; return a.array && !a.isInterleavedBufferAttribute; });
-    const half = function () { const o = {}; for (const k of names) o[k] = []; return { o: o, map: new Int32Array(n).fill(-1), ix: [], edge: new Map(), N: 0, d: [] }; };
+    const rows = names.map((k) => A[k].array), wide = names.map((k) => A[k].itemSize), N = names.length;
+    const half = function () { return { o: names.map(() => []), map: new Int32Array(n).fill(-1), ix: [], edge: new Map(), N: 0, d: [] }; };
     const S0 = half(), S1 = half(), T = [0, 0, 0];
-    const keep = function (S, i) { if (S.map[i] < 0) { S.map[i] = S.N++; S.d.push(Math.abs(D[i])); for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) S.o[k].push(a.array[i * q + c]); } } return S.map[i]; };
+    const keep = function (S, i) { if (S.map[i] < 0) { S.map[i] = S.N++; S.d.push(Math.abs(D[i])); for (let k = 0; k < N; k++) { const a = rows[k], q = wide[k], o = S.o[k]; for (let c = 0; c < q; c++) o.push(a[i * q + c]); } } return S.map[i]; };
     const mid = function (S, i, j) {                          // where the edge between two corners crosses the line
       const a0 = i < j ? i : j, b0 = i < j ? j : i, key = a0 * n + b0; let v = S.edge.get(key); if (v != null) return v;
       const t = D[a0] / (D[a0] - D[b0]); v = S.N++; S.edge.set(key, v); S.d.push(0);
-      for (const k of names) { const a = A[k], q = a.itemSize; for (let c = 0; c < q; c++) S.o[k].push(a.array[a0 * q + c] * (1 - t) + a.array[b0 * q + c] * t); }
+      for (let k = 0; k < N; k++) { const a = rows[k], q = wide[k], o = S.o[k]; for (let c = 0; c < q; c++) o.push(a[a0 * q + c] * (1 - t) + a[b0 * q + c] * t); }
       return v;
     };
-    const P = S0.o.position, put = function (v) { const s = pa.normalized ? 1 / 32767 : 1, x = P[v * 3] * s, y = P[v * 3 + 1] * s, z = P[v * 3 + 2] * s; rim.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); };
+    const P = S0.o[names.indexOf("position")], put = function (v) { const s = pa.normalized ? 1 / 32767 : 1, x = P[v * 3] * s, y = P[v * 3 + 1] * s, z = P[v * 3 + 2] * s; rim.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); };
     const clip = function (S, up) {
       let k = 0; for (let c = 0; c < 3; c++) if ((D[T[c]] >= 0) === up) k++;
       if (!k) return;
@@ -7381,7 +7390,7 @@
     for (let t = 0; t < nt; t++) { for (let c = 0; c < 3; c++) T[c] = I ? I[t * 3 + c] : t * 3 + c; clip(S0, true); clip(S1, false); }
     for (let s = 0; s < 2; s++) {
       const S = s ? S1 : S0, g = new THREE.BufferGeometry();
-      for (const k of names) { const a = A[k]; g.setAttribute(k, new THREE.BufferAttribute(new a.array.constructor(S.o[k]), a.itemSize, a.normalized)); }
+      for (let k = 0; k < N; k++) g.setAttribute(names[k], new THREE.BufferAttribute(new rows[k].constructor(S.o[k]), wide[k], A[names[k]].normalized));
       g.setIndex(S.ix); g.computeBoundingSphere(); g.computeBoundingBox(); g._cutOwn = true; g._d = S.d;
       CUT2[s] = g;
     }
@@ -7405,12 +7414,12 @@
   function soakOn(list, reach, seed, cx, cz) {
     const P = [], C = [], s = seed % 83, most = reach * 3.55;
     for (let l = 0; l < list.length; l += 2) {
-      const g = list[l], e = list[l + 1].elements, D = g._d, p = g.attributes.position, N = g.attributes.normal, I = g.index && g.index.array; if (!D || !I || !N) continue;
-      const ns = 1 / (Math.hypot(e[0], e[1], e[2]) || 1), K = new Float64Array(p.count);
+      const g = list[l], e = list[l + 1].elements, D = g._d, I = g.index && g.index.array; if (!D || !I || !g.attributes.normal) continue;
+      const p = plain(g.attributes.position), N = plain(g.attributes.normal), n = g.attributes.position.count, ns = 1 / (Math.hypot(e[0], e[1], e[2]) || 1), K = new Float64Array(n);
       // (most of a head lies farther from the cut than any run reaches: no noise is asked there)
-      for (let i = 0; i < p.count; i++) {
+      for (let i = 0; i < n; i++) {
         if (!(D[i] < most)) continue;
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
         const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], l2 = Math.hypot(wx - cx, wz - cz) || 1, ca = (wx - cx) / l2, sa = (wz - cz) / l2;
         const r = reach * (0.20 + 0.75 * ldNoise(ca * 1.7 + 9 + s, sa * 1.7 + 9, 103) + 2.6 * Math.pow(ldNoise(ca * 11 + 29, sa * 11 + 29 + s, 107), 4));
         if (D[i] < r) K[i] = (1 - sst(0.35, 1, D[i] / r)) * (0.72 + 0.4 * ldNoise(wx * 40 + 50, (wy + wz) * 40 + 50, 109));
@@ -7418,7 +7427,7 @@
       for (let t = 0; t < I.length; t += 3) {
         if (K[I[t]] + K[I[t + 1]] + K[I[t + 2]] < 0.04) continue;
         for (let c = 0; c < 3; c++) {
-          const i = I[t + c], k = Math.min(1, K[i]), x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
+          const i = I[t + c], k = Math.min(1, K[i]), x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
           P.push(e[0] * x + e[4] * y + e[8] * z + e[12] + (e[0] * nx + e[4] * ny + e[8] * nz) * ns * 0.0022, e[1] * x + e[5] * y + e[9] * z + e[13] + (e[1] * nx + e[5] * ny + e[9] * nz) * ns * 0.0022, e[2] * x + e[6] * y + e[10] * z + e[14] + (e[2] * nx + e[6] * ny + e[10] * nz) * ns * 0.0022);
           C.push(1 - k * 0.62, 1 - k * 0.955, 1 - k * 0.955);
         }
@@ -7944,9 +7953,9 @@
   function wentIn(D, e, d, G, qi, hk) {
     let best = 9, nx = 0, ny = 0, nz = 0, on = null; const V = [0, 0, 0, 0, 0, 0, 0, 0, 0], ox = e.x - d.x * 0.25 * hk, oy = e.y - d.y * 0.25 * hk, oz = e.z - d.z * 0.25 * hk;
     for (let l = 0; l < D.stay.length; l += 2) {
-      const g = D.stay[l], m = D.stay[l + 1].elements, P = g.attributes.position, I = g.index && g.index.array; if (!I) continue;
+      const g = D.stay[l], m = D.stay[l + 1].elements, I = g.index && g.index.array; if (!I) continue; const P = plain(g.attributes.position);
       for (let t = 0; t < I.length; t += 3) {
-        for (let c = 0; c < 3; c++) { const i = I[t + c], x = P.getX(i), y = P.getY(i), z = P.getZ(i); V[c * 3] = m[0] * x + m[4] * y + m[8] * z + m[12] - ox; V[c * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13] - oy; V[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14] - oz; }
+        for (let c = 0; c < 3; c++) { const i = I[t + c] * 3, x = P[i], y = P[i + 1], z = P[i + 2]; V[c * 3] = m[0] * x + m[4] * y + m[8] * z + m[12] - ox; V[c * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13] - oy; V[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14] - oz; }
         const ax = V[3] - V[0], ay = V[4] - V[1], az = V[5] - V[2], bx = V[6] - V[0], by = V[7] - V[1], bz = V[8] - V[2];
         const px = d.y * bz - d.z * by, py = d.z * bx - d.x * bz, pz = d.x * by - d.y * bx, det = ax * px + ay * py + az * pz; if (Math.abs(det) < 1e-10) continue;
         const u = -(V[0] * px + V[1] * py + V[2] * pz) / det; if (u < 0 || u > 1) continue;
@@ -7966,8 +7975,8 @@
       if (k < 3) { const j = (i + 1) % N, o = b + k * N + i, t = b + k * N + j; CB.I.push(o, o + N, t, t, o + N, t + N); }
     }
     for (let l = 0; l < D.stay.length; l += 2) {
-      const g = D.stay[l], m = D.stay[l + 1].elements, P = g.attributes.position, A = g._d; if (!A) continue;
-      for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = m[0] * x + m[4] * y + m[8] * z + m[12] - X.x, ay = m[1] * x + m[5] * y + m[9] * z + m[13] - X.y, az = m[2] * x + m[6] * y + m[10] * z + m[14] - X.z; A[i] = Math.min(A[i], Math.hypot(ax, Math.max(ay, 0) * 1.6 + Math.min(ay, 0) * 0.45, az) - 0.004); }
+      const g = D.stay[l], m = D.stay[l + 1].elements, A = g._d; if (!A) continue; const P = plain(g.attributes.position), n = g.attributes.position.count;
+      for (let i = 0; i < n; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ax = m[0] * x + m[4] * y + m[8] * z + m[12] - X.x, ay = m[1] * x + m[5] * y + m[9] * z + m[13] - X.y, az = m[2] * x + m[6] * y + m[10] * z + m[14] - X.z; A[i] = Math.min(A[i], Math.hypot(ax, Math.max(ay, 0) * 1.6 + Math.min(ay, 0) * 0.45, az) - 0.004); }
     }
   }
   /* FLAPS OF SCALP: here and there round the opening a strip of what stood over
@@ -8018,25 +8027,31 @@
     for (let k = 0; k < K; k++) { const v = new THREE.Vector3((R() - 0.5) * 2, (R() - 0.5) * 2, (R() - 0.5) * 2).addScaledVector(n, 0.75).normalize(); D.push(v); H.push({ P: [], N: [], C: [], U: [] }); }
     const col = new THREE.Color(), u0 = picU(3, 0), v0 = picV(3, 0);
     for (const w of list) {
-      const g = w.g, A = g.attributes, p = A.position, N = A.normal, I = g.index && g.index.array; if (!I || !N) continue;
-      const M = w.M.elements, nk = 1 / (Math.hypot(M[0], M[1], M[2]) || 1), V = new Float32Array(p.count * 6); col.copy(w.mesh.material.color); if (CBZ.lookColor) CBZ.lookColor(col, 1);
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = N.getX(i), b = N.getY(i), c = N.getZ(i);
+      const g = w.g, A = g.attributes, I = g.index && g.index.array; if (!I || !A.normal) continue;
+      const M = w.M.elements, nk = 1 / (Math.hypot(M[0], M[1], M[2]) || 1), n = A.position.count, p = plain(A.position), N = plain(A.normal), V = new Float32Array(n * 6); col.copy(w.mesh.material.color); if (CBZ.lookColor) CBZ.lookColor(col, 1);
+      for (let i = 0; i < n; i++) {
+        const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2];
         V[i * 6] = M[0] * x + M[4] * y + M[8] * z + M[12]; V[i * 6 + 1] = M[1] * x + M[5] * y + M[9] * z + M[13]; V[i * 6 + 2] = M[2] * x + M[6] * y + M[10] * z + M[14];
         V[i * 6 + 3] = (M[0] * a + M[4] * b + M[8] * c) * nk; V[i * 6 + 4] = (M[1] * a + M[5] * b + M[9] * c) * nk; V[i * 6 + 5] = (M[2] * a + M[6] * b + M[10] * c) * nk;
       }
+      // (how red a corner is outside, how much bone and how dark inside: once for each, half a dozen triangles meet there)
+      const th = w.hair ? 0.022 : 0.013, L = new Float64Array(n * 3).fill(-1);                  // (there is no skin drawn under hair: the bone is this far below it)
+      const look = function (i) {
+        const q = i / 2, x = V[i] - V[i + 3] * th, y = V[i + 1] - V[i + 4] * th, z = V[i + 2] - V[i + 5] * th;
+        if (L[q] < 0) { L[q] = sst(0.30, 0.62, ldNoise(V[i] * 16 + 30, (V[i + 1] + V[i + 2]) * 16 + 30, 137)); L[q + 1] = sst(0.42, 0.62, ldNoise(x * 13 + 70, (y - z) * 13 + 70, 139)); L[q + 2] = 0.8 + 0.4 * ldNoise(x * 40 + 9, (y + z) * 40 + 9, 149); }
+        return q;
+      };
       for (let t = 0; t < I.length; t += 3) {
         const a = I[t] * 6, b = I[t + 1] * 6, c = I[t + 2] * 6;
         _ctV.set((V[a] + V[b] + V[c]) / 3 - S.x, (V[a + 1] + V[b + 1] + V[c + 1]) / 3 - S.y, (V[a + 2] + V[b + 2] + V[c + 2]) / 3 - S.z).normalize();
         let best = 0, bd = -9; for (let k = 0; k < K; k++) { const d = D[k].dot(_ctV) + 0.16 * ldNoise(_ctV.x * 7 + 20 + k * 3, (_ctV.y + _ctV.z) * 7 + 20, 131); if (d > bd) { bd = d; best = k; } }
         const h = H[best], order = [a, b, c];
         for (let j = 0; j < 3; j++) {
-          const i = order[j], bl = sst(0.30, 0.62, ldNoise(V[i] * 16 + 30, (V[i + 1] + V[i + 2]) * 16 + 30, 137)), m = 1 - bl * 0.85;
+          const i = order[j], bl = L[look(i)], m = 1 - bl * 0.85;
           h.P.push(V[i], V[i + 1], V[i + 2]); h.N.push(V[i + 3], V[i + 4], V[i + 5]); h.C.push(col.r * m + 0.13 * bl, col.g * m * (1 - bl * 0.8) + 0.006 * bl, col.b * m * (1 - bl * 0.8) + 0.007 * bl); h.U.push(u0, v0);
         }
-        const th = w.hair ? 0.022 : 0.013;                  // (there is no skin drawn under hair: the bone is this far below it)
         for (let j = 2; j >= 0; j--) {
-          const i = order[j], x = V[i] - V[i + 3] * th, y = V[i + 1] - V[i + 4] * th, z = V[i + 2] - V[i + 5] * th, bo = sst(0.42, 0.62, ldNoise(x * 13 + 70, (y - z) * 13 + 70, 139)), c0 = 0.8 + 0.4 * ldNoise(x * 40 + 9, (y + z) * 40 + 9, 149);
+          const i = order[j], x = V[i] - V[i + 3] * th, y = V[i + 1] - V[i + 4] * th, z = V[i + 2] - V[i + 5] * th, q = look(i), bo = L[q + 1], c0 = L[q + 2];
           h.P.push(x, y, z); h.N.push(-V[i + 3], -V[i + 4], -V[i + 5]); h.C.push((0.17 + 0.30 * bo) * c0, (0.010 + 0.30 * bo) * c0, (0.012 + 0.21 * bo) * c0); h.U.push(u0, v0);
         }
       }

@@ -104,8 +104,12 @@
     if (stray) { B.strayT = clock; if (q.hp > 0) say(q, "Watch your fire!"); return true; }
     if (clock - B.strayT < 0.5) return true;                  // (the same burst)
     const L = mates(26, q, true); cost(q, kind, 5); turn(q);
-    for (const m of L) { turn(m); CBZ.cityShotBack(m, you); }
-    if (L[0]) say(L[0], "He's shooting at us!".replace("He", P().gender === "f" ? "She" : "He"));
+    // (the others turn on him in the next frame: what they do is not owed in the one of the shot)
+    const all = function () {
+      for (const m of L) if (!m.dead) { turn(m); CBZ.cityShotBack(m, you); }
+      if (L[0]) say(L[0], "He's shooting at us!".replace("He", P().gender === "f" ? "She" : "He"));
+    };
+    if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("own.turn", all))) all();
     return false;
   }
   // he works for you no longer, and is his own man
