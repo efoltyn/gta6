@@ -792,7 +792,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/riflefight.js?v=h2h1225"></script>
 <script src="src/entities/bladefight.js?v=war1225f"></script>
 <script src="src/systems/melee.js?v=real1228+fall1208"></script>
-<script src="src/systems/bodyfall.js?v=shake1234+beach1207+fall1208+reach1212+corpse1213+neck1"></script>
+<script src="src/systems/bodyfall.js?v=p136+beach1207+fall1208+reach1212+corpse1213+neck1"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
      (a staffer, an aide, the dismissed, a crowd going home) walks him out by a
      door or away from the camera and takes him off the world only when nobody
@@ -822,7 +822,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      memory, witnesses, morale, the authority ladder). Pure logic with no
      parse-time dependencies, so it loads before its first consumers
      (entities/security.js, entities/guards.js). -->
-<script src="src/systems/brain.js?v=p110"></script>
+<script src="src/systems/brain.js?v=p136"></script>
 <!-- systems/command.js: CBZ.command, orders obeyed or not (every game). Pure
      logic over CBZ.brain + CBZ.voice; games register their bodies (use). -->
 <script src="src/systems/command.js?v=answers1224"></script>
@@ -1116,7 +1116,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=p104"></script>
-<script src="src/systems/surfacehit.js?v=land1231+mem1220b+mem1220j+props1231"></script>
+<script src="src/systems/surfacehit.js?v=p136+mem1220b+mem1220j+props1231"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
      Additive: registers its own updaters (gated by game.mode) and builds
@@ -1654,7 +1654,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=shotback1+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=p120+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230+recover1+court3+turn1230"></script>
+<script src="src/entities/pedinstance.js?v=p136+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230+recover1+court3+turn1230"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=p120+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1914,7 +1914,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the people in the flats, who stay the same and remember (city/neighbours.js) -->
 <script src="src/city/neighbours.js?v=p127"></script>
 <!-- who lives behind every door, near or far, and who of them is dead (city/residents.js) -->
-<script src="src/city/residents.js?v=p127+career1226"></script>
+<script src="src/city/residents.js?v=p136+career1226"></script>
 <!-- the man at the lit window (city/windowman.js) -->
 <script src="src/city/windowman.js?v=p131"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
@@ -2391,7 +2391,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/hitman_m_small.js?v=talk1231"></script>
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
      director drives the rooftop arrest, prison choice and contract chain. -->
-<script src="src/systems/humancontact.js?v=p115+fall1208+arms1208+corpse1213-forget-nb20+career1226+speed2"></script>
+<script src="src/systems/humancontact.js?v=p136+fall1208+arms1208+corpse1213-forget-nb20+career1226+speed2"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->

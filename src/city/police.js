@@ -1291,6 +1291,7 @@
     if (STOP.cop) STOP.cop = null;   // tear down any live gun stop first
     for (const c of CBZ.cityCops) {
       CBZ.cityFreeBody(c);
+      c.culled = true;      // (who counted on him, somebody's escort, lets him go)
     }
     for (const c of CBZ.cityCops) LAW.discharge(c);
     LAW.reset();

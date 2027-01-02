@@ -2849,7 +2849,7 @@
     // sweep even restores its near head after it has left the scene.
     const ch = ped.char;
     if (ped.group?.parent || !ch || ch.group !== ped.group) return;
-    HELD.delete(ped);
+    HELD.delete(ped); CBZ.vitals?.reset?.(ped); CBZ.farcullForget?.(ped.group);
     if (ch._lookJ) { ch._lookJ.drop(); ch._lookJ = null; }
     CBZ.pedInstanceForget?.(ped.group);
     CBZ.forgetGunJobs?.(ch);
