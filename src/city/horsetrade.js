@@ -11,7 +11,8 @@
    a price, less the longer nobody has wanted them.
 
      CBZ.horseTrade.open({ id, name, kind:"sale"|"adopt", deals:[{breed, lift, ages, wild}],
-         cells:[{ minX, maxX, minZ, maxZ, hay:{x,z}, card:{x,z,yaw} }], gate:{x,z}, desk:{x,z},
+         cells:[{ minX, maxX, minZ, maxZ, hay:{x,z}, card:{x,z,yaw}, gate, by }], gate:{x,z}, desk:{x,z},
+         (a cell's gate: outfitter.js penGate; by: what it walks by to get there)
          root, y, man() })                 a dealer in this world; returns it
      .close(id)   .stock(dealer) -> [{ key, slot, rec, ask }]   .offer(horse, dealer)
      .buy(dealer, key)   .sell(dealer, horseId)   .tryOut(dealer, key)
@@ -70,13 +71,50 @@
     if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.city && CBZ.city.addRespect && e.ask > 40000) CBZ.city.addRespect(8);
     note(h.name + " is yours, by the gate." + (wild ? " Feed " + (h.sex === "mare" ? "her" : "him") + " first, ride later." : ""), 5); if (!name && CBZ.horsePapers) CBZ.horsePapers.open(h.id, { fresh: true }); return h;
   }
-  // out of the pen and onto the road: whoever stood in the pen is the one who stands at the gate
-  function lead(d, h, key) { const s = d.shows.find((q) => q.key === key), at = d.gate, left = takeLeft(d, key); if (s) drop(d, s);
-    if (left) {                                       // (the one you rode is standing right there: that one is yours. The dealer's saddle comes off when nobody looks: stable.js dresses him)
-      left._stableTrial = false; left.stay = true; S.adoptActor(h, left); h.where = "out"; h.at = { x: left.pos.x, z: left.pos.z };
-      left._tackRig = CBZ.tack && CBZ.tack.horseOf(left.group) || null; if (left._tackRig && CBZ.unseen) CBZ.unseen(left.group, () => { if (S.actor(h.id) === left) left._tackRig = 0; }); return;
+  // out of the pen and onto the road: whoever stood in the pen is the one who walks out of it (or, if you rode it round, the one who stands there)
+  function lead(d, h, key) {
+    const s = d.shows.find((q) => q.key === key), at = d.gate, left = takeLeft(d, key), a = left || s && take(s, h); if (s) drop(d, s);
+    h.where = "out"; h.at = { x: at.x, z: at.z }; if (!a) { const b = S.bringOut(h.id, at.x, at.z); if (b) b.stay = true; return; }
+    Object.assign(a, { _stableTrial: false, stay: true, home: { x: at.x, z: at.z } }); S.adoptActor(h, a); if (left) h.at = { x: left.pos.x, z: left.pos.z }; else walkOut(d, s.c, a, s.c.gate.out.slice());
+    // (what is his and not on him yet, a halter on a wild one, he wears when nobody looks: stable.js dresses him)
+    a._tackRig = CBZ.tack && CBZ.tack.horseOf(a.group) || null; if (a._tackRig && CBZ.unseen) CBZ.unseen(a.group, () => { if (S.actor(h.id) === a) a._tackRig = 0; });
+  }
+  // the body in the pen is an animal of the city's herd from here on, where it stands
+  function take(s, h) {
+    if (!s.H || !CBZ.cityWildlifeSpawnAt) return null; const a = CBZ.cityWildlifeSpawnAt("horse", s.x, s.z, { horse: Object.assign(S.bodySpec(h), { body: s.H.group }) }); if (!a) return null;
+    s.H = null; s.away = true; a.tamed = true; CBZ.wildlifeShow(a); CBZ.wildlifePut(a, s.x, s.z, s.h); return a;
+  }
+  /* IT COMES OUT ON ITS OWN LEGS: to the gate, which swings in once it is clear of it, through, and along `way`. The others in
+     that pen step aside. `done` when it is there. */
+  const OUT = [];
+  function walkOut(d, c, a, way, done) {
+    const G = c.gate; a._jawHeld = OUT; OUT.push({ d, G, a, way: [...c.by, G.in, G.mid, ...way], v: 0, done });
+    for (const s of d.shows) if (s.H && s.c !== c && s.c.gate === G) {
+      const q = s.c, far = [[q.minX, q.minZ], [q.maxX, q.minZ], [q.minX, q.maxZ], [q.maxX, q.maxZ]].sort((m, n) => Math.hypot(n[0] - G.in.x, n[1] - G.in.z) - Math.hypot(m[0] - G.in.x, m[1] - G.in.z))[0];
+      s.mode = "walk"; s.next = null; s.t = 24; s.gx = cl(far[0], q.minX + 1.6, q.maxX - 1.6); s.gz = cl(far[1], q.minZ + 1.6, q.maxZ - 1.6);
     }
-    const a = S.bringOut(h.id, at.x, at.z); if (a) { a.stay = true; if (a.group) a.group.rotation.y = 0; } h.where = "out"; h.at = { x: at.x, z: at.z }; }
+  }
+  function outTick(dt, P) {
+    for (let i = OUT.length - 1; i >= 0; i--) {
+      const o = OUT[i], a = o.a, p = a.pos, G = o.G; if (a.dead || a._despawned || a.ridden) { OUT.splice(i, 1); a._jawHeld = null; continue; }
+      if (!o.clear && Math.hypot(p.x - G.hinge.x, p.z - G.hinge.z) > 3.5) o.clear = true;
+      const q = o.way[0], dx = q.x - p.x, dz = q.z - p.z, r = Math.hypot(dx, dz), last = o.way.length === 1, wait = q === G.mid && G.k < .95 && o.d.on;
+      if (r < (last ? q.near || .3 : .7)) { o.way.shift(); if (last) { OUT.splice(i, 1); a._jawHeld = null; a.stay = true; if (o.done) o.done(); } continue; }
+      const aim = Math.atan2(dz, dx), off = Math.abs(Math.atan2(Math.sin(aim - a.faceH), Math.cos(aim - a.faceH))), want = wait ? 0 : Math.min(2.4, .5 + r * (last ? 1.1 : 3)) * cl(1.35 - off, .12, 1), h = o.v > .05 ? turn(a.faceH, aim, dt * 1.9) : a.faceH;
+      o.v += cl(want - o.v, -dt * 3.4, dt * 1.8); CBZ.wildlifePut(a, p.x + Math.cos(h) * o.v * dt, p.z + Math.sin(h) * o.v * dt, h); if (!CBZ.player._mountedAnimal) shove({ x: p.x, z: p.z, h, d: o.d }, P);
+    }
+  }
+  // a gate shuts again when nobody is in its way, and not on you
+  function gateTick(d, dt, P) {
+    for (const c of d.cells) {
+      const G = c.gate; if (!G || G.at === d.now) continue; G.at = d.now; const o = OUT.find((q) => q.G === G); let to = G.k;
+      if (o) { if (o.clear) to = 1; } else if (G.k > 0) {
+        const by = (x, z, r) => Math.hypot(x - G.hinge.x, z - G.hinge.z) < r, T = trial && trial.a || null;
+        if (!by(P.x, P.z, 3.7) && !(T && by(T.pos.x, T.pos.z, 4.6)) && !d.shows.some((s) => s.H && by(s.x, s.z, 4.2)) && !d.cells.some((q) => q.gate === G && P.x > q.minX - .8 && P.x < q.maxX + .8 && P.z > q.minZ - 1.4 && P.z < q.maxZ + .8)) to = 0;
+      }
+      if (to !== G.k) G.set(to > G.k ? Math.min(1, G.k + dt / 1.3) : Math.max(0, G.k - dt / 1.6));
+    }
+  }
   const offer = (h, d) => S.round(S.worth(h) * (.74 + .16 * S.dice(S.mix(text(d.id), h.id * 7 + today()))()));
   function sell(d, id) { const h = S.get(id); if (!h) return 0; const v = S.sell(id, offer(h, d)); if (CBZ.sfx) CBZ.sfx("coin"); note(h.name + " sold for " + usd(v) + ".", 4); return v; }
   // yours that stand here or are in the yard's own boxes
@@ -84,15 +122,17 @@
 
   /* A RIDE ROUND ON IT before you say anything. It is not yours: he calls after you at two hundred metres,
      and past three hundred it is a stolen horse with you on it. */
-  let trial = null;
+  let trial = null; const WORN = { bridle: "bridle_halter" };
   function tryOut(d, key) {
     const e = find(d, key), s = d.shows.find((q) => q.key === key); if (!e || trial || !CBZ.cityWildlifeSpawnAt) return false;
-    const h = Object.assign({}, e.rec, { tack: { saddle: "saddle_trail", pad: "pad_red", bridle: "bridle_work" } });
-    const a = takeLeft(d, key) || CBZ.cityWildlifeSpawnAt("horse", d.gate.x, d.gate.z, { horse: S.bodySpec(h) }); if (!a) return false;
+    // (as it stands in the pen: in its halter)
+    const h = Object.assign({}, e.rec, { tack: WORN }), left = takeLeft(d, key), a = left || s && take(s, h); if (!a) return false;
     Object.assign(a, { tamed: true, petName: h.name, _stableTrial: true, stay: true, horse: S.real(h, true), home: { x: d.gate.x, z: d.gate.z } });
-    if (s) { s.H.group.visible = false; s.away = true; }
-    trial = { d, key, a, rec: e.rec, t: 0, far: 0, up: false };
-    const P = CBZ.player.pos; P.x = (a.pos ? a.pos.x : d.gate.x) + 1.3; P.z = a.pos ? a.pos.z : d.gate.z; if (CBZ.cityMountAnimal) CBZ.cityMountAnimal(a);
+    const T = trial = { d, key, a, rec: e.rec, t: 0, far: 0, up: false, out: !left }, P = CBZ.player.pos;
+    const up = () => { T.out = false; if (trial === T && Math.hypot(P.x - a.pos.x, P.z - a.pos.z) < 4 && CBZ.cityMountAnimal) CBZ.cityMountAnimal(a); };
+    const near = () => Math.hypot(P.x - s.c.gate.mid.x, P.z - s.c.gate.mid.z) < 9 && !d.cells.some((c) => P.x > c.minX - .3 && P.x < c.maxX + .3 && P.z > c.minZ - .3 && P.z < c.maxZ + .3);
+    // (to you in the alley, and no farther than that)
+    if (left) up(); else walkOut(d, s.c, a, [s.c.gate.out[0], { get x() { return near() ? P.x : s.c.gate.out[0].x; }, get z() { return near() ? P.z : s.c.gate.out[0].z; }, near: 1.9 }], up);
     say(d, "Bring " + (h.sex === "mare" ? "her" : "him") + " back here."); return true;
   }
   function trialEnd(back) {
@@ -102,7 +142,7 @@
     if (back) { const r = S.lookOver(T.rec); if (r) note(cap(r.line) + ".", 3.4); }
   }
   /* The one you handed back stands where you left him (still to be bought or ridden again) until nobody looks:
-     only then is he gone, and back in his pen when nobody looks there either. */
+     only then is he gone, and in his pen again when nobody looks there either. */
   const LEFT = [];
   function takeLeft(d, key) { const i = LEFT.findIndex((o) => o.d === d && o.key === key); if (i < 0) return null; const a = LEFT.splice(i, 1)[0].a; return a && !a._despawned && !a.dead ? a : null; }
   function leftTick() {
@@ -113,22 +153,21 @@
       if (a && a.dead && !a._despawned) { LEFT.splice(i, 1); S.book().sold[o.key] = today(); if (s) drop(o.d, s); continue; }          // (he lies there: none like him in the pen)
       if (a) {
         if (!a._despawned) { a.stay = true; a.goTo = null; if (s) { s.x = a.pos.x; s.z = a.pos.z; } if (!CBZ.unseen({ x: a.pos.x, z: a.pos.z, y: a.pos.y || 0, r: 1.4, h: 2, waited: o.t }) || !free(a)) continue; }          // (the words are where he stands)
-        o.a = null; o.t = 0; if (s) { s.x = s.H.group.position.x; s.z = s.H.group.position.z; }
       }
-      if (s) { if (!CBZ.unseen({ x: s.x, z: s.z, y: o.d.y || 0, r: 1.4, h: 2, waited: o.t })) continue; s.away = false; s.H.group.visible = true; }
-      LEFT.splice(i, 1);
+      LEFT.splice(i, 1); if (s) drop(o.d, s);          // (the pen is filled again like any other)
     }
   }
   function free(a) { a.tamed = false; const ok = !!CBZ.cityWildlifeFree && CBZ.cityWildlifeFree(a); if (!ok) a.tamed = true; return ok; }
   const missing = (d, s) => s.gone || s.away && !LEFT.some((o) => o.a && o.d === d && o.key === s.key);          // (nobody stands where his words would be)
   function rideOff(T) {                               // horse theft
-    trial = null; S.book().sold[T.key] = today(); const h = S.add(T.rec, "stolen"), at = T.a.pos; h.tack = { saddle: "saddle_trail", pad: "pad_red", bridle: "bridle_work" }; h.at = { x: at.x, z: at.z }; h.where = "out"; T.a._stableTrial = false; S.adoptActor(h, T.a);
+    trial = null; S.book().sold[T.key] = today(); const h = S.add(T.rec, "stolen"), at = T.a.pos; h.tack = Object.assign({}, WORN); h.at = { x: at.x, z: at.z }; h.where = "out"; T.a._stableTrial = false; S.adoptActor(h, T.a);
     const s = T.d.shows.find((q) => q.key === T.key); if (s) drop(T.d, s);
     if (CBZ.cityCrime) { try { CBZ.cityCrime(90, { type: "theft", x: at.x, z: at.z, instant: true }); } catch (e) {} }
     note("You stole " + h.name + ".", 4); S.keep();
   }
   function trialTick(dt) {
     const T = trial; if (!T) return; const a = T.a, P = CBZ.player.pos; if (a.dead || a._despawned) { const t = T; trial = null; if (a.dead) { S.pay(T.d.kind === "adopt" ? 125 : find(t.d, t.key)?.ask || 0); S.book().sold[T.key] = today(); const s = T.d.shows.find((q) => q.key === T.key); if (s) drop(T.d, s); note("You paid for " + T.rec.name + ".", 4); } return; }
+    if (T.out && !a.ridden) return; T.out = false;
     T.t += dt; const up = CBZ.cityMountedAnimal && CBZ.cityMountedAnimal() === a, d = Math.hypot(a.pos.x - T.d.gate.x, a.pos.z - T.d.gate.z);
     if (up) T.up = true;
     if (up && d > 210 && T.far < 1) { T.far = 1; note("That is not your horse. Turn back.", 3); }
@@ -142,11 +181,12 @@
   const rnd = () => Math.random();
   function show(d, e) {
     const c = d.cells[e.slot % d.cells.length]; if (!c || !CBZ.horses) return null;
-    const wild = d.kind === "adopt", H = CBZ.horses.make(Object.assign(S.bodySpec(e.rec), { tack: { bridle: wild ? null : "bridle_halter", saddle: null, pad: null } })); if (!H) return null;
+    const wild = d.kind === "adopt", spec = Object.assign(S.bodySpec(e.rec), { tack: { bridle: wild ? null : WORN.bridle, saddle: null, pad: null } }), H = CBZ.horses.make(spec); if (!H) return null;
+    H.group.scale.setScalar(spec.h / 1.55);          // (its own height: the same when it is led out)
     const s = { d, key: e.key, e, H, c, x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, h: rnd() * 6.28, mode: "stand", t: 2 + rnd() * 9, v: 0, ay: 1.2, ar: .8, y: (d.y || 0) + 1.2, wild };
     H.group.userData.dynamic = true; d.root.add(H.group); d.shows.push(s); return s;
   }
-  function drop(d, s) { const i = d.shows.indexOf(s); if (i >= 0) d.shows.splice(i, 1); s.H.dispose(); }
+  function drop(d, s) { const i = d.shows.indexOf(s); if (i >= 0) d.shows.splice(i, 1); if (s.H) s.H.dispose(); s.H = null; }
   const turn = (a, b, k) => { const q = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + cl(q, -k, k); };
   function live(s, dt, P) {
     const c = s.c, d = s.d; s.t -= dt;
@@ -223,12 +263,12 @@
         const miss = L.find((e) => { if (d.shows.some((s) => s.key === e.key)) return false; if (!d.filled) return true; const c = d.cells[e.slot % d.cells.length]; return !!c && !d.shows.some((s) => s.gone && s.c === c) && CBZ.unseen({ x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, y: d.y || 0, r: 1.4, h: 2, waited: e.wait = (e.wait || 0) + .6 }); });
         if (miss) { show(d, miss); slow = .12; } else d.filled = true;
       }
-      if (d.on) for (const s of d.shows) if (!s.away) live(s, dt, P);
+      if (d.on) { for (const s of d.shows) if (!s.away) live(s, dt, P); d.now = (d.now | 0) + 1; gateTick(d, dt, P); }
     }
-    trialTick(dt);
+    outTick(dt, P); trialTick(dt);
     if (now) leftTick();
   });
-  if (CBZ.onReset) CBZ.onReset(() => { const T = trial; trial = null; for (const a of [T && T.a].concat(LEFT.splice(0).map((o) => o.a))) if (a && !a._despawned && !a.dead) free(a); for (const d of DEALERS.values()) shut(d); });
+  if (CBZ.onReset) CBZ.onReset(() => { const T = trial; trial = null; for (const o of OUT.splice(0)) o.a._jawHeld = null; for (const a of [T && T.a].concat(LEFT.splice(0).map((o) => o.a))) if (a && !a._despawned && !a.dead) free(a); for (const d of DEALERS.values()) shut(d); });
 
   /* ---- AT THE RAIL ---------------------------------------------------------- */
   function wire() {

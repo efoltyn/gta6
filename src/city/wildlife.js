@@ -632,12 +632,18 @@
     const h = a && a._horse;
     return h ? { THREE: THREE, mat: mat, rng: CBZ.horses && CBZ.horses.rngOf ? CBZ.horses.rngOf(h.seed) : seededRng(h.seed, 7), horse: h } : { THREE: THREE, mat: mat, rng: seededRng(x, z) };
   }
+  // (a horse led out of a dealer's pen, city/horsetrade.js, is the body that stood in it)
+  function bodyOf(sp, ctx, own) {
+    const b = own && own.body; if (!b) return sp.build(ctx);
+    own.body = null; if (b.parent) b.parent.remove(b);
+    b.position.set(0, 0, 0); b.rotation.set(0, 0, 0); b.scale.setScalar(1); return b;
+  }
   function fillBody(a) {
     if (!a._lazyBody) return;
     a._lazyBody = false;
     const sp = a.species, grp = a.group;
     let b;
-    try { b = sp.build(buildCtx(a, a.home.x, a.home.z)); }
+    try { b = bodyOf(sp, buildCtx(a, a.home.x, a.home.z), a._horse); }
     catch (e) { b = fallbackMesh(sp); }
     if (!b) b = fallbackMesh(sp);
     const ident = b.position.lengthSq() < 1e-12 && Math.abs(b.quaternion.w) > 0.999999 &&
@@ -682,7 +688,7 @@
     const lazyBody = lazyBodyOk(sp);
     if (lazyBody) { grp = new THREE.Group(); grp.name = "animal:" + (sp.id || "?"); }
     else {
-      try { grp = sp.build(own ? buildCtx({ _horse: own }) : { THREE: THREE, mat: mat, rng: rng }); }
+      try { grp = bodyOf(sp, own ? buildCtx({ _horse: own }) : { THREE: THREE, mat: mat, rng: rng }, own); }
       catch (e) { grp = fallbackMesh(sp); }
       if (!grp) grp = fallbackMesh(sp);
     }

@@ -85,6 +85,23 @@
     for (const y of [.32, .56, .82, 1.1, 1.4]) F.rod("steel", sx, y, sz, ex, y, ez, .02, 6); for (const d of [.1, L / 2, L - .12]) { const [x, z] = at(d); F.rod("steel", x, .3, z, x, 1.42, z, .023, 6); }
     if (!a) F.window(Math.min(ax, bx) - .06, Math.max(ax, bx) + .06, Math.min(az, bz) - .06, Math.max(az, bz) + .06, 0, 1.5, .1, 1.45);
   }
+  /* A PEN'S GATE THAT OPENS: into the pen, flat along the rails beside it. All of a yard's are one shape drawn as often as there
+     are gates. ix, iz: which way is in. out: the way from the gate to the road (city/horsetrade.js leads them along it). */
+  const LEAF = 2.9;
+  function penGate(F, ax, az, bx, bz, ix, iz, out) {
+    const L = Math.hypot(bx - ax, bz - az), h0 = Math.atan2(bz - az, bx - ax), h1 = Math.atan2(iz, ix), P = (x, z) => { const w = F.w(x, z); return { x: w[0], z: w[1] }; }, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    const col = F.window(Math.min(ax, bx) - .06, Math.max(ax, bx) + .06, Math.min(az, bz) - .06, Math.max(az, bz) + .06, 0, 1.5, .1, 1.45), y0 = col.y0, y1 = col.y1;
+    const G = { k: 0, hinge: P(ax, az), mid: P(mx, mz), in: P(mx + ix * 4.1 + (bx - ax) / L * .35, mz + iz * 4.1 + (bz - az) / L * .35), out: out.map((q) => P(q[0], q[1])), n: (F.leaves || (F.leaves = [])).length };
+    G.set = (k) => {
+      G.k = k; const shut = k < .05; col.y0 = shut ? y0 : 1e9; col.y1 = shut ? y1 : 1e9 + 1; if (!F.leafMesh) return;
+      const e = k * k * (3 - 2 * k), m = new THREE.Matrix4().makeRotationY(-(h0 + Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)) * e)); m.scale(new THREE.Vector3(L / LEAF, 1, 1)).setPosition(ax, 0, az); F.leafMesh.setMatrixAt(G.n, m); F.leafMesh.instanceMatrix.needsUpdate = true;
+    };
+    F.leaves.push(G); return G;
+  }
+  function hangGates(F, M) {
+    const K = CBZ.airfieldParts, Q = F.leaves, parts = []; for (const y of [.32, .56, .82, 1.1, 1.4]) parts.push(K.tube(.1, y, 0, LEAF - .12, y, 0, .02, 6)); for (const d of [.1, LEAF / 2, LEAF - .12]) parts.push(K.tube(d, .3, 0, d, 1.42, 0, .023, 6));
+    const one = K.addMerged(new THREE.Group(), parts, M.steel, {}), I = F.leafMesh = new THREE.InstancedMesh(one.geometry, one.material, Q.length); one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 34); I.castShadow = true; I.name = "pen gates"; for (const G of Q) G.set(0); return I;
+  }
   // a tin roof on posts, low at the back
   function shed(F, x0, x1, z0, z1, hf, hb, side) {
     const nz = Math.max(1, Math.round((z1 - z0) / 3.6)), lo = side > 0 ? x1 : x0, hi = side > 0 ? x0 : x1;
@@ -247,13 +264,15 @@
   /* THE PENS: an alley from the street, pens off both sides of it, a card on the rail before every horse */
   const AX0 = 3.2, AX1 = 7.4, PX1 = 21.8, PENS = [[-14, -5.4], [-5.4, 3.2], [3.2, 11.8], [11.8, 20.4]], BACK = [[4.4, 12.4], [12.4, 20.4]];
   function pens(F, o) {
-    const cells = [], cell = (x0, x1, z0, z1, hx, hz, cx, cz, yaw) => { const a = F.w(x0, z0), b = F.w(x1, z1), h = F.w(hx, hz), c = F.w(cx, cz); cells.push({ minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), hay: { x: h[0], z: h[1] }, card: { x: c[0], z: c[1], yaw: yaw + F.ry } }); };
+    const cells = [], cell = (x0, x1, z0, z1, hx, hz, cx, cz, yaw, gate, by) => { const a = F.w(x0, z0), b = F.w(x1, z1), h = F.w(hx, hz), c = F.w(cx, cz); cells.push({ minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), hay: { x: h[0], z: h[1] }, card: { x: c[0], z: c[1], yaw: yaw + F.ry }, gate, by: by ? by.map((q) => { const w = F.w(q[0], q[1]); return { x: w[0], z: w[1] }; }) : [] }); };
+    // from a gate at z: round into the alley, down the side of it where nobody stands, out under the sign
+    const away = (x, z) => [[x, z - 1], ...(z > -8 ? [[6.5, z - 2.6], [6.5, -12.4]] : []), [5.3, -15.2], [5.3, -18.2]];
     // right of the alley: one pen, one horse, a roof over the far end
     rails(F, PX1, -14, AX1, -14); rails(F, AX1, 20.4, PX1, 20.4); shed(F, 17.4, PX1, -13.6, 20, 2.9, 2.25, 1);
-    PENS.forEach(([a, b], i) => { if (i) rails(F, AX1, a, PX1 - .1, a); gate(F, AX1, a + .1, AX1, a + 3); rails(F, AX1, a + 3, AX1, b, { side: -1 }); hayrack(F, 20.2, (a + b) / 2 + 1, false); tank(F, 16.6, b - 1, .62); cell(AX1 + .4, 19.4, a + .3, b - .4, 19.2, (a + b) / 2 + 1, AX1 - .16, (a + 3 + b) / 2, -PI / 2); });
+    PENS.forEach(([a, b], i) => { if (i) rails(F, AX1, a, PX1 - .1, a); const G = penGate(F, AX1, a + .1, AX1, a + 3, 1, 0, away(5.6, a + 1.55)); rails(F, AX1, a + 3, AX1, b, { side: -1 }); hayrack(F, 20.2, (a + b) / 2 + 1, false); tank(F, 16.6, b - 1, .62); cell(AX1 + .4, 19.4, a + .3, b - .4, 19.2, (a + b) / 2 + 1, AX1 - .16, (a + 3 + b) / 2, -PI / 2, G); });
     // left of it, behind the store: two long pens, two horses in each
     rails(F, AX0, 4.4, X0, 4.4, { side: -1 }); rails(F, X0, 20.4, AX0, 20.4); shed(F, X0, -15.8, 4.7, 20.1, 2.9, 2.25, -1);
-    BACK.forEach(([a, b], i) => { if (i) rails(F, X0 + .1, a, AX0, a); gate(F, AX0, b - .1, AX0, b - 2.9); rails(F, AX0, a, AX0, b - 2.9, { side: 1 }); hayrack(F, -18.4, (a + b) / 2, false); hayrack(F, -3.2, a + .75, true); tank(F, -8.4, b - .95, .7); cell(-7.4, AX0 - .4, a + 1.2, b - .4, -3.2, a + 1.9, AX0 + .16, a + 1.2, PI / 2); cell(-17.6, -9.2, a + .3, b - .4, -17.4, (a + b) / 2, AX0 + .16, a + 3.4, PI / 2); });
+    BACK.forEach(([a, b], i) => { if (i) rails(F, X0 + .1, a, AX0, a); const G = penGate(F, AX0, b - .1, AX0, b - 2.9, -1, 0, away(5.4, b - 1.5)); rails(F, AX0, a, AX0, b - 2.9, { side: 1 }); hayrack(F, -18.4, (a + b) / 2, false); hayrack(F, -3.2, a + .75, true); tank(F, -8.4, b - .95, .7); cell(-7.4, AX0 - .4, a + 1.2, b - .4, -3.2, a + 1.9, AX0 + .16, a + 1.2, PI / 2, G); cell(-17.6, -9.2, a + .3, b - .4, -17.4, (a + b) / 2, AX0 + .16, a + 3.4, PI / 2, G, [[-8.4, b - 3.4]]); });
     // over the mouth of the alley: two poles, a beam, the name of the yard
     for (const x of [AX0 - .1, AX1 + .1]) { F.cyl("timber", x, 2.3, -15.2, .14, .16, 4.6, 10); F.solid(x - .16, x + .16, -15.36, -15.04, 0, 4.6); } F.rod("timber", AX0 - .9, 4.45, -15.2, AX1 + .9, 4.45, -15.2, .13, 10); for (const x of [4.3, 6.3]) F.rod("iron", x, 4.4, -15.2, x, 4, -15.2, .012, 5);
     bales(F, 12.4, -16.2, 3, 3, 2, false); return cells;
@@ -278,11 +297,11 @@
     yield;
     F.under = null; const land = ground(o.root, F, [{ x0: -23, x1: 23, z0: -30.6, z1: -13.8, hex: o.gravel || 0x4f483d }, { x0: -.2, x1: AX1 + 1, z0: -14.6, z1: 4.6, hex: 0x4b3f30, hard: 1, y: .007 }, { x0: AX0, x1: AX1, z0: 4.4, z1: 21, hex: 0x4b3f30, hard: 1, y: .007 }, { x0: AX1 - .8, x1: PX1 + .9, z0: -14.6, z1: 21, hex: o.dirt || 0x43321f, y: .018 }, { x0: X0 - .9, x1: AX0 + .8, z0: 3.8, z1: 21, hex: o.dirt || 0x43321f, y: .018 }]);
     yield;
-    const grp = F.finish(M, { glass: false, neonA: false, neonB: false, bulb: false, water: false }); grp.name = "outfitter " + o.id; grp.userData.dynamic = true; grp.add(land); const bm = B.mesh(.75); bm.userData.outskirts = "boards"; grp.add(bm, dusk(F)); grp.updateMatrixWorld(true); S.shell = grp;
+    const grp = F.finish(M, { glass: false, neonA: false, neonB: false, bulb: false, water: false }); grp.name = "outfitter " + o.id; grp.userData.dynamic = true; grp.add(land, hangGates(F, M)); const bm = B.mesh(.75); bm.userData.outskirts = "boards"; grp.add(bm, dusk(F)); grp.updateMatrixWorld(true); S.shell = grp;
     yield;
     // ---- who is there, and what the city knows of it
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }, yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.P = P; S.yaw = yaw;
-    crew(o, S, [["clerk", -3.3, -.75, 0, -1, "shop clerk", FY, "west_clerk"], ["trader", 2.3, -12.4, .5, -1, "horse trader", 0, "west_trader"], ["hand", 5.4, 14.6, 1, .3, "ranch hand", 0, "west_hand"], ["buyer", 4.4, -2, 1, -.1, "rancher", 0, "west_buyer"], ["shopper", -12.4, -7.8, .2, 1, "shopper", FY, null]]);
+    crew(o, S, [["clerk", -3.3, -.75, 0, -1, "shop clerk", FY, "west_clerk"], ["trader", 2.3, -12.4, .5, -1, "horse trader", 0, "west_trader"], ["hand", 3.9, 14.9, 1, .3, "ranch hand", 0, "west_hand"], ["buyer", 4.4, -2, 1, -.1, "rancher", 0, "west_buyer"], ["shopper", -12.4, -7.8, .2, 1, "shopper", FY, null]]);
     const door = P(DX, Z0 - 1.2), mid = P(MID, (Z0 + Z1) / 2), a = P(X0, Z0), b = P(X1, Z1); S.cx = mid.x; S.cz = mid.z; S.rect = { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z) };
     S.lot = { cx: mid.x, cz: mid.z, w: 20, d: 16, kind: "outfitter", venue: true, town: o.town || null, building: { name: o.name, kind: "outfitter", door, shop: { kind: "outfitter", name: o.name } } }; Object.defineProperty(S.lot.building, "vendor", { configurable: true, get: () => { const p = S.crew.clerk && S.crew.clerk.ped; return p && !p.dead ? p : null; } });
     if (o.city) (o.city.venues || (o.city.venues = [])).push(S.lot); lamps(o, F, [[MID, -15.4, 2.8], [MID - 5, -9, 3], [MID + 5, -9, 3], [5.3, -15, 4.2], [-21.3, -28, 6]]);
@@ -298,16 +317,16 @@
     yield;
     // two rows of three pens of tall steel panels, an aisle between them
     const cells = [], H6 = [.3, .6, .9, 1.2, 1.5, 1.8], pan = (a, b, c, d) => rails(F, a, b, c, d, { pipe: 1, key: "slat", hs: H6 }), W = 9.4;
-    for (const s of [-1, 1]) { const zi = s > 0 ? 1.9 : -1.9, zo = s * 11; for (let i = 0; i <= 3; i++) pan(-14 + i * W, zi, -14 + i * W, zo); pan(-14, zo, -14 + 3 * W, zo); for (let i = 0; i < 3; i++) { const x0 = -14 + i * W; pan(x0 + 3.2, zi, x0 + W, zi); gate(F, x0 + .1, zi, x0 + 3.1, zi); tank(F, x0 + 1.4, zo - s * 1.2, .7); const a = F.w(x0 + .3, Math.min(zi, zo) + .3), b = F.w(x0 + W - .3, Math.max(zi, zo) - .3), hx = x0 + 6, hz = zo - s * 1; for (let q = 0; q < 14; q++) F.box(q % 2 ? "hay" : "hayDk", hx + (hash(q, i) - .5) * 1.8, .12 + .12 * hash(q, 3), hz + (hash(q, i + 5) - .5) * .8, .4, .14, .34, hash(q, 7) * 3); const h = F.w(hx, hz), c = F.w(x0 + 6.2, zi - s * .1); cells.push({ minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), hay: { x: h[0], z: h[1] }, card: { x: c[0], z: c[1], yaw: (s > 0 ? PI : 0) + F.ry } }); } }
+    for (const s of [-1, 1]) { const zi = s > 0 ? 1.9 : -1.9, zo = s * 11; for (let i = 0; i <= 3; i++) pan(-14 + i * W, zi, -14 + i * W, zo); pan(-14, zo, -14 + 3 * W, zo); for (let i = 0; i < 3; i++) { const x0 = -14 + i * W; pan(x0 + 3.2, zi, x0 + W, zi); const G = penGate(F, x0 + .1, zi, x0 + 3.1, zi, 0, s, [[x0 + .8, -1], [-15, -1], [-16.4, 0]]); tank(F, x0 + 1.4, zo - s * 1.2, .7); const a = F.w(x0 + .3, Math.min(zi, zo) + .3), b = F.w(x0 + W - .3, Math.max(zi, zo) - .3), hx = x0 + 6, hz = zo - s * 1; for (let q = 0; q < 14; q++) F.box(q % 2 ? "hay" : "hayDk", hx + (hash(q, i) - .5) * 1.8, .12 + .12 * hash(q, 3), hz + (hash(q, i + 5) - .5) * .8, .4, .14, .34, hash(q, 7) * 3); const h = F.w(hx, hz), c = F.w(x0 + 6.2, zi - s * .1); cells.push({ minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), hay: { x: h[0], z: h[1] }, card: { x: c[0], z: c[1], yaw: (s > 0 ? PI : 0) + F.ry }, gate: G, by: [] }); } }
     yield;
     // the ranger's shelter by the way in: a roof on four posts, a table, water, papers
     for (const [a, b] of [[-14.6, -14.6], [-10.6, -14.6], [-14.6, -12], [-10.6, -12]]) { F.box("timber", a, 1.25, b, .11, 2.5, .11); F.solid(a - .07, a + .07, b - .07, b + .07, 0, 2.5); } F.box("tin", -12.6, 2.62, -13.3, 4.7, .04, 3.4, 0, .06); F.box("panel", -12.6, .76, -13.6, 1.9, .05, .75); for (const s of [-.8, .8]) F.box("iron", -12.6 + s, .38, -13.6, .05, .74, .6); F.solid(-13.55, -11.65, -14, -13.2, 0, .8); F.box("white", -12.9, .8, -13.6, .3, .04, .22, .2); F.box("white", -12.3, .795, -13.7, .3, .02, .22, -.1); F.box("steel", -13.3, .93, -13.5, .24, .3, .24);
     for (const s of [-3.3, 3.3]) { F.box("timber", 4 + s, 1.7, -14, .16, 3.4, .16); F.solid(3.9 + s, 4.1 + s, -14.1, -13.9, 0, 3.4); } F.box("signDk", 4, 2.5, -14, 6.4, 1.7, .08); B.quad(4, 2.5, -14.05, 6.2, 1.52, PI, [0, 0, 1024, 250]); B.quad(-5, 1.25, -11.06, 2.6, .3, PI, [0, 260, 1024, 120]); trailer(F, 13, -13.4); bales(F, -8.4, -13.4, 3, 2, 2, false);
     yield;
-    const land = ground(o.root, F, [{ x0: -15.5, x1: 15.5, z0: -15, z1: 12, hex: o.dirt || 0x463521 }]), grp = F.finish(M, { water: false }); grp.name = "adoption yard " + o.id; grp.userData.dynamic = true; grp.add(land, B.mesh(0)); grp.updateMatrixWorld(true); S.shell = grp;
+    const land = ground(o.root, F, [{ x0: -15.5, x1: 15.5, z0: -15, z1: 12, hex: o.dirt || 0x463521 }]), grp = F.finish(M, { water: false }); grp.name = "adoption yard " + o.id; grp.userData.dynamic = true; grp.add(land, B.mesh(0), hangGates(F, M)); grp.updateMatrixWorld(true); S.shell = grp;
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }; S.P = P; S.yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.cx = o.x; S.cz = o.z; crew(o, S, [["ranger", -12.6, -12.7, 0, -1, "park ranger", 0, "west_ranger"], ["hand", 8, 0, -.2, 1, "ranch hand", 0, "west_hand"], ["looker", -4.6, .7, .1, 1, "rancher", 0, "west_buyer"]]);
     const c = P(0, -14.6); if (o.city) (o.city.venues || (o.city.venues = [])).push(S.lot = { cx: c.x, cz: c.z, w: 20, d: 20, kind: "ranger", venue: true, town: o.town || null, building: { name: o.name, kind: "ranger", door: c, shop: { kind: "ranger", name: o.name } } });
-    S.dealer = CBZ.horseTrade.open({ id: o.id, name: o.name, kind: "adopt", deals: o.deals || DEALS.adopt, cells, gate: P(-1, -14.4), desk: P(-12.6, -14.8), root: o.root, y: o.y || 0, man: () => S.crew.ranger && S.crew.ranger.ped }); ALL.push(S); return S;
+    S.dealer = CBZ.horseTrade.open({ id: o.id, name: o.name, kind: "adopt", deals: o.deals || DEALS.adopt, cells, gate: P(-16.4, 0), desk: P(-12.6, -14.8), root: o.root, y: o.y || 0, man: () => S.crew.ranger && S.crew.ranger.ped }); ALL.push(S); return S;
   });
 
   // what stands there, as a rule: from a pony nobody wants to something with a pedigree
