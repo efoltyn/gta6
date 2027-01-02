@@ -935,12 +935,16 @@
   /* WHAT THE PASS REMEMBERS OF A BODY from one pass to the next, in one block of plain
      numbers: a decimal written into an actor's own field is a new little object every time
      (the records start every field undefined), eight a body a pass. */
-  const ST_X = 0, ST_Z = 1, ST_T = 2, ST_X0 = 3, ST_Z0 = 4, ST_CON = 5;   // stamped x, z, when; where this pass found him; when last pressed on _bcCon
+  const ST_X = 0, ST_Z = 1, ST_T = 2, ST_X0 = 3, ST_Z0 = 4, ST_CON = 5, ST_ID = 6;   // stamped x, z, when; where this pass found him; when last pressed on _bcCon; his number
+  let bodies = 0;
   function stateBlock(a) {
-    const S = a._bcS = new Float64Array(6);
-    S[ST_T] = S[ST_CON] = -1e9; S[ST_X0] = S[ST_Z0] = NaN;
+    const S = a._bcS = new Float64Array(7);
+    S[ST_T] = S[ST_CON] = -1e9; S[ST_X0] = S[ST_Z0] = NaN; S[ST_ID] = ++bodies;
     return S;
   }
+  // WHOM HE LAST BRUSHED OR PRESSED ON (_bcWith, _bcCon) is that man's number, not the man: by name everybody held the last one he
+  // had met, that one his last, and of a crowd that had gone home whole chains were still there
+  const idOf = (a) => (a._bcS || stateBlock(a))[ST_ID];
   // his velocity since the last stamp, into slot s of the pass
   function measure(a, p, S, s) {
     const t = S[ST_T];
@@ -965,9 +969,9 @@
   // he is walking, and straight at whoever stands along (x, z)
   function into(a, x, z) { const g = a.group; return !!g && (a.speed || 0) > 0.3 && Math.sin(g.rotation.y) * x + Math.cos(g.rotation.y) * z > 0.75; }
   function cooling(A, B) {
-    return (A._bcWith === B && clock - A._bcAt < PAIR_CD) || (B._bcWith === A && clock - B._bcAt < PAIR_CD);
+    return (A._bcWith === idOf(B) && clock - A._bcAt < PAIR_CD) || (B._bcWith === idOf(A) && clock - B._bcAt < PAIR_CD);
   }
-  function markPair(A, B) { A._bcWith = B; A._bcAt = clock; B._bcWith = A; B._bcAt = clock; }
+  function markPair(A, B) { A._bcWith = idOf(B); A._bcAt = clock; B._bcWith = idOf(A); B._bcAt = clock; }
 
   function swimming(a) {
     if (isPlayer(a)) return !!(CBZ.player && CBZ.player._swim);
@@ -1241,7 +1245,7 @@
     const r0x = stamped ? SB[ST_X] - SA[ST_X] : 0, r0z = stamped ? SB[ST_Z] - SA[ST_Z] : 0;
     const r02 = r0x * r0x + r0z * r0z;
     // the last pass found these two overlapping (one slot a body: the man he is pressed on)
-    const pressed = stamped && ((A._bcCon === B && clock - SA[ST_CON] < 0.12) || (B._bcCon === A && clock - SB[ST_CON] < 0.12));
+    const pressed = stamped && ((A._bcCon === SB[ST_ID] && clock - SA[ST_CON] < 0.12) || (B._bcCon === SA[ST_ID] && clock - SB[ST_CON] < 0.12));
     const up = Math.max(sGuard[a], sGuard[b]);
     /* OUT OF REACH, the commonest answer by far: further apart than these two can ever touch,
        whichever way they stand, all the way from where the last pass left them to here. */
@@ -1369,7 +1373,7 @@
       const s = wA + wB; wA /= s; wB /= s;
       blocks++;
     }
-    if (overlap > 0) { A._bcCon = B; SA[ST_CON] = clock; B._bcCon = A; SB[ST_CON] = clock; }
+    if (overlap > 0) { A._bcCon = SB[ST_ID]; SA[ST_CON] = clock; B._bcCon = SA[ST_ID]; SB[ST_CON] = clock; }
     if (touching && !relax && overlap > 0 && !remote) {
       if (pa && !pb) press(B, nx, nz, m); else if (pb && !pa) press(A, -nx, -nz, m);
     }
@@ -1646,7 +1650,7 @@
   const M_ARMS = (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6);
   const PAIR_MAX = 32, CAND_MAX = 128, NEAR = 1.6;
   let bpFrame = 1;
-  if (CBZ.onUpdate) CBZ.onUpdate(0.2, function () { bpFrame++; });
+  if (CBZ.onUpdate) CBZ.onUpdate(0.2, function () { bpFrame++; forgetNear(); });
   function rigOf(a) {
     if (!a) return null;
     if (isPlayer(a) && !a._remote) return CBZ.playerChar || a.char || null;
@@ -1799,8 +1803,15 @@
   const pairA = new Array(PAIR_MAX), pairB = new Array(PAIR_MAX);
   let candN = 0, pairN = 0, pairsDropped = 0, bpClamp = null;
   function nearRig(ch, other) {
-    if (ch._bpNf !== bpFrame) { ch._bpNf = bpFrame; ch._bpNn = 0; if (!ch._bpN) ch._bpN = [null, null, null, null]; }
+    if (ch._bpNf !== bpFrame) { ch._bpNf = bpFrame; ch._bpNn = 0; if (ch._bpN) ch._bpN.fill(null); else ch._bpN = [null, null, null, null]; noted.push(ch); }
     if (ch._bpNn < 4) ch._bpN[ch._bpNn++] = other;
+  }
+  // (his neighbours are good for this frame and the next. After that he lets go of them, or each holds the last four bodies he stood
+  // beside for as long as he lives, and they theirs)
+  let noted = [], notedLast = [];
+  function forgetNear() {
+    for (const ch of notedLast) if (ch._bpNf < bpFrame - 1) { ch._bpN.fill(null); ch._bpNn = 0; }
+    const was = notedLast; notedLast = noted; noted = was; was.length = 0;
   }
   const _nd = new Float64Array(1);     // (how far apart, squared, is laid here before the call)
   function notePair(A, B) {
@@ -3103,7 +3114,7 @@
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(msg.id) : null;
       if (R && at > BRUSH) { _ev.nx = -_ev.nx; _ev.nz = -_ev.nz; applyRemote(R, Math.min(DOWN, at), _ev); }
       const e = R ? remoteEntries.get(R.id) : null;
-      if (e) { cityPlayer._bcWith = e; cityPlayer._bcAt = clock; e._bcWith = cityPlayer; e._bcAt = clock; }
+      if (e) markPair(cityPlayer, e);
     });
   }
 

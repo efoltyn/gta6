@@ -3086,12 +3086,13 @@
     const i = CBZ.cityPeds.indexOf(ped);
     if (i >= 0) CBZ.cityPeds.splice(i, 1);
     CBZ.cityDormDrop(ped);     // asleep (the phone budget): never woken again
+    if (ped._unit && !ped.dead) CBZ.cityHousing?.release(ped);      // (his flat is free again: the house kept him, body and all)
     _corpseDrop(ped); _coverDrop(ped);
     if (ped.char && CBZ.forgetGunJobs) CBZ.forgetGunJobs(ped.char);
   };
   // HIS BODY, for good (an officer's too, city/police.js)
   const freeBody = CBZ.cityFreeBody = function (ped) {
-    rigGone(ped.char);
+    rigGone(ped.char); CBZ.farcullForget?.(ped.group);
     if (ped._tailorJ) { ped._tailorJ.drop(); ped._tailorJ = null; }
     if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
     if (ped.group) ped.group.traverse(function (o) {
@@ -5858,6 +5859,7 @@
         // strict <, plus the roster-order tie-break the linear scan got for free
         if (dd < bd || (dd === bd && best && (p._gi | 0) < (best._gi | 0))) { bd = dd; best = p; }
       }
+      _scanBuf.length = 0;            // (nobody is kept by it who has left since)
     } else {
       _audit.linearFallbackCalls++;
       const peds = CBZ.cityPeds;
@@ -8481,6 +8483,7 @@
         const dx = p.pos.x - x, dz = p.pos.z - z;
         if (!p.dead && dx * dx + dz * dz < r2) out.push(p);
       }
+      _vNearBuf.length = 0;
       return out;
     }
     for (let i = 0; i < peds.length; i++) {

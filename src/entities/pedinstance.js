@@ -1947,8 +1947,9 @@
   function selfLate(list) {
     let late = false;
     if (CBZ.programTicket) for (let i = 0; i < list.length; i++) {
-      const o = list[i]; let A = o._cbzAsk;
-      if (!A || A.g !== o.geometry || A.m !== o.material) A = o._cbzAsk = { g: o.geometry, m: o.material, t: CBZ.programTicket(o) };
+      // (known by their numbers: by name, whoever had gone back to the crowd's head still held his own here, close to a megabyte)
+      const o = list[i], g = o.geometry.id, m = o.material.id; let A = o._cbzAsk;
+      if (!A || A.g !== g || A.m !== m) A = o._cbzAsk = { g, m, t: CBZ.programTicket(o) };
       if (!A.t) continue;
       if (!CBZ.programLinked(A.t)) late = true; else if (A.t.ok) A.t = null;
     }
