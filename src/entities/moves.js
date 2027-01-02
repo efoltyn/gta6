@@ -150,6 +150,10 @@
       id: (motor._seq = (motor._seq || 0) + 1),
       actor: a || null,              // who this body is (systems/bodydoors.js asks his clearance)
       yv: 0, yvAt: 0, doorT: 0, doorBlockT: 0, doorSlow: 0,
+      // (and what steps, feet and looks write in him later: a field that is not here from the start gives him a shape of his
+      // own, by what he did first, and 228 people had 69 of them. city/peds.js Ped says what that costs)
+      radius: 0, fhx: null, fhz: null, fhSet: false, gx0: null, gy0: null, gz0: null, gR: 0, gN: 0, grade: 0, stair: false, hill: 0,
+      lookI: null, lookT: 0, lookOn: false, neck: 0,
     };
     if (a) a._mv = m;
     return m;

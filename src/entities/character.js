@@ -7089,6 +7089,18 @@
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
     this._ws = this._wsR = this._wsWho = this.loadKg = this.loadSide = this.loadFore = this._jos = this._sqK = this._flesh = undefined;
+    // (and what the fights, the storm and the lighter heads give them: 129 shapes of 236 bodies in one crowd without these, 2 Jan 2027)
+    this._wears = this._wearsIn = this._dressN = this._legCut = this._crewHid = this.faceHang = this._askAt = this._askPx = this.wade =
+    this._hairLod = this._hairMid = this._clK = this._clU = this._clO = this._sLow = this._fwLod = this.inCrowd = this._hairNext = this._paint =
+    this._lookOn = this._mobLook = this._faceNext = this._faceJob = this._shirtHem = this._outAt = this._sp = this.hipYaw = this._cvK = this._ew =
+    this._sDuck = this._sStill = this._weldAt = this._weldEase = this._weldV0 = this._weldU0 = this._weldV = this._weldU = this._weldK =
+    this._weldL = this._sR = this._sOver = this.hipPitch = this._mShL = this._mShR = this._sKick = this._kick0 = this._kickBy = this._shotAt =
+    this._cuffs = this.fightLow = this.clutchZ = this.clutchT = this.clutchW = this.hole = this._press = this._lookJ = this._specs =
+    this._pubPropKind = this.gd = this.knifeOut = this.armedR = this._wLen = this.wary = this.loose = this.glance = this._afT = this._own =
+    this._looseK = this._glK = this._knK = this._arK = this._2h = this._waK = this._looseV = this.clutchS = this._sKn = this._mV = this._mVn =
+    this._mCond = this._carryV = this.taunt = this.tauntT = this.tauntD = this._waveEnergy = this._waveAngle = this.offBal = this._mChain =
+    this._rsh = this._sRl = this._verbWalk = this._mStep = this._compRec = this.under = this._pubThrow = this.verbHold = this._vcl = this._vclP =
+    this.curl = undefined;
     // (and the numbers every step writes start as numbers: in a field that began empty Chrome's engine makes an object for
     // each. Nobody asks whether one of these is there, only how much it is)
     this._cb = this._hipCompX = this._hipCompY = this._hipCompZ = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw = this._proneB = this._abSpd =
