@@ -4885,7 +4885,8 @@
         CBZ.cityVaultDrop(v);
         continue;
       }
-      const near = Math.abs(v.x - px) < 70 && Math.abs(v.z - pz) < 70;
+      // (and as long as it can be seen from further off: through the hole in the wall, from the roof across the road)
+      const near = Math.abs(v.x - px) < 70 && Math.abs(v.z - pz) < 70 || !!(v.group && v.group.visible && CBZ.unseen && !CBZ.unseen({ x: v.x, y: v.y, z: v.z, r: 3, h: 3 }));
       if (v.group && v.group.visible !== near) v.group.visible = near;
       if (!near) {
         if (v.stock && pastClear(v.stock)) {
