@@ -99,7 +99,7 @@
   Object.defineProperty(P, "layV", { configurable: true, get: function () { return this._f === null ? undefined : this._f.layers; } });
   Object.defineProperty(P, "children", { configurable: true, get: function () { return this._ch || EMPTY; }, set: function (v) { this._ch = v; } });
   Object.defineProperty(P, "id", { configurable: true, get: function () { const v = ids++; Object.defineProperty(this, "id", { value: v }); return v; } });
-  for (const k of ["add", "attach"]) say(k, function () { if (!this._ch) this._ch = []; return O[k].apply(this, arguments); });      // (asked by name: core/matrixskip.js and others hang their own before it)
+  for (const k of ["add", "attach"]) say(k, function () { if (!this._ch) this._ch = new Array(0); return O[k].apply(this, arguments); });      // (asked by name: core/matrixskip.js and others hang their own before it)
 
   /* its matrices follow from its numbers whenever they are asked for: there is nothing to bring up to date */
   say("updateMatrix", function () { if (this._f !== null) O.updateMatrix.call(this); });

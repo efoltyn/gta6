@@ -359,6 +359,8 @@ const PATCHES = [
     "\t\tif ( normal ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(",
     "\t\tif ( normal && ( normal._cbzGO === true || normal._cbzHeld === true ? normal._cbzArr : normal.array ) ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(", 1, "raycast: released normal"],
 
+  ["build/three.core.js", { of: "class Object3D {", text: "\t\tthis.children = [];\n" }, "\t\tthis.children = new Array( 0 );\n", 1, "a list is born small: [] takes the room of the longest its line ever made (240 bytes), new Array(0) 64"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis.groups = [];\n" }, "\t\tthis.groups = new Array( 0 );\n", 3, "a list is born small: [] takes the room of the longest its line ever made (240 bytes), new Array(0) 64"],
   // ---- a node's turn in radians, when somebody asks (1 Jan 2027) ---------
   // The quaternion says the same. Made at the first read of .rotation, from the quaternion as it then stands, which is what
   // it would hold had it been turned along all the way.

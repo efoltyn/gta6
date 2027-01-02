@@ -2767,20 +2767,25 @@
     cols = Math.max(2, cols | 0); rows = Math.max(2, rows | 0);
     return {
       x0: x0, z0: z0, x1: x1, z1: z1, cols: cols, rows: rows, dx: (x1 - x0) / cols, dz: (z1 - z0) / rows,
-      row: 0, done: false, px: new Uint8ClampedArray(cols * rows * 4),
-      h: new Float32Array(cols * rows), s: new Float32Array(cols * rows), coast: null,
+      // (the sheets are made when the first sample is taken: the whole country waits its turn for a long while)
+      row: 0, done: false, px: null, h: null, s: null, coast: null,
     };
   }
   // contour interval for a sample spacing: only where the lines can be told apart
   function terrainContour(cell) { return cell <= 7 ? 20 : cell <= 16 ? 50 : cell <= 40 ? 100 : 0; }
   function terrainRows(job, T, until, now) {
+    if (!job.s && job.row < job.rows) {
+      const n = job.cols * job.rows;
+      job.px = new Uint8ClampedArray(n * 4); job.s = new Float32Array(n);
+      job.h = new Float32Array(job.cols * 2);      // (the light asks the row above and no further: two rows, by turns)
+    }
     const cols = job.cols, px = job.px, H0 = job.h, S0 = job.s;
     const cell = Math.max(job.dx, job.dz), ci = terrainContour(cell);
     const W0 = TERRAIN_WATER;
     const mix = function (a, b, t) { return a + (b - a) * t; };
     const clock = until && now;
     while (job.row < job.rows) {
-      const j = job.row, z = job.z0 + (j + 0.5) * job.dz;
+      const j = job.row, z = job.z0 + (j + 0.5) * job.dz, hr = (j & 1) * cols, hp = cols - hr;
       // (it may stop anywhere in a row: four rows of a view are two thousand samples, 25 ms)
       for (let i = job.col || 0; i < cols; i++) {
         if (clock && (i & 15) === 0 && i !== job.col && now() > until) { job.col = i; return false; }
@@ -2792,7 +2797,7 @@
         S0[k] = s;
         if (s < 0 && T.ink) {
           const w = T.ink(x, z, 0, s, cell);
-          H0[k] = 0; px[q] = w[0]; px[q + 1] = w[1]; px[q + 2] = w[2]; px[q + 3] = 255;
+          H0[hr + i] = 0; px[q] = w[0]; px[q + 1] = w[1]; px[q + 2] = w[2]; px[q + 3] = 255;
           continue;
         }
         if (s < 0) {
@@ -2803,13 +2808,13 @@
           let r = mix(W0.coast[0], W0.shallow[0], t0), g = mix(W0.coast[1], W0.shallow[1], t0), b = mix(W0.coast[2], W0.shallow[2], t0);
           r = mix(r, W0.shelf[0], t1); g = mix(g, W0.shelf[1], t1); b = mix(b, W0.shelf[2], t1);
           r = mix(r, W0.deep[0], t2); g = mix(g, W0.deep[1], t2); b = mix(b, W0.deep[2], t2);
-          H0[k] = 0;
+          H0[hr + i] = 0;
           px[q] = r; px[q + 1] = g; px[q + 2] = b; px[q + 3] = 255;
           continue;
         }
         let h = 0;
         try { h = Math.max(0, +T.height(x, z) || 0); } catch (e) { h = 0; }
-        H0[k] = h;
+        H0[hr + i] = h;
         let r, g, b;
         const print = T.ink ? T.ink(x, z, h, s, cell) : null, c = !print && T.color ? T.color(x, z, h) : null;
         if (print) { r = print[0]; g = print[1]; b = print[2]; }
@@ -2827,8 +2832,8 @@
         }
         // light from the north-west off the raster's own heights (one height
         // call a sample), and a contour where a band boundary is crossed
-        const hW = i > 0 && S0[k - 1] >= 0 ? H0[k - 1] : h;
-        const hN = j > 0 && S0[k - cols] >= 0 ? H0[k - cols] : h;
+        const hW = i > 0 && S0[k - 1] >= 0 ? H0[hr + i - 1] : h;
+        const hN = j > 0 && S0[k - cols] >= 0 ? H0[hp + i] : h;
         const fall = (hW - h) / job.dx + (hN - h) / job.dz;
         let L = 1 - fall * 0.26;
         L = L < 0.7 ? 0.7 : (L > 1.16 ? 1.16 : L);
@@ -2992,7 +2997,7 @@
     const hash = CBZ.bakeHash([job.cols,job.rows,q.w,q.h,CBZ.countryMapKey(),CBZ._plateSig]);
     job.bake = "map-local-1:" + hash;
     const old = CBZ.bakeGet("continent-map-local", job.bake);
-    if (!old || !(old.px instanceof Uint8ClampedArray) || old.px.length !== job.px.length ||
+    if (!old || !(old.px instanceof Uint8ClampedArray) || old.px.length !== job.cols * job.rows * 4 ||
         !(old.coast instanceof Float32Array) || old.coast.length % 4 || old.box?.length !== 4) return;
     const [x0,z0,x1,z1] = old.box;
     if (!hereFits({x0,z0,x1,z1,dx:job.dx},q)) return;
